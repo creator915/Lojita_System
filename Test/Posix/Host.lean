@@ -111,10 +111,24 @@ def main : IO Unit := IO.FS.withTempDir fun dir => do
   })
   let _ ← ok (.close spty)
   let _ ← ok (.ppoll [⟨cfd, 1⟩] (some 2000) false)
-  let wst ← ok (.waitChild cfd true)
-  expect (α := Option ExitStatus) "child exit 7" wst (some (.exited 7))
+  let wst ← ok (.waitChildUsage cfd true)
+  let some reap := wst | throw (IO.userError "waitChildUsage returned none")
+  expect (α := ExitStatus) "child exit 7" reap.status (.exited 7)
+  unless reap.maxRssKb > 0 do throw (IO.userError "waitChildUsage missing maxRssKb")
   let ptyOut ← ok (.read mpty 64)
   expect (α := ByteArray) "pty child output" ptyOut "PTY_OK".toUTF8
+  -- mkfifoat + xattrs (set / get / list / remove)
+  let fifoName : Bytes := "pipe.fifo".toUTF8.data.toList
+  let _ ← ok (.mkfifoat (some dfd) fifoName 0o600)
+  expect (α := FileKind) "mkfifoat kind" (← ok (.fstatat (some dfd) fifoName false)).kind .fifo
+  let attrKey : Bytes := "user.lojita_bin".toUTF8.data.toList
+  let attrVal : ByteArray := ⟨#[0, 1, 42, 255]⟩
+  let _ ← ok (.setxattr (some xfd) [] attrKey (some attrVal) 0 true)
+  expect (α := ByteArray) "fgetxattr" (← ok (.getxattr (some xfd) [] attrKey true)) attrVal
+  let xlist ← ok (.listxattr (some xfd) [] true)
+  unless xlist.size ≥ attrKey.length do throw (IO.userError "flistxattr missing key")
+  let _ ← ok (.setxattr (some xfd) [] attrKey none 0 true)
+  expect (α := Ret ByteArray) "removed xattr ENODATA" (← call (.getxattr (some xfd) [] attrKey true)) (.err (.other 61))
   -- AF_UNIX server + client socket
   let sockPath := (dir.toString ++ "/srv.sock").toUTF8.data.toList
   let srv ← ok (.socketEx true false true true)
@@ -123,7 +137,21 @@ def main : IO Unit := IO.FS.withTempDir fun dir => do
   let cli ← ok (.socketEx true false true true)
   let _ ← ok (.connectSock cli (.unix sockPath))
   let acc ← ok (.acceptSock srv true true)
+  expect (α := Nat) "getSockError" (← ok (.getSockError cli)) 0
   expect (α := Nat) "unix send" (← ok (.sendtoSock cli "ping".toUTF8 none)) 4
-  expect (α := ByteArray) "unix recv" (← ok (.recvfromSock acc 16)) "ping".toUTF8
-  for h in [acc, cli, srv, cfd, mpty, ifd, xfd, dfd] do discard <| ok (.close h)
-  IO.println "Native POSIX ABI passed all 6 Ubuntu-24 subsystems (FS/getdents/stat12/lock/inotify/PTY/spawn+pidfd/AF_UNIX/realtime/getrandom)."
+  expect (α := ByteArray) "unix recv" (← ok (.recvfromSock acc 16)).1 "ping".toUTF8
+  -- IPv6 Loopback UDP + recvfromSock peer SockAddr
+  let v6Loop : Bytes := List.replicate 15 0 ++ [1]
+  let uSrv ← ok (.socketProto .inet6 .dgram true true)
+  let _ ← ok (.bindSock uSrv (.ipv6 v6Loop 0))
+  let .ipv6 _ uPort ← ok (.getSockAddr uSrv false) | throw (IO.userError "expected ipv6 bound addr")
+  let uCli ← ok (.socketProto .inet6 .dgram true true)
+  expect (α := Nat) "udp6 sendto" (← ok (.sendtoSock uCli "quic".toUTF8 (some (.ipv6 v6Loop uPort)))) 4
+  let (uMsg, uPeer?) ← ok (.recvfromSock uSrv 64)
+  expect (α := ByteArray) "udp6 payload" uMsg "quic".toUTF8
+  let .some (.ipv6 peerIp peerPort) := uPeer? | throw (IO.userError "recvfromSock missing ipv6 peer")
+  expect (α := Bytes) "udp6 peer ip" peerIp v6Loop
+  unless peerPort > 0 do throw (IO.userError "udp6 peer port 0")
+  let _ ← ok .takeSignals
+  for h in [uCli, uSrv, acc, cli, srv, cfd, mpty, ifd, xfd, dfd] do discard <| ok (.close h)
+  IO.println "Native POSIX ABI passed all 6 Ubuntu-24 subsystems + xattr/mkfifo/IPv6-UDP-peer/waitChildUsage/takeSignals."

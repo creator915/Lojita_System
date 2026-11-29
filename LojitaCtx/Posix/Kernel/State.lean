@@ -39,6 +39,9 @@ inductive PosixSignal where | interrupt | winch | pipe | term | hup
 structure ChildProc where
   heldSlots : List Nat := []
   status : Option ExitStatus := none
+  userNs : Nat := 0
+  sysNs : Nat := 0
+  maxRssKb : Nat := 0
   deriving Repr, DecidableEq, Inhabited
 
 structure InotifyState where
@@ -71,6 +74,7 @@ structure SocketState where
   reuseAddr : Bool := false
   boundAddr : Option SockAddr := none
   peerAddr : Option SockAddr := none
+  lastErr : Nat := 0
   acceptQueue : List SockId := []
   deriving Inhabited
 

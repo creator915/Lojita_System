@@ -2,17 +2,13 @@
 #include "posix_host.h"
 #include <errno.h>
 #include <fcntl.h>
-#include <netinet/in.h>
-#include <netinet/tcp.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/resource.h>
-#include <sys/socket.h>
 #include <sys/syscall.h>
-#include <sys/un.h>
 #include <sys/utsname.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -22,6 +18,8 @@
 #endif
 
 extern char **environ;
+lean_obj_res lojita_posix_net_call(uint32_t code, uint64_t a,
+    uint64_t b, uint64_t c, b_lean_obj_arg x, b_lean_obj_arg y);
 
 static lean_object *pbuf_alloc(size_t n) { return lean_alloc_sarray(1, n, n); }
 static lean_object *pbuf_copy(const void *src, size_t n) {
@@ -179,43 +177,30 @@ child_fail:;
     return preply(0, (uint64_t)pfd, NULL);
 }
 
-static int build_sockaddr(uint64_t kind, uint64_t port, const char *p, struct sockaddr_storage *ss, socklen_t *slen) {
-    memset(ss, 0, sizeof *ss);
-    if (kind == 0) {
-        struct sockaddr_in *in = (struct sockaddr_in *)ss;
-        in->sin_family = AF_INET;
-        in->sin_port = htons((uint16_t)port);
-        in->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        *slen = sizeof *in;
-        return 0;
-    }
-    struct sockaddr_un *un = (struct sockaddr_un *)ss;
-    size_t n = strlen(p);
-    if (n == 0 || n >= sizeof un->sun_path) { errno = EINVAL; return -1; }
-    un->sun_family = AF_UNIX;
-    memcpy(un->sun_path, p, n + 1);
-    *slen = (socklen_t)(offsetof(struct sockaddr_un, sun_path) + n + 1);
-    return 0;
-}
-
 lean_obj_res lojita_posix_proc_net_call(uint32_t code, uint64_t a,
         uint64_t b, uint64_t c, b_lean_obj_arg x, b_lean_obj_arg y) {
-    const char *p = (const char *)lean_sarray_cptr(x);
     size_t nx = lean_sarray_size(x), ny = lean_sarray_size(y);
-    int fd = (int)a, pair[2];
-    struct sockaddr_storage ss;
-    socklen_t slen = sizeof ss;
+    int fd = (int)a;
     switch (code) {
     case 55: return preply(0, 0, pbuf_copy(lojita_saved_argv0, strlen(lojita_saved_argv0)));
     case 56: return do_get_environ();
     case 57: return do_sysinfo();
     case 58: return do_spawn(a, (int)b, lean_sarray_cptr(x), nx, lean_sarray_cptr(y), ny);
-    case 59: {
+    case 59: case 80: {
         siginfo_t inf; memset(&inf, 0, sizeof inf);
-        if (waitid(P_PIDFD, fd, &inf, WEXITED | (b ? WNOHANG : 0)) < 0) return pstatus(-1);
+        struct rusage ru; memset(&ru, 0, sizeof ru);
+        if (syscall(SYS_waitid, P_PIDFD, fd, &inf, WEXITED | (b ? WNOHANG : 0), &ru) < 0) return pstatus(-1);
         if (inf.si_pid == 0) return preply(0, 0, NULL);
-        if (inf.si_code == CLD_EXITED) return preply(0, 1ULL | ((uint64_t)(inf.si_status & 0xff) << 8), NULL);
-        return preply(0, 2ULL | ((uint64_t)inf.si_status << 8), NULL);
+        uint64_t st = (inf.si_code == CLD_EXITED)
+            ? (1ULL | ((uint64_t)(inf.si_status & 0xff) << 8))
+            : (2ULL | ((uint64_t)inf.si_status << 8));
+        if (code == 59) return preply(0, st, NULL);
+        uint64_t stats[3] = {
+            (uint64_t)ru.ru_utime.tv_sec * 1000000000ULL + (uint64_t)ru.ru_utime.tv_usec * 1000ULL,
+            (uint64_t)ru.ru_stime.tv_sec * 1000000000ULL + (uint64_t)ru.ru_stime.tv_usec * 1000ULL,
+            ru.ru_maxrss > 0 ? (uint64_t)ru.ru_maxrss : 0ULL
+        };
+        return preply(0, st, pbuf_copy(stats, sizeof stats));
     }
     case 60: {
         if (c) {
@@ -235,77 +220,6 @@ lean_obj_res lojita_posix_proc_net_call(uint32_t code, uint64_t a,
         }
         return pstatus(syscall(SYS_pidfd_send_signal, fd, (int)b, NULL, 0));
     }
-    case 61: {
-        int dom = a ? AF_UNIX : AF_INET;
-        int ty = (b ? SOCK_DGRAM : SOCK_STREAM) | ((c & 1) ? SOCK_NONBLOCK : 0) | ((c & 2) ? SOCK_CLOEXEC : 0);
-        return pstatus(socket(dom, ty, 0));
-    }
-    case 62: {
-        int ty = (a ? SOCK_DGRAM : SOCK_STREAM) | (b ? SOCK_NONBLOCK : 0) | (c ? SOCK_CLOEXEC : 0);
-        if (socketpair(AF_UNIX, ty, 0, pair) < 0) return pstatus(-1);
-        return preply(0, (uint64_t)pair[0], pbuf_copy(&pair[1], sizeof(int)));
-    }
-    case 63:
-        if (build_sockaddr(b, c, p, &ss, &slen) < 0) return pstatus(-1);
-        return pstatus(bind(fd, (struct sockaddr *)&ss, slen));
-    case 64: return pstatus(listen(fd, (int)b));
-    case 65: return pstatus(accept4(fd, NULL, NULL, (b ? SOCK_NONBLOCK : 0) | (c ? SOCK_CLOEXEC : 0)));
-    case 66:
-        if (build_sockaddr(b, c, p, &ss, &slen) < 0) return pstatus(-1);
-        return pstatus(connect(fd, (struct sockaddr *)&ss, slen));
-    case 67: {
-        int rc = b ? getpeername(fd, (struct sockaddr *)&ss, &slen) : getsockname(fd, (struct sockaddr *)&ss, &slen);
-        if (rc < 0) return pstatus(-1);
-        if (ss.ss_family == AF_INET) {
-            uint16_t port = ntohs(((struct sockaddr_in *)&ss)->sin_port);
-            return preply(0, port, NULL);
-        }
-        if (ss.ss_family == AF_UNIX) {
-            const char *up = ((struct sockaddr_un *)&ss)->sun_path;
-            size_t ulen = slen > offsetof(struct sockaddr_un, sun_path) ? slen - offsetof(struct sockaddr_un, sun_path) : 0;
-            if (ulen && up[ulen - 1] == 0) ulen--;
-            return preply(0, 65536ULL, pbuf_copy(up, ulen));
-        }
-        return preply(EAFNOSUPPORT, 0, NULL);
-    }
-    case 68: {
-        int val = c ? 1 : 0;
-        int lvl = (b == 1) ? IPPROTO_TCP : SOL_SOCKET;
-        int opt = (b == 1) ? TCP_NODELAY : (b == 3 ? SO_KEEPALIVE : SO_REUSEADDR);
-        return pstatus(setsockopt(fd, lvl, opt, &val, sizeof val));
-    }
-    case 69: {
-        if (!b) return pstatus(send(fd, p, nx, MSG_NOSIGNAL));
-        const char *ap = (const char *)lean_sarray_cptr(y);
-        if (build_sockaddr(b - 1, c, ap, &ss, &slen) < 0) return pstatus(-1);
-        return pstatus(sendto(fd, p, nx, MSG_NOSIGNAL, (struct sockaddr *)&ss, slen));
-    }
-    case 70: {
-        size_t n = b > 0x7ffff000 ? 0x7ffff000 : (size_t)b;
-        lean_object *out = pbuf_alloc(n);
-        ssize_t k = recv(fd, lean_sarray_cptr(out), n, 0);
-        if (k < 0) { int e = errno; lean_dec(out); return preply(e, 0, NULL); }
-        lean_sarray_set_size(out, (size_t)k);
-        return preply(0, (uint64_t)k, out);
-    }
-    case 73: {
-        size_t nfds = ny / sizeof(int);
-        if (nfds > 8) return preply(EINVAL, 0, NULL);
-        struct iovec iov = { (void *)p, nx };
-        char cbuf[CMSG_SPACE(8 * sizeof(int))];
-        memset(cbuf, 0, sizeof cbuf);
-        struct msghdr msg; memset(&msg, 0, sizeof msg);
-        msg.msg_iov = &iov; msg.msg_iovlen = 1;
-        if (nfds > 0) {
-            msg.msg_control = cbuf; msg.msg_controllen = CMSG_SPACE(nfds * sizeof(int));
-            struct cmsghdr *cm = CMSG_FIRSTHDR(&msg);
-            cm->cmsg_level = SOL_SOCKET; cm->cmsg_type = SCM_RIGHTS; cm->cmsg_len = CMSG_LEN(nfds * sizeof(int));
-            memcpy(CMSG_DATA(cm), lean_sarray_cptr(y), nfds * sizeof(int));
-        }
-        ssize_t sr;
-        do { sr = sendmsg(fd, &msg, MSG_NOSIGNAL); } while (sr < 0 && errno == EINTR);
-        return pstatus(sr);
-    }
-    default: return preply(ENOSYS, 0, NULL);
+    default: return lojita_posix_net_call(code, a, b, c, x, y);
     }
 }

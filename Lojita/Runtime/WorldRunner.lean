@@ -106,13 +106,21 @@ def perform (args : List Bytes) (op : SysOp) : IO (Ret op.Result) :=
   | .getSockAddr fd peer => do return decodeSockAddr (← invoke 67 (fdArg fd) peer.toNat)
   | .setSockOptBool fd opt on => do return (← invoke 68 (fdArg fd) opt on.toNat).unit
   | .sendtoSock fd bs addr => callSendto fd bs addr
-  | .recvfromSock fd n => do return (← invoke 70 (fdArg fd) (min n 0x7ffff000)).packed
+  | .recvfromSock fd n => do return decodeRecvfrom (← invoke 70 (fdArg fd) (min n 0x7fff0000))
   | .sendFds fd bs fds => do
     let fb := (fds.flatMap fun f => [(f &&& 255).toUInt8, ((f >>> 8) &&& 255).toUInt8,
       ((f >>> 16) &&& 255).toUInt8, ((f >>> 24) &&& 255).toUInt8]).toByteArray
     return (← invoke 73 (fdArg fd) 0 0 bs fb).number
   | .clockRealtime => do return (← invoke 71).number
   | .getrandom n => do return (← invoke 72 (min n 65536)).packed
+  | .mkfifoat d p m => do return (← pathCall 74 (dirArg d) p m).unit
+  | .getxattr fd? p nm flw => callGetxattr fd? p nm flw
+  | .setxattr fd? p nm val fl flw => callSetxattr fd? p nm val fl flw
+  | .listxattr fd? p flw => callListxattr fd? p flw
+  | .socketProto dom pr nb ce => do return (← invoke 78 dom.ctorIdx pr.ctorIdx (nb.toNat + 2 * ce.toNat)).number
+  | .getSockError fd => do return (← invoke 79 (fdArg fd)).number
+  | .waitChildUsage cfd nh => do return decodeReap (← invoke 80 (fdArg cfd) nh.toNat)
+  | .takeSignals => do return (← invoke 81).number
 
 private def runStep {A : Type} (args : List Bytes) (tree : FreeSys CoreCaps A) : IO A := do
   let mut current := tree

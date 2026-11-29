@@ -29,6 +29,7 @@ structure Inode where
   atimeNs : Nat := 0
   mtimeNs : Nat := 0
   ctimeNs : Nat := 0
+  xattrs : Std.TreeMap Seg ByteArray := {}
   deriving Inhabited
 
 structure InodeTable where

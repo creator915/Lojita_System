@@ -55,7 +55,10 @@ static lean_object *stat_result(const struct stat *st) {
 static void set_bit(tcflag_t *value, tcflag_t bit, int on) {
     if (on) *value |= bit; else *value &= ~bit;
 }
-static void wake_poll(int sig) { (void)sig; }
+static volatile sig_atomic_t pending_sigs;
+static void wake_poll(int sig) {
+    pending_sigs |= (sig == SIGINT ? 1 : (sig == SIGWINCH ? 2 : (sig == SIGTERM ? 4 : 8)));
+}
 
 static int prepared;
 static sigset_t entry_mask;
@@ -101,19 +104,23 @@ static int poll_signals(struct pollfd *fds, size_t n, const struct timespec *tim
         sigaddset(&mask,SIGWINCH);
         return ppoll(fds,n,timeout,&mask);
     }
+    static const int sigs[3] = {SIGINT, SIGTERM, SIGHUP};
     sigset_t block, saved, wait_mask;
-    sigemptyset(&block); sigaddset(&block,SIGINT); sigaddset(&block,SIGWINCH);
+    sigemptyset(&block); sigaddset(&block,SIGWINCH);
+    for (int i = 0; i < 3; ++i) sigaddset(&block, sigs[i]);
     if (thread_mask(SIG_BLOCK,&block,&saved) < 0) return -1;
-    struct sigaction wake = {.sa_handler = wake_poll}, previous;
+    struct sigaction wake = {.sa_handler = wake_poll}, prev[3];
     sigemptyset(&wake.sa_mask);
-    int rc = sigaction(SIGINT,&wake,&previous), error = errno;
+    int inst = 0, rc = 0, error = 0;
+    for (; inst < 3; ++inst) if (sigaction(sigs[inst], &wake, &prev[inst]) < 0) { rc = -1; error = errno; break; }
     if (!rc) {
         wait_mask = saved;
-        sigdelset(&wait_mask,SIGINT); sigdelset(&wait_mask,SIGWINCH);
+        sigdelset(&wait_mask,SIGWINCH);
+        for (int i = 0; i < 3; ++i) sigdelset(&wait_mask, sigs[i]);
         rc = ppoll(fds,n,timeout,&wait_mask);
         error = errno;
-        if (sigaction(SIGINT,&previous,NULL) < 0) { rc = -1; error = errno; }
     }
+    while (inst > 0) { --inst; if (sigaction(sigs[inst], &prev[inst], NULL) < 0) { rc = -1; error = errno; } }
     if (thread_mask(SIG_SETMASK,&saved,NULL) < 0) return -1;
     errno = error;
     return rc;
@@ -243,6 +250,7 @@ LEAN_EXPORT lean_obj_res lojita_posix_call(uint32_t code, uint64_t a, uint64_t b
         sigemptyset(&action.sa_mask);
         return status(sigaction(SIGPIPE,&action,NULL));
     }
+    case 81: { int m = pending_sigs; pending_sigs = 0; return reply(0, (uint64_t)m, NULL); }
     default: return lojita_posix_ext_call(code, a, b, c, x, y);
     }
 }

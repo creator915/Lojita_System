@@ -34,6 +34,7 @@
 #include <sys/un.h>
 #include <sys/utsname.h>
 #include <sys/wait.h>
+#include <sys/xattr.h>
 #include <termios.h>
 #include <time.h>
 #include <unistd.h>
@@ -437,9 +438,21 @@ static int parse_sockaddr_in(pid_t pid, uint64_t addr_ptr, uint32_t addrlen,
     if (addrlen > sizeof ss) addrlen = sizeof ss;
     if (addrlen < 2 || vm_read(pid, addr_ptr, &ss, addrlen) < 0) return -EFAULT;
     if (ss.ss_family == AF_INET) {
+        if (addrlen < sizeof(struct sockaddr_in)) return -EINVAL;
         struct sockaddr_in *in = (struct sockaddr_in *)&ss;
         *kind_out = 0;
         *port_out = ntohs(in->sin_port);
+        memcpy(upath, &in->sin_addr.s_addr, 4);
+        *ulen = 4;
+        return 0;
+    }
+    if (ss.ss_family == AF_INET6) {
+        if (addrlen < sizeof(struct sockaddr_in6)) return -EINVAL;
+        struct sockaddr_in6 *in6 = (struct sockaddr_in6 *)&ss;
+        *kind_out = 2;
+        *port_out = ntohs(in6->sin6_port);
+        memcpy(upath, &in6->sin6_addr, 16);
+        *ulen = 16;
         return 0;
     }
     if (ss.ss_family == AF_UNIX) {
@@ -470,8 +483,15 @@ static int write_sockaddr_out(pid_t pid, uint64_t addr_ptr, uint64_t len_ptr,
         struct sockaddr_in *in = (struct sockaddr_in *)&ss;
         in->sin_family = AF_INET;
         in->sin_port = htons((uint16_t)port);
-        in->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        if (dlen >= 4 && data) memcpy(&in->sin_addr.s_addr, data, 4);
+        else in->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
         actual = sizeof *in;
+    } else if (kind == 2) {
+        struct sockaddr_in6 *in6 = (struct sockaddr_in6 *)&ss;
+        in6->sin6_family = AF_INET6;
+        in6->sin6_port = htons((uint16_t)port);
+        if (dlen >= 16 && data) memcpy(&in6->sin6_addr, data, 16);
+        actual = sizeof *in6;
     } else {
         struct sockaddr_un *un = (struct sockaddr_un *)&ss;
         un->sun_family = AF_UNIX;
@@ -1079,6 +1099,151 @@ static void handle_notif(const struct seccomp_notif *req, bool from_park) {
         int e = (int)rep.err; free_reply(&rep); send_resp(req->id, 0, e, 0);
         return;
     }
+    case SYS_mknod:
+    case SYS_mknodat: {
+        int dfd = (req->data.nr == SYS_mknod) ? AT_FDCWD : (int)a[0];
+        uint64_t paddr = (req->data.nr == SYS_mknod) ? a[0] : a[1];
+        mode_t mode = (mode_t)((req->data.nr == SYS_mknod) ? a[1] : a[2]);
+        if ((mode & S_IFMT) != S_IFIFO) {
+            send_resp(req->id, 0, 0, SECCOMP_USER_NOTIF_FLAG_CONTINUE); return;
+        }
+        int derr = 0; uint64_t br_dfd = map_dirfd(dfd, &derr);
+        if (derr) { send_resp(req->id, 0, derr, 0); return; }
+        char raw[PATH_MAX], path[PATH_MAX];
+        int plen = vm_read_cstr(req->pid, paddr, raw, sizeof raw);
+        if (plen < 0) { send_resp(req->id, 0, -plen, 0); return; }
+        rewrite_proc_self(req->pid, raw, path, sizeof path);
+        if (rpc_call(74, br_dfd, mode & 07777, 0, path, (uint32_t)strlen(path), NULL, 0, &rep) < 0) {
+            send_resp(req->id, 0, EIO, 0); return;
+        }
+        int e = (int)rep.err; free_reply(&rep); send_resp(req->id, 0, e, 0);
+        return;
+    }
+    case SYS_getxattr:
+    case SYS_lgetxattr:
+    case SYS_fgetxattr: {
+        bool is_fd = (req->data.nr == SYS_fgetxattr);
+        bool flw = (req->data.nr != SYS_lgetxattr);
+        uint64_t farg = 0;
+        char raw_p[PATH_MAX], path[PATH_MAX];
+        uint32_t plen = 0;
+        if (is_fd) {
+            int tg = (int)a[0];
+            if (tg < 0 || tg >= MAX_FDS || g_br_fd[tg] < 0) {
+                send_resp(req->id, 0, 0, SECCOMP_USER_NOTIF_FLAG_CONTINUE); return;
+            }
+            farg = 1ULL + (uint64_t)g_br_fd[tg];
+        } else {
+            int r = vm_read_cstr(req->pid, a[0], raw_p, sizeof raw_p);
+            if (r < 0) { send_resp(req->id, 0, -r, 0); return; }
+            rewrite_proc_self(req->pid, raw_p, path, sizeof path);
+            plen = (uint32_t)strlen(path);
+        }
+        char name[256];
+        int nlen = vm_read_cstr(req->pid, a[1], name, sizeof name);
+        if (nlen < 0) { send_resp(req->id, 0, -nlen, 0); return; }
+        if (rpc_call(75, farg, flw ? 1 : 0, 0, is_fd ? NULL : path, plen, name, (uint32_t)nlen, &rep) < 0) {
+            send_resp(req->id, 0, EIO, 0); return;
+        }
+        if (rep.err != 0) { int e = (int)rep.err; free_reply(&rep); send_resp(req->id, 0, e, 0); return; }
+        size_t cap = (size_t)a[3];
+        uint32_t vlen = rep.len;
+        if (cap == 0) { free_reply(&rep); send_resp(req->id, (int64_t)vlen, 0, 0); return; }
+        if (vlen > cap) { free_reply(&rep); send_resp(req->id, 0, ERANGE, 0); return; }
+        int werr = (vlen > 0 && vm_write(req->pid, a[2], rep.data, vlen) < 0) ? EFAULT : 0;
+        free_reply(&rep);
+        send_resp(req->id, werr ? 0 : (int64_t)vlen, werr, 0);
+        return;
+    }
+    case SYS_listxattr:
+    case SYS_llistxattr:
+    case SYS_flistxattr: {
+        bool is_fd = (req->data.nr == SYS_flistxattr);
+        bool flw = (req->data.nr != SYS_llistxattr);
+        uint64_t farg = 0;
+        char raw_p[PATH_MAX], path[PATH_MAX];
+        uint32_t plen = 0;
+        if (is_fd) {
+            int tg = (int)a[0];
+            if (tg < 0 || tg >= MAX_FDS || g_br_fd[tg] < 0) {
+                send_resp(req->id, 0, 0, SECCOMP_USER_NOTIF_FLAG_CONTINUE); return;
+            }
+            farg = 1ULL + (uint64_t)g_br_fd[tg];
+        } else {
+            int r = vm_read_cstr(req->pid, a[0], raw_p, sizeof raw_p);
+            if (r < 0) { send_resp(req->id, 0, -r, 0); return; }
+            rewrite_proc_self(req->pid, raw_p, path, sizeof path);
+            plen = (uint32_t)strlen(path);
+        }
+        if (rpc_call(77, farg, flw ? 1 : 0, 0, is_fd ? NULL : path, plen, NULL, 0, &rep) < 0) {
+            send_resp(req->id, 0, EIO, 0); return;
+        }
+        if (rep.err != 0) { int e = (int)rep.err; free_reply(&rep); send_resp(req->id, 0, e, 0); return; }
+        size_t cap = (size_t)a[2];
+        uint32_t vlen = rep.len;
+        if (cap == 0) { free_reply(&rep); send_resp(req->id, (int64_t)vlen, 0, 0); return; }
+        if (vlen > cap) { free_reply(&rep); send_resp(req->id, 0, ERANGE, 0); return; }
+        int werr = (vlen > 0 && vm_write(req->pid, a[1], rep.data, vlen) < 0) ? EFAULT : 0;
+        free_reply(&rep);
+        send_resp(req->id, werr ? 0 : (int64_t)vlen, werr, 0);
+        return;
+    }
+    case SYS_setxattr:
+    case SYS_lsetxattr:
+    case SYS_fsetxattr:
+    case SYS_removexattr:
+    case SYS_lremovexattr:
+    case SYS_fremovexattr: {
+        bool is_rm = (req->data.nr == SYS_removexattr || req->data.nr == SYS_lremovexattr || req->data.nr == SYS_fremovexattr);
+        bool is_fd = (req->data.nr == SYS_fsetxattr || req->data.nr == SYS_fremovexattr);
+        bool flw = (req->data.nr != SYS_lsetxattr && req->data.nr != SYS_lremovexattr);
+        uint64_t farg = 0;
+        char raw_p[PATH_MAX], path[PATH_MAX];
+        uint32_t plen = 0;
+        if (is_fd) {
+            int tg = (int)a[0];
+            if (tg < 0 || tg >= MAX_FDS || g_br_fd[tg] < 0) {
+                send_resp(req->id, 0, 0, SECCOMP_USER_NOTIF_FLAG_CONTINUE); return;
+            }
+            farg = 1ULL + (uint64_t)g_br_fd[tg];
+        } else {
+            int r = vm_read_cstr(req->pid, a[0], raw_p, sizeof raw_p);
+            if (r < 0) { send_resp(req->id, 0, -r, 0); return; }
+            rewrite_proc_self(req->pid, raw_p, path, sizeof path);
+            plen = (uint32_t)strlen(path);
+        }
+        char name[256];
+        int nlen = vm_read_cstr(req->pid, a[1], name, sizeof name);
+        if (nlen < 0) { send_resp(req->id, 0, -nlen, 0); return; }
+        uint32_t xlen = 4 + plen + (uint32_t)nlen;
+        uint8_t *xbuf = malloc(xlen);
+        if (!xbuf) { send_resp(req->id, 0, ENOMEM, 0); return; }
+        memcpy(xbuf, &plen, 4);
+        if (plen) memcpy(xbuf + 4, path, plen);
+        memcpy(xbuf + 4 + plen, name, (size_t)nlen);
+        uint8_t *vbuf = NULL;
+        uint32_t vlen = 0;
+        uint64_t bfl = 0xffffULL;
+        if (!is_rm) {
+            size_t vsz = (size_t)a[3];
+            if (vsz > CHUNK_MAX) { free(xbuf); send_resp(req->id, 0, E2BIG, 0); return; }
+            vlen = (uint32_t)vsz;
+            bfl = a[4] & 3ULL;
+            if (vlen > 0) {
+                vbuf = malloc(vlen);
+                if (!vbuf) { free(xbuf); send_resp(req->id, 0, ENOMEM, 0); return; }
+                if (vm_read(req->pid, a[2], vbuf, vlen) < 0) {
+                    free(xbuf); free(vbuf); send_resp(req->id, 0, EFAULT, 0); return;
+                }
+            }
+        }
+        int rc = rpc_call(76, farg, bfl, flw ? 1 : 0, xbuf, xlen, vbuf, vlen, &rep);
+        free(xbuf);
+        if (vbuf) free(vbuf);
+        if (rc < 0) { send_resp(req->id, 0, EIO, 0); return; }
+        int e = (int)rep.err; free_reply(&rep); send_resp(req->id, 0, e, 0);
+        return;
+    }
     case SYS_unlink:
     case SYS_rmdir:
     case SYS_unlinkat: {
@@ -1595,15 +1760,39 @@ static void handle_notif(const struct seccomp_notif *req, bool from_park) {
         return;
     }
     case SYS_socket: {
-        int dom = (int)a[0], ty = (int)a[1];
+        int dom = (int)a[0], ty = (int)a[1], proto = (int)a[2];
         int base_ty = ty & ~(SOCK_NONBLOCK | SOCK_CLOEXEC);
-        if ((dom != AF_UNIX && dom != AF_INET) || (base_ty != SOCK_STREAM && base_ty != SOCK_DGRAM)) {
-            bridge_log("SOCKET_PASSTHROUGH dom=%d ty=0x%x\n", dom, ty);
+        uint64_t dom_code = 0;
+        if (dom == AF_INET) dom_code = 0;
+        else if (dom == AF_INET6) dom_code = 1;
+        else if (dom == AF_UNIX) dom_code = 2;
+        else {
+            bridge_log("SOCKET_PASSTHROUGH dom=%d ty=0x%x proto=%d\n", dom, ty, proto);
             send_resp(req->id, 0, 0, SECCOMP_USER_NOTIF_FLAG_CONTINUE);
             return;
         }
-        uint64_t abits = ((dom == AF_UNIX) ? 1ULL : 0ULL) | ((base_ty == SOCK_DGRAM) ? 2ULL : 0ULL);
-        if (rpc_call(61, abits, (ty & SOCK_NONBLOCK) ? 1 : 0, 1, NULL, 0, NULL, 0, &rep) < 0) {
+        uint64_t pr_code = 0;
+        bool ok_pr = false;
+        if (base_ty == SOCK_STREAM && (proto == 0 || (dom != AF_UNIX && proto == IPPROTO_TCP))) {
+            pr_code = 0; ok_pr = true;
+        } else if (base_ty == SOCK_DGRAM) {
+            if ((dom == AF_INET && proto == IPPROTO_ICMP) || (dom == AF_INET6 && proto == IPPROTO_ICMPV6)) {
+                pr_code = 3; ok_pr = true;
+            } else if (proto == 0 || (dom != AF_UNIX && proto == IPPROTO_UDP)) {
+                pr_code = 1; ok_pr = true;
+            }
+        } else if (base_ty == SOCK_RAW) {
+            if ((dom == AF_INET && proto == IPPROTO_ICMP) || (dom == AF_INET6 && proto == IPPROTO_ICMPV6)) {
+                pr_code = 2; ok_pr = true;
+            }
+        }
+        if (!ok_pr) {
+            bridge_log("SOCKET_PASSTHROUGH dom=%d ty=0x%x proto=%d\n", dom, ty, proto);
+            send_resp(req->id, 0, 0, SECCOMP_USER_NOTIF_FLAG_CONTINUE);
+            return;
+        }
+        uint64_t cbits = ((ty & SOCK_NONBLOCK) ? 1ULL : 0ULL) | 2ULL;
+        if (rpc_call(78, dom_code, pr_code, cbits, NULL, 0, NULL, 0, &rep) < 0) {
             send_resp(req->id, 0, EIO, 0); return;
         }
         if (rep.err != 0 || rep.nfds < 1) {
@@ -1718,6 +1907,31 @@ static void handle_notif(const struct seccomp_notif *req, bool from_park) {
         send_resp(req->id, 0, werr < 0 ? -werr : 0, 0);
         return;
     }
+    case SYS_getsockopt: {
+        int tg = (int)a[0], lvl = (int)a[1], opt = (int)a[2];
+        if (tg < 0 || tg >= MAX_FDS || g_br_fd[tg] < 0 || lvl != SOL_SOCKET || opt != SO_ERROR) {
+            send_resp(req->id, 0, 0, SECCOMP_USER_NOTIF_FLAG_CONTINUE); return;
+        }
+        socklen_t olen = 0;
+        if (a[4] == 0 || vm_read(req->pid, a[4], &olen, sizeof olen) < 0) {
+            send_resp(req->id, 0, EFAULT, 0); return;
+        }
+        if (rpc_call(79, (uint64_t)g_br_fd[tg], 0, 0, NULL, 0, NULL, 0, &rep) < 0) {
+            send_resp(req->id, 0, EIO, 0); return;
+        }
+        if (rep.err != 0) { int e = (int)rep.err; free_reply(&rep); send_resp(req->id, 0, e, 0); return; }
+        int errval = (int)rep.v1;
+        free_reply(&rep);
+        socklen_t to_copy = olen < (socklen_t)sizeof errval ? olen : (socklen_t)sizeof errval;
+        if (to_copy && a[3] != 0 && vm_write(req->pid, a[3], &errval, to_copy) < 0) {
+            send_resp(req->id, 0, EFAULT, 0); return;
+        }
+        if (vm_write(req->pid, a[4], &to_copy, sizeof to_copy) < 0) {
+            send_resp(req->id, 0, EFAULT, 0); return;
+        }
+        send_resp(req->id, 0, 0, 0);
+        return;
+    }
     case SYS_setsockopt: {
         int tg = (int)a[0], lvl = (int)a[1], opt = (int)a[2];
         if (tg < 0 || tg >= MAX_FDS || g_br_fd[tg] < 0) {
@@ -1778,10 +1992,48 @@ static void handle_notif(const struct seccomp_notif *req, bool from_park) {
     }
     case SYS_recvfrom: {
         int tg = (int)a[0], fl = (int)a[3];
-        if (tg < 0 || tg >= MAX_FDS || g_br_fd[tg] < 0 || a[4] != 0 || (fl & ~MSG_DONTWAIT) != 0) {
+        if (tg < 0 || tg >= MAX_FDS || g_br_fd[tg] < 0 || (fl & ~MSG_DONTWAIT) != 0) {
             send_resp(req->id, 0, 0, SECCOMP_USER_NOTIF_FLAG_CONTINUE); return;
         }
-        do_stream_rw(req, false, false, tg, a[1], (size_t)a[2], 0, from_park);
+        if (a[4] == 0 && !(fl & MSG_DONTWAIT)) {
+            do_stream_rw(req, false, false, tg, a[1], (size_t)a[2], 0, from_park);
+            return;
+        }
+        if (fl & MSG_DONTWAIT) {
+            int sfd = g_sup_fd[tg];
+            if (sfd >= 0) {
+                struct pollfd pfd = { .fd = sfd, .events = POLLIN, .revents = 0 };
+                if (poll(&pfd, 1, 0) <= 0) { send_resp(req->id, 0, EAGAIN, 0); return; }
+            }
+        } else if (!from_park && would_block_now(tg, POLLIN)) {
+            if (park_request(req, PARK_IO, g_sup_fd[tg], POLLIN, 0)) return;
+        }
+        size_t cap = (size_t)a[2] > CHUNK_MAX ? CHUNK_MAX : (size_t)a[2];
+        if (rpc_call(70, (uint64_t)g_br_fd[tg], cap, 0, NULL, 0, NULL, 0, &rep) < 0) {
+            send_resp(req->id, 0, EIO, 0); return;
+        }
+        if (rep.err != 0) { int e = (int)rep.err; free_reply(&rep); send_resp(req->id, 0, e, 0); return; }
+        size_t pay_len = (size_t)rep.v1;
+        if (pay_len > rep.len) pay_len = rep.len;
+        if (pay_len > 0 && vm_write(req->pid, a[1], rep.data, pay_len) < 0) {
+            free_reply(&rep); send_resp(req->id, 0, EFAULT, 0); return;
+        }
+        int werr = 0;
+        if (a[4] != 0 && a[5] != 0) {
+            if (rep.v2 != 0) {
+                uint64_t kind = (rep.v2 & 0xffULL) - 1ULL;
+                uint64_t port = (rep.v2 >> 8) & 0xffffffULL;
+                uint32_t rlen = (uint32_t)(rep.v2 >> 32);
+                const uint8_t *rdata = (pay_len + rlen <= rep.len) ? (rep.data + pay_len) : NULL;
+                werr = write_sockaddr_out(req->pid, a[4], a[5], kind, port, rdata, rdata ? rlen : 0);
+            } else {
+                socklen_t zero = 0;
+                if (vm_write(req->pid, a[5], &zero, sizeof zero) < 0) werr = -EFAULT;
+            }
+        }
+        free_reply(&rep);
+        if (werr < 0) send_resp(req->id, 0, -werr, 0);
+        else send_resp(req->id, (int64_t)pay_len, 0, 0);
         return;
     }
     case SYS_copy_file_range:
@@ -1958,7 +2210,9 @@ static int install_seccomp_listener(void) {
         SYS_ppoll, SYS_utimensat, SYS_accept4, SYS_dup3, SYS_pipe2, SYS_inotify_init1,
         SYS_preadv, SYS_pwritev, SYS_renameat2, SYS_getrandom, SYS_copy_file_range,
         SYS_preadv2, SYS_pwritev2, SYS_statx, SYS_close_range, SYS_openat2, SYS_faccessat2,
-        SYS_getdents64, SYS_uname
+        SYS_getdents64, SYS_uname, SYS_getsockopt, SYS_mknod, SYS_mknodat,
+        SYS_setxattr, SYS_lsetxattr, SYS_fsetxattr, SYS_getxattr, SYS_lgetxattr, SYS_fgetxattr,
+        SYS_listxattr, SYS_llistxattr, SYS_flistxattr, SYS_removexattr, SYS_lremovexattr, SYS_fremovexattr
     };
     const size_t nsys = sizeof(syscalls) / sizeof(syscalls[0]);
     struct sock_filter *ins = calloc(nsys + 16, sizeof *ins);

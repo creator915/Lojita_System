@@ -174,7 +174,7 @@ private theorem dispatch_frame (m : Machine) (safe : ReadOnlyRegularFds m) (sl :
   cases op <;> simp only [SysOp.cap, ne_eq, not_true_eq_false] at nonpath <;> try contradiction
   case read => exact read_frame safe (packRead_source h).choose_spec
   case pread => exact read_frame safe (packRead_source h).choose_spec
-  case recvfromSock => exact read_frame safe (packRead_source h).choose_spec
+  case recvfromSock => exact read_frame safe (packRecv_source h).choose_spec
   case write => exact write_frame safe h
   case pwrite => exact write_frame safe h
   case sendtoSock => exact write_frame safe h
@@ -255,6 +255,14 @@ private theorem dispatch_frame (m : Machine) (safe : ReadOnlyRegularFds m) (sl :
     cases h
     exact allocate_frame (m := m.setSock (tableFresh m.kernel.socks) { dgram := dg, connected := dg })
       safe _ _ (fun _ no => by cases no) halloc
+  case socketProto dom pr nb ce =>
+    simp [dispatchSyscall,sysSocketProto,Bind.bind,Except.bind,Pure.pure,Except.pure] at h
+    split at h <;> try contradiction
+    rename_i pair halloc
+    rcases pair with ⟨fd,k⟩
+    cases h
+    exact allocate_frame (m := m.setSock (tableFresh m.kernel.socks) { dgram := pr != .stream, connected := pr != .stream })
+      safe _ _ (fun _ no => by cases no) halloc
   case acceptSock fd nb ce =>
     simp only [dispatchSyscall, sysAcceptSock] at h
     cases look : m.lookup fd with
@@ -282,8 +290,8 @@ private theorem dispatch_frame (m : Machine) (safe : ReadOnlyRegularFds m) (sl :
             exact allocate_frame (m := m.setSock sid { s with acceptQueue := rest })
               safe _ _ (fun _ no => by cases no) halloc
   all_goals
-    simp only [dispatchSyscall, sysTcflush, sysWaitChild, sysBindSock, sysListenSock,
-      sysConnectSock, sysGetSockAddr, sysSetSockOptBool, sysGetrandom,
+    simp only [dispatchSyscall, sysTcflush, sysWaitChild, sysWaitChildUsage, sysBindSock, sysListenSock,
+      sysConnectSock, sysGetSockAddr, sysSetSockOptBool, sysGetSockError, sysGetrandom, sysTakeSignals,
       Bind.bind, Except.bind, Pure.pure, Except.pure,
       throw, throwThe, MonadExceptOf.throw] at h
     repeat' first

@@ -95,4 +95,39 @@ def vfsRenameat2 (t : InodeTable) (root fromDir : InodeId) (fromP : Bytes)
       .put dst.parent { dPar with payload := .dir dgp (des.insert dst.name srcId) }
     ]
 
+def vfsMkfifoat (t : InodeTable) (root start : InodeId) (p : Bytes)
+    (mode : FileMode) (pipeId : PipeId) : Except Errno InodeTable := do
+  let dst ← resolveParentAt t root start 40 p false false
+  if dst.target.isSome || !validSeg dst.name then throw .EEXIST
+  let par ← t.node dst.parent
+  let .dir gp es := par.payload | throw .ENOTDIR
+  let id := t.nextId
+  t.commit [
+    .put dst.parent { par with payload := .dir gp (es.insert dst.name id) },
+    .put id { payload := .pipe pipeId, mode := mode &&& 4095 }
+  ]
+
+def vfsGetxattr (t : InodeTable) (id : InodeId) (name : Bytes) : Except Errno ByteArray := do
+  if name.isEmpty || name.contains 0 then throw .EINVAL
+  let n ← t.node id
+  let some v := n.xattrs[name]? | throw (.other 61)
+  return v
+
+def vfsSetxattr (t : InodeTable) (id : InodeId) (name : Bytes)
+    (val : Option ByteArray) (flags : Nat) : Except Errno InodeTable := do
+  if name.isEmpty || name.contains 0 then throw .EINVAL
+  let n ← t.node id
+  match val with
+  | none =>
+    if !n.xattrs.contains name then throw (.other 61)
+    t.commit [.put id { n with xattrs := n.xattrs.erase name }]
+  | some bs =>
+    if flags == 1 && n.xattrs.contains name then throw .EEXIST
+    if flags == 2 && !n.xattrs.contains name then throw (.other 61)
+    t.commit [.put id { n with xattrs := n.xattrs.insert name bs }]
+
+def vfsListxattr (t : InodeTable) (id : InodeId) : Except Errno ByteArray := do
+  let n ← t.node id
+  return (n.xattrs.toList.flatMap fun (k, _) => k ++ [0]).toByteArray
+
 end LojitaCtx.Posix

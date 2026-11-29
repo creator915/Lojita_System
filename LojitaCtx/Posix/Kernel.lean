@@ -77,6 +77,18 @@ theorem packRead_source {x : Except Errno (Transition Bytes)} {r : Ret ByteArray
     cases h
     exact ⟨original,rfl⟩
 
+@[simp] def packRecv (peer : Option SockAddr) :
+    Except Errno (Transition Bytes) → Except Errno (Transition (ByteArray × Option SockAddr))
+  | .error e => .error e
+  | .ok (r, m) => .ok (r.map (fun bs => (bs.toByteArray, peer)), m)
+
+theorem packRecv_source {peer : Option SockAddr} {x : Except Errno (Transition Bytes)}
+    {r : Ret (ByteArray × Option SockAddr)} {n : Machine}
+    (h : packRecv peer x = .ok (r, n)) : ∃ original, x = .ok (original, n) := by
+  cases x with
+  | error _ => contradiction
+  | ok pair => obtain ⟨original, _⟩ := pair; cases h; exact ⟨original, rfl⟩
+
 def dispatchSyscall (m : Machine) (sl : StepSlice) (op : SysOp) :
     Except Errno (Transition op.Result) :=
   let t := m.kernel.vfs
@@ -194,10 +206,20 @@ def dispatchSyscall (m : Machine) (sl : StepSlice) (op : SysOp) :
   | .getSockAddr fd peer => sysGetSockAddr m fd peer
   | .setSockOptBool fd opt on => sysSetSockOptBool m fd opt on
   | .sendtoSock fd bs _ => fdWrite m sl fd bs.data.toList none
-  | .recvfromSock fd n => packRead (fdRead m sl fd n none)
+  | .recvfromSock fd n =>
+    let peer := match socketOf m fd with | .ok (_, s) => s.peerAddr | .error _ => none
+    packRecv peer (fdRead m sl fd n none)
   | .sendFds fd bs fds => do checkHeldFds m fds; fdWrite m sl fd bs.data.toList none
   | .clockRealtime => return (.ok m.kernel.wallClock, m)
   | .getrandom n => return sysGetrandom m n
+  | .mkfifoat d p mode => sysMkfifoat m d p mode
+  | .getxattr fd? p nm flw => sysGetxattr m fd? p nm flw
+  | .setxattr fd? p nm val fl flw => sysSetxattr m fd? p nm val fl flw
+  | .listxattr fd? p flw => sysListxattr m fd? p flw
+  | .socketProto dom pr nb ce => sysSocketProto m dom pr nb ce
+  | .getSockError fd => sysGetSockError m fd
+  | .waitChildUsage cfd nh => sysWaitChildUsage m cfd nh
+  | .takeSignals => return sysTakeSignals m
 
 /-- Read operations change offsets or buffered data without changing descriptor ownership. -/
 @[simp] def SysOp.publishesRead : SysOp → Bool

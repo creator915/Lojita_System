@@ -56,6 +56,15 @@ def ExitStatus.ctorIdx : ExitStatus → Nat
 deriving instance DecidableEq for ExitStatus
 deriving instance BEq for ExitStatus
 
+structure ChildReap where
+  status : ExitStatus
+  userNs : Nat := 0
+  sysNs : Nat := 0
+  maxRssKb : Nat := 0
+  deriving Repr, DecidableEq, Inhabited
+
+deriving instance BEq for ChildReap
+
 structure SpawnSpec where
   program : Bytes
   argv : List Bytes
@@ -66,15 +75,36 @@ structure SpawnSpec where
   newProcessGroup : Bool := true
   deriving Repr, DecidableEq, Inhabited
 
+inductive SockDomain where
+  | inet | inet6 | unix
+  deriving Repr, Inhabited
+
+def SockDomain.ctorIdx : SockDomain → Nat
+  | .inet => 0 | .inet6 => 1 | .unix => 2
+deriving instance DecidableEq for SockDomain
+deriving instance BEq for SockDomain
+
+inductive SockProto where
+  | stream | dgram | icmpRaw | icmpDgram
+  deriving Repr, Inhabited
+
+def SockProto.ctorIdx : SockProto → Nat
+  | .stream => 0 | .dgram => 1 | .icmpRaw => 2 | .icmpDgram => 3
+deriving instance DecidableEq for SockProto
+deriving instance BEq for SockProto
+
 inductive SockAddr where
-  | loopback (port : Nat)
+  | ipv4 (addr : Nat) (port : Nat)
+  | ipv6 (addr : Bytes) (port : Nat)
   | unix (path : Bytes)
   deriving Repr, Inhabited
 
 def SockAddr.ctorIdx : SockAddr → Nat
-  | .loopback _ => 0 | .unix _ => 1
+  | .ipv4 .. => 0 | .ipv6 .. => 1 | .unix _ => 2
 deriving instance DecidableEq for SockAddr
 deriving instance BEq for SockAddr
+
+abbrev SockAddr.loopback (port : Nat) : SockAddr := .ipv4 0x7f000001 port
 
 inductive TtyWhen where
   | now | drain | flush

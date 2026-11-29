@@ -170,28 +170,91 @@ def decodeWait (r : Reply) : Ret (Option ExitStatus) :=
     else if tag == 1 then some (.exited payload)
     else some (.signaled payload)
 
-def callSockAddrOp (code : UInt32) (fd : Fd) (addr : SockAddr) : IO (Ret Unit) :=
+def decodeReap (r : Reply) : Ret (Option ChildReap) :=
+  r.result fun v =>
+    let tag := v.value &&& 255
+    let payload := v.value >>> 8
+    if tag == 0 then none
+    else
+      let st : ExitStatus := if tag == 1 then .exited payload else .signaled payload
+      let uNs := if v.data.size ≥ 8 then word v.data 0 8 else 0
+      let sNs := if v.data.size ≥ 16 then word v.data 8 8 else 0
+      let rss := if v.data.size ≥ 24 then word v.data 16 8 else 0
+      some { status := st, userNs := uNs, sysNs := sNs, maxRssKb := rss }
+
+def encodeAddrBytes (addr : SockAddr) : Except Errno (Nat × Nat × ByteArray) :=
   match addr with
-  | .loopback port =>
-    if port > 65535 then pure (.err .EINVAL)
-    else return (← invoke code (fdArg fd) 0 port).unit
+  | .ipv4 ip port =>
+    if port > 65535 then .error .EINVAL
+    else
+      let b : Bytes := [((ip >>> 24) &&& 255).toUInt8, ((ip >>> 16) &&& 255).toUInt8,
+                        ((ip >>> 8) &&& 255).toUInt8, (ip &&& 255).toUInt8]
+      .ok (0, port, b.toByteArray)
   | .unix p =>
-    if p.isEmpty || p.contains 0 then pure (.err .EINVAL)
-    else return (← invoke code (fdArg fd) 1 0 (p ++ [0]).toByteArray).unit
+    if p.isEmpty || p.contains 0 then .error .EINVAL
+    else .ok (1, 0, (p ++ [0]).toByteArray)
+  | .ipv6 ip port =>
+    if port > 65535 || ip.length != 16 then .error .EINVAL
+    else .ok (2, port, ip.toByteArray)
+
+def parseSockAddrAt (bs : ByteArray) (off : Nat) : Option SockAddr :=
+  if off + 3 > bs.size then none
+  else
+    let tag := bs[off]!.toNat
+    let p := word bs (off + 1) 2
+    if tag == 1 then
+      if off + 7 > bs.size then none
+      else
+        let ip := (bs[off+3]!.toNat <<< 24) ||| (bs[off+4]!.toNat <<< 16) |||
+                  (bs[off+5]!.toNat <<< 8) ||| bs[off+6]!.toNat
+        some (.ipv4 ip p)
+    else if tag == 2 then
+      if off + 19 > bs.size then none
+      else some (.ipv6 (bs.extract (off + 3) (off + 19)).data.toList p)
+    else if tag == 3 then
+      if off + 3 + p > bs.size then none
+      else some (.unix (bs.extract (off + 3) (off + 3 + p)).data.toList)
+    else none
+
+def callSockAddrOp (code : UInt32) (fd : Fd) (addr : SockAddr) : IO (Ret Unit) :=
+  match encodeAddrBytes addr with
+  | .error e => pure (.err e)
+  | .ok (k, p, xb) => return (← invoke code (fdArg fd) k p xb).unit
 
 def decodeSockAddr (r : Reply) : Ret SockAddr :=
-  r.result fun v =>
-    if v.value == 65536 then .unix v.data.data.toList
-    else .loopback v.value
+  if r.error != 0 then .err (Errno.decode r.error)
+  else match parseSockAddrAt r.data 0 with
+    | some a => .ok a
+    | none => .err (Errno.decode 97)
+
+def decodeRecvfrom (r : Reply) : Ret (ByteArray × Option SockAddr) :=
+  r.result fun v => (v.data.extract 0 v.value, parseSockAddrAt v.data v.value)
 
 def callSendto (fd : Fd) (bs : ByteArray) (addr : Option SockAddr) : IO (Ret Nat) :=
   match addr with
   | none => return (← invoke 69 (fdArg fd) 0 0 bs).number
-  | some (.loopback port) =>
-    if port > 65535 then pure (.err .EINVAL)
-    else return (← invoke 69 (fdArg fd) 1 port bs).number
-  | some (.unix p) =>
-    if p.isEmpty || p.contains 0 then pure (.err .EINVAL)
-    else return (← invoke 69 (fdArg fd) 2 0 bs (p ++ [0]).toByteArray).number
+  | some a =>
+    match encodeAddrBytes a with
+    | .error e => pure (.err e)
+    | .ok (k, p, yb) => return (← invoke 69 (fdArg fd) (k + 1) p bs yb).number
+
+def optFdArg : Option Fd → Nat
+  | none => 0
+  | some f => 1 + fdArg f
+
+def callGetxattr (fd? : Option Fd) (path name : Bytes) (flw : Bool) : IO (Ret ByteArray) := do
+  if (fd?.isNone && path.isEmpty) || path.contains 0 || name.isEmpty || name.contains 0 then
+    return .err .EINVAL
+  return (← invoke 75 (optFdArg fd?) flw.toNat 0 (path ++ [0]).toByteArray (name ++ [0]).toByteArray).packed
+
+def callSetxattr (fd? : Option Fd) (path name : Bytes) (val : Option ByteArray) (fl : Nat) (flw : Bool) : IO (Ret Unit) := do
+  if (fd?.isNone && path.isEmpty) || path.contains 0 || name.isEmpty || name.contains 0 then
+    return .err .EINVAL
+  let b := match val with | none => 0xffff | some _ => fl
+  return (← invoke 76 (optFdArg fd?) b flw.toNat (path ++ [0] ++ name ++ [0]).toByteArray (val.getD .empty)).unit
+
+def callListxattr (fd? : Option Fd) (path : Bytes) (flw : Bool) : IO (Ret ByteArray) := do
+  if (fd?.isNone && path.isEmpty) || path.contains 0 then return .err .EINVAL
+  return (← invoke 77 (optFdArg fd?) flw.toNat 0 (path ++ [0]).toByteArray).packed
 
 end Lojita.Runtime.PosixNative

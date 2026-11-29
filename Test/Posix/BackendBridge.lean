@@ -94,7 +94,21 @@ private def parseTimeSpec (tag ns : Nat) : TimeSpec :=
   if tag == 0 then .omit else if tag == 1 then .now else .ns ns
 
 private def parseAddr (kind port : Nat) (xb : Bytes) : SockAddr :=
-  if kind == 1 then .unix xb else .loopback port
+  if kind == 1 then .unix xb
+  else if kind == 2 then .ipv6 (xb.take 16) port
+  else
+    let ip := if xb.length ≥ 4 then
+      (xb[0]!.toNat <<< 24) ||| (xb[1]!.toNat <<< 16) ||| (xb[2]!.toNat <<< 8) ||| xb[3]!.toNat
+    else 0x7f000001
+    .ipv4 ip port
+
+private def packAddrReply (sa : SockAddr) : Nat × Nat × ByteArray :=
+  match sa with
+  | .ipv4 ip p =>
+    (0, p, #[((ip >>> 24) &&& 255).toUInt8, ((ip >>> 16) &&& 255).toUInt8,
+             ((ip >>> 8) &&& 255).toUInt8, (ip &&& 255).toUInt8] |> ByteArray.mk)
+  | .unix up => (1, 0, up.toByteArray)
+  | .ipv6 ip p => (2, p, ip.toByteArray)
 
 private def dispatchRpc (op a b c : Nat) (x y : ByteArray) : FreeSys CoreCaps RpcReply := do
   match op with
@@ -220,16 +234,44 @@ private def dispatchRpc (op a b c : Nat) (x y : ByteArray) : FreeSys CoreCaps Rp
   | 66 => return wrapRet (← FreeSys.call (.connectSock a (parseAddr b c x.data.toList)) hasNet) fun _ => mkReply 0
   | 67 =>
     return wrapRet (← FreeSys.call (.getSockAddr a (b != 0)) hasNet) fun sa =>
-      match sa with
-      | .loopback p => mkReply 0 0 p
-      | .unix up => mkReply 0 1 0 up.toByteArray
+      let (k, p, raw) := packAddrReply sa
+      mkReply 0 k p raw
   | 68 => return wrapRet (← FreeSys.call (.setSockOptBool a b (c != 0)) hasNet) fun _ => mkReply 0
   | 69 =>
     let addr? := if b == 0 then none else some (parseAddr (b - 1) c y.data.toList)
     return wrapRet (← FreeSys.call (.sendtoSock a x addr?) hasNet) fun n => mkReply 0 n
-  | 70 => return wrapRet (← FreeSys.call (.recvfromSock a b) hasNet) fun bs => mkReply 0 bs.size 0 bs
+  | 70 =>
+    return wrapRet (← FreeSys.call (.recvfromSock a b) hasNet) fun (bs, peer?) =>
+      match peer? with
+      | none => mkReply 0 bs.size 0 bs
+      | some sa =>
+        let (k, p, raw) := packAddrReply sa
+        mkReply 0 bs.size ((k + 1) ||| (p <<< 8) ||| (raw.size <<< 32)) (bs ++ raw)
   | 71 => return wrapRet (← FreeSys.call .clockRealtime hasClk) fun ns => mkReply 0 ns
   | 72 => return wrapRet (← FreeSys.call (.getrandom a) hasClk) fun bs => mkReply 0 bs.size 0 bs
+  | 74 => return wrapRet (← FreeSys.call (.mkfifoat (parseDirFd a) x.data.toList b) hasFs) fun _ => mkReply 0
+  | 75 =>
+    let fd? := if a == 0 then none else some (a - 1)
+    return wrapRet (← FreeSys.call (.getxattr fd? x.data.toList y.data.toList (b != 0)) hasFs) fun bs =>
+      mkReply 0 bs.size 0 bs
+  | 76 =>
+    let fd? := if a == 0 then none else some (a - 1)
+    let xl := x.data.toList
+    let pLen := if x.size ≥ 4 then u32 x 0 else 0
+    let pathB := (xl.drop 4).take pLen
+    let nameB := xl.drop (4 + pLen)
+    let val? := if b == 0xffff then none else some y
+    return wrapRet (← FreeSys.call (.setxattr fd? pathB nameB val? b (c != 0)) hasFs) fun _ => mkReply 0
+  | 77 =>
+    let fd? := if a == 0 then none else some (a - 1)
+    return wrapRet (← FreeSys.call (.listxattr fd? x.data.toList (b != 0)) hasFs) fun bs =>
+      mkReply 0 bs.size 0 bs
+  | 78 =>
+    let dom : SockDomain := match a with | 1 => .inet6 | 2 => .unix | _ => .inet
+    let pr : SockProto := match b with | 1 => .dgram | 2 => .icmpRaw | 3 => .icmpDgram | _ => .stream
+    return wrapRet (← FreeSys.call (.socketProto dom pr ((c &&& 1) != 0) ((c &&& 2) != 0)) hasNet) fun f =>
+      mkReply 0 f 0 .empty [f]
+  | 79 => return wrapRet (← FreeSys.call (.getSockError a) hasNet) fun err => mkReply 0 err
   | _ => return mkReply 38
 
 def bridgeApp : PosixMachine CoreCaps Unit UInt32 :=

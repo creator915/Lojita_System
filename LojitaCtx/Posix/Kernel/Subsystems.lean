@@ -154,6 +154,16 @@ def sysWaitChild (m : Machine) (cfd : Fd) (nohang : Bool) :
   | some st => return (.ok (some st), m)
   | none => return (if nohang then .ok none else .wouldBlock .readable, m)
 
+def sysWaitChildUsage (m : Machine) (cfd : Fd) (nohang : Bool) :
+    Except Errno (Transition (Option ChildReap)) := do
+  let (_, d) ← m.lookup cfd
+  let .child cid := d.target | throw .EINVAL
+  let some ch := m.kernel.children[cid]? | throw .ECHILD
+  match ch.status with
+  | some st =>
+    return (.ok (some { status := st, userNs := ch.userNs, sysNs := ch.sysNs, maxRssKb := ch.maxRssKb }), m)
+  | none => return (if nohang then .ok none else .wouldBlock .readable, m)
+
 def sysKillChild (m : Machine) (cfd : Fd) (sig : Nat) (_group : Bool) :
     Except Errno (Transition Unit) := do
   let (_, d) ← m.lookup cfd
@@ -166,6 +176,14 @@ def sysKillChild (m : Machine) (cfd : Fd) (sig : Nat) (_group : Bool) :
 def sysSocketEx (m : Machine) (_unix dgram nb ce : Bool) : Except Errno (Transition Fd) := do
   let id := tableFresh m.kernel.socks
   let s : SocketState := { dgram, connected := dgram }
+  let (fd, m') ← (m.setSock id s).allocate (.sock id) { access := .readWrite, nonblock := nb, cloexec := ce }
+  return (.ok fd, m')
+
+def sysSocketProto (m : Machine) (_dom : SockDomain) (proto : SockProto) (nb ce : Bool) :
+    Except Errno (Transition Fd) := do
+  let id := tableFresh m.kernel.socks
+  let dg := proto != .stream
+  let s : SocketState := { dgram := dg, connected := dg }
   let (fd, m') ← (m.setSock id s).allocate (.sock id) { access := .readWrite, nonblock := nb, cloexec := ce }
   return (.ok fd, m')
 
@@ -186,8 +204,10 @@ def sysBindSock (m : Machine) (fd : Fd) (addr : SockAddr) : Except Errno (Transi
   let some s := m.kernel.socks[id]? | throw .EBADF
   if s.boundAddr.isSome then throw .EINVAL
   let actualAddr ← match addr with
-    | .loopback 0 => pure (SockAddr.loopback (40000 + (id % 20000)))
-    | .loopback p => if p > 65535 then throw .EINVAL else pure (.loopback p)
+    | .ipv4 ip 0 => pure (.ipv4 ip (40000 + (id % 20000)))
+    | .ipv4 ip p => if p > 65535 then throw .EINVAL else pure (.ipv4 ip p)
+    | .ipv6 ip 0 => if ip.length != 16 then throw .EINVAL else pure (.ipv6 ip (40000 + (id % 20000)))
+    | .ipv6 ip p => if p > 65535 || ip.length != 16 then throw .EINVAL else pure (.ipv6 ip p)
     | .unix p =>
       if p.isEmpty || p.contains 0 then throw .EINVAL
       pure (.unix p)
@@ -201,7 +221,7 @@ def sysListenSock (m : Machine) (fd : Fd) (_backlog : Nat) : Except Errno (Trans
   let s' := { s with listening := true }
   let m₁ := m.setSock id s'
   match addr with
-  | .loopback port =>
+  | .ipv4 _ port | .ipv6 _ port =>
     return (.ok (), { m₁ with kernel := { m₁.kernel with listeners := m₁.kernel.listeners.insert port s' } })
   | .unix p =>
     return (.ok (), { m₁ with kernel := { m₁.kernel with unixListeners := m₁.kernel.unixListeners.insert p s' } })
@@ -224,8 +244,12 @@ def sysConnectSock (m : Machine) (fd : Fd) (addr : SockAddr) : Except Errno (Tra
   let some s := m.kernel.socks[id]? | throw .EBADF
   if s.connected && !s.dgram then throw .EISCONN
   let peer ← match addr with
-    | .loopback port =>
+    | .ipv4 _ port =>
       if port > 65535 then throw .EINVAL
+      let some p := m.kernel.listeners[port]? | throw .ECONNREFUSED
+      pure p
+    | .ipv6 ip port =>
+      if port > 65535 || ip.length != 16 then throw .EINVAL
       let some p := m.kernel.listeners[port]? | throw .ECONNREFUSED
       pure p
     | .unix path =>
@@ -246,6 +270,53 @@ def sysSetSockOptBool (m : Machine) (fd : Fd) (opt : Nat) (on : Bool) : Except E
   let .sock id := d.target | throw .ENOTSOCK
   let some s := m.kernel.socks[id]? | throw .EBADF
   return (.ok (), m.setSock id (if opt == 2 then { s with reuseAddr := on } else s))
+
+def sysGetSockError (m : Machine) (fd : Fd) : Except Errno (Transition Nat) := do
+  let (_, d) ← m.lookup fd
+  let .sock id := d.target | throw .ENOTSOCK
+  let some s := m.kernel.socks[id]? | throw .EBADF
+  return (.ok s.lastErr, m.setSock id { s with lastErr := 0 })
+
+def sysMkfifoat (m : Machine) (dir : DirFd) (path : Bytes) (mode : FileMode) :
+    Except Errno (Transition Unit) := do
+  let start ← m.dirStart dir path
+  let pid := tableFresh m.kernel.pipes
+  let m₁ := m.setPipe pid {}
+  let vfs' ← vfsMkfifoat m₁.kernel.vfs m₁.proc.root start path (mode &&& (511 - m₁.proc.umask)) pid
+  return (.ok (), m₁.setVfs vfs')
+
+def resolveXattrInode (m : Machine) (fd? : Option Fd) (path : Bytes) (follow : Bool) :
+    Except Errno InodeId := do
+  match fd? with
+  | some fd =>
+    let (_, d) ← m.lookup fd
+    let .inode i := d.target | throw (.other 95)
+    return i
+  | none =>
+    let start ← m.dirStart none path
+    resolveAt m.kernel.vfs m.proc.root start 40 path (follow || path.getLast? == some 47)
+
+def sysGetxattr (m : Machine) (fd? : Option Fd) (path name : Bytes) (follow : Bool) :
+    Except Errno (Transition ByteArray) := do
+  let ino ← resolveXattrInode m fd? path follow
+  return (.ok (← vfsGetxattr m.kernel.vfs ino name), m)
+
+def sysSetxattr (m : Machine) (fd? : Option Fd) (path name : Bytes)
+    (val : Option ByteArray) (flags : Nat) (follow : Bool) : Except Errno (Transition Unit) := do
+  let ino ← resolveXattrInode m fd? path follow
+  return (.ok (), m.setVfs (← vfsSetxattr m.kernel.vfs ino name val flags))
+
+def sysListxattr (m : Machine) (fd? : Option Fd) (path : Bytes) (follow : Bool) :
+    Except Errno (Transition ByteArray) := do
+  let ino ← resolveXattrInode m fd? path follow
+  return (.ok (← vfsListxattr m.kernel.vfs ino), m)
+
+def sigBit : PosixSignal → Nat
+  | .interrupt => 1 | .winch => 2 | .term => 4 | .hup => 8 | .pipe => 0
+
+def sysTakeSignals (m : Machine) : Transition Nat :=
+  let mask := m.proc.sigQueue.foldl (fun acc s => acc ||| sigBit s) 0
+  (.ok mask, { m with proc := { m.proc with sigQueue := [] } })
 
 def checkHeldFds (m : Machine) : List Fd → Except Errno Unit
   | [] => pure ()

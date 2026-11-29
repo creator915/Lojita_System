@@ -9,6 +9,7 @@
 #include <sys/stat.h>
 #include <sys/statfs.h>
 #include <sys/syscall.h>
+#include <sys/xattr.h>
 #include <termios.h>
 #include <time.h>
 #include <unistd.h>
@@ -174,6 +175,35 @@ lean_obj_res lojita_posix_ext_call(uint32_t code, uint64_t a,
             off += (size_t)r;
         }
         return mk_reply(0, n, out);
+    }
+    case 74: return mk_status(mkfifoat(fd, p, (mode_t)b));
+    case 75: {
+        ssize_t sz = a ? fgetxattr((int)(a - 1), q, NULL, 0) : (b ? getxattr(p, q, NULL, 0) : lgetxattr(p, q, NULL, 0));
+        if (sz <= 0) return sz < 0 ? mk_status(-1) : mk_reply(0, 0, NULL);
+        lean_object *out = buf_alloc((size_t)sz);
+        void *dst = lean_sarray_cptr(out);
+        ssize_t r = a ? fgetxattr((int)(a - 1), q, dst, (size_t)sz) : (b ? getxattr(p, q, dst, (size_t)sz) : lgetxattr(p, q, dst, (size_t)sz));
+        if (r < 0) { int e = errno; lean_dec(out); return mk_reply(e, 0, NULL); }
+        lean_sarray_set_size(out, (size_t)r);
+        return mk_reply(0, (uint64_t)r, out);
+    }
+    case 76: {
+        const char *nm = p + strlen(p) + 1;
+        size_t ny = lean_sarray_size(y);
+        if (b == 0xffff)
+            return mk_status(a ? fremovexattr((int)(a - 1), nm) : (c ? removexattr(p, nm) : lremovexattr(p, nm)));
+        return mk_status(a ? fsetxattr((int)(a - 1), nm, q, ny, (int)b)
+                           : (c ? setxattr(p, nm, q, ny, (int)b) : lsetxattr(p, nm, q, ny, (int)b)));
+    }
+    case 77: {
+        ssize_t sz = a ? flistxattr((int)(a - 1), NULL, 0) : (b ? listxattr(p, NULL, 0) : llistxattr(p, NULL, 0));
+        if (sz <= 0) return sz < 0 ? mk_status(-1) : mk_reply(0, 0, NULL);
+        lean_object *out = buf_alloc((size_t)sz);
+        char *dst = (char *)lean_sarray_cptr(out);
+        ssize_t r = a ? flistxattr((int)(a - 1), dst, (size_t)sz) : (b ? listxattr(p, dst, (size_t)sz) : llistxattr(p, dst, (size_t)sz));
+        if (r < 0) { int e = errno; lean_dec(out); return mk_reply(e, 0, NULL); }
+        lean_sarray_set_size(out, (size_t)r);
+        return mk_reply(0, (uint64_t)r, out);
     }
     default: return lojita_posix_proc_net_call(code, a, b, c, x, y);
     }

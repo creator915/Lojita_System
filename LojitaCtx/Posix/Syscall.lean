@@ -95,6 +95,14 @@ inductive SysOp where
   | clockRealtime
   | getrandom (count : Nat)
   | sendFds (sock : Fd) (data : ByteArray) (fds : List Fd)
+  | mkfifoat (dir : DirFd) (path : Bytes) (mode : FileMode)
+  | getxattr (fd : Option Fd) (path name : Bytes) (follow : Bool)
+  | setxattr (fd : Option Fd) (path name : Bytes) (val : Option ByteArray) (flags : Nat) (follow : Bool)
+  | listxattr (fd : Option Fd) (path : Bytes) (follow : Bool)
+  | socketProto (dom : SockDomain) (proto : SockProto) (nonblock cloexec : Bool)
+  | getSockError (fd : Fd)
+  | waitChildUsage (childFd : Fd) (nohang : Bool)
+  | takeSignals
   deriving Repr
 
 def SysOp.ctorIdx : SysOp → Nat
@@ -117,8 +125,10 @@ def SysOp.ctorIdx : SysOp → Nat
   | .listenSock .. => 64 | .acceptSock .. => 65 | .connectSock .. => 66 | .getSockAddr .. => 67
   | .setSockOptBool .. => 68 | .sendtoSock .. => 69 | .recvfromSock .. => 70
   | .clockRealtime => 71 | .getrandom .. => 72 | .sendFds .. => 73
+  | .mkfifoat .. => 74 | .getxattr .. => 75 | .setxattr .. => 76 | .listxattr .. => 77
+  | .socketProto .. => 78 | .getSockError .. => 79 | .waitChildUsage .. => 80 | .takeSignals => 81
 
-set_option deriving.beq.linear_construction_threshold 120 in
+set_option deriving.beq.linear_construction_threshold 140 in
 deriving instance BEq for SysOp
 
 def SysOp.cap : SysOp → Cap
@@ -126,26 +136,28 @@ def SysOp.cap : SysOp → Cap
   | .fstatat .. | .chdir .. | .getcwd | .getdents64 .. | .fchmod .. | .fchmodat ..
   | .umask .. | .faccessat .. | .ftruncate .. | .fsync .. | .utimensat .. | .fchdir ..
   | .renameat2 .. | .flock .. | .linkat .. | .statfs .. | .fstatfs ..
-  | .inotifyInit .. | .inotifyAdd .. | .inotifyRm .. => .fsPathCap
+  | .inotifyInit .. | .inotifyAdd .. | .inotifyRm ..
+  | .mkfifoat .. | .getxattr .. | .setxattr .. | .listxattr .. => .fsPathCap
   | .tcgetattr .. | .tcsetattr .. | .getWinsize .. | .setWinsize .. | .isatty ..
   | .openpty .. | .tcsetattrWhen .. | .tcflush .. => .ttyCap
   | .socketStream .. | .connectLoopback .. | .shutdown .. | .socketEx .. | .socketpair ..
   | .bindSock .. | .listenSock .. | .acceptSock .. | .connectSock .. | .getSockAddr ..
-  | .setSockOptBool .. | .sendtoSock .. | .recvfromSock .. | .sendFds .. => .netCap
-  | .clockGettime | .clockRealtime | .nanosleep .. | .getrandom .. => .clockCap
+  | .setSockOptBool .. | .sendtoSock .. | .recvfromSock .. | .sendFds ..
+  | .socketProto .. | .getSockError .. => .netCap
+  | .clockGettime | .clockRealtime | .nanosleep .. | .getrandom .. | .takeSignals => .clockCap
   | .getArgs | .lookupEnv .. | .getArgv0 | .getEnviron | .getSysInfo => .envCap
-  | .spawn .. | .waitChild .. | .killChild .. => .procCap
+  | .spawn .. | .waitChild .. | .killChild .. | .waitChildUsage .. => .procCap
   | _ => .fdIoCap
 
 inductive ResultKind where
   | unit | nat | pair | bytes | masks | stat | tty | size | boolean | argv | env | packed
-  | dirents | fsstat | sysinfo | envList | waitRes | sockaddr
+  | dirents | fsstat | sysinfo | envList | waitRes | sockaddr | recvPkt | reapRes
 
 def ResultKind.ctorIdx : ResultKind → Nat
   | .unit => 0 | .nat => 1 | .pair => 2 | .bytes => 3 | .masks => 4 | .stat => 5
   | .tty => 6 | .size => 7 | .boolean => 8 | .argv => 9 | .env => 10 | .packed => 11
   | .dirents => 12 | .fsstat => 13 | .sysinfo => 14 | .envList => 15 | .waitRes => 16
-  | .sockaddr => 17
+  | .sockaddr => 17 | .recvPkt => 18 | .reapRes => 19
 
 deriving instance DecidableEq for ResultKind
 
@@ -155,19 +167,23 @@ def ResultKind.denote : ResultKind → Type
   | .boolean => Bool | .argv => List Bytes | .env => Option Bytes | .packed => ByteArray
   | .dirents => List DirEntry | .fsstat => FsStats | .sysinfo => SysInfo
   | .envList => List (Bytes × Bytes) | .waitRes => Option ExitStatus | .sockaddr => SockAddr
+  | .recvPkt => ByteArray × Option SockAddr | .reapRes => Option ChildReap
 
 def SysOp.kind : SysOp → ResultKind
-  | .read .. | .pread .. | .recvfromSock .. | .getrandom .. => .packed
+  | .read .. | .pread .. | .getrandom .. | .getxattr .. | .listxattr .. => .packed
+  | .recvfromSock .. => .recvPkt
   | .getcwd | .readlinkat .. | .getArgv0 => .bytes
   | .write .. | .pwrite .. | .lseek .. | .dup2 .. | .openat .. | .socketStream ..
   | .clockGettime | .clockRealtime | .dupMin .. | .umask .. | .inotifyInit ..
-  | .inotifyAdd .. | .spawn .. | .socketEx .. | .acceptSock .. | .sendtoSock .. | .sendFds .. => .nat
+  | .inotifyAdd .. | .spawn .. | .socketEx .. | .acceptSock .. | .sendtoSock .. | .sendFds ..
+  | .socketProto .. | .getSockError .. | .takeSignals => .nat
   | .pipe2 .. | .openpty .. | .socketpair .. => .pair
   | .ppoll .. => .masks | .isatty .. => .boolean
   | .fstat .. | .fstatat .. => .stat | .tcgetattr .. => .tty | .getWinsize .. => .size
   | .getArgs => .argv | .lookupEnv .. => .env
   | .getdents64 .. => .dirents | .statfs .. | .fstatfs .. => .fsstat
   | .getSysInfo => .sysinfo | .getEnviron => .envList | .waitChild .. => .waitRes
+  | .waitChildUsage .. => .reapRes
   | .getSockAddr .. => .sockaddr
   | _ => .unit
 
