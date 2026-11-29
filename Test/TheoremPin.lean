@@ -13,6 +13,7 @@ import LojitaCtx.Posix.Kernel.DescriptorLaws
 import LojitaCtx.Posix.Kernel.TtyLaw
 import LojitaCtx.Posix.Kernel.Frame
 import LojitaCtx.Posix.Kernel.Accounting
+import LojitaCtx.Posix.PolyMeta
 import LojitaCtx.Posix.Stream
 import LojitaCtx.Posix.Tty
 import LojitaCtx.Posix.Vfs
@@ -321,5 +322,53 @@ example {Δ : List Cap} (cap : .fdIoCap ∈ Δ) (fs : .fsPathCap ∈ Δ)
     (failed : stepSyscall m sl (.openat none path {} 0) = (.err e,m)) :
     runPrefix ((readFileAll cap fs path size).observe (depth+1)) m [sl] = (.done (.err e), m) :=
   @readFileAll_open_error Δ cap fs m path sl size depth e failed
+
+-- T18: Polymorphic 7-class layer complete coverage (stepwise + whole PosixMachine)
+example (m : Machine) (sl : StepSlice) (op : SysOp) :
+    (liftSysOp op).op.cap = op.cap ∧ stepPoly m sl (liftSysOp op) = stepSyscall m sl op :=
+  ⟨liftSysOp_cap op, stepPoly_liftSysOp m sl op⟩
+
+example {Δ : List Cap} {S A : Type} (M : PosixMachine Δ S A)
+    (budget : Nat) (m : Machine) (schedule : List StepSlice) :
+    runPolyPrefix ((PolyMachine.ofPosixMachine M).observe budget) m schedule =
+      runPrefix (M.observe budget) m schedule :=
+  @ofPosixMachine_simulates Δ S A M budget m schedule
+
+-- T19: 7-class intrinsic algebraic laws (GetAttr coalgebraic purity/commutativity, SetAttr/Observe/Release/Acquire/Await)
+example (m : Machine) (hacc : m.account = m) (sl₁ sl₂ : StepSlice)
+    (q₁ q₂ : PolyOp .getAttr) :
+    let (r₁, m₁) := stepOp m sl₁ q₁
+    let (r₂, m₂) := stepOp m₁ sl₂ q₂
+    let (r₂', n₁) := stepOp m sl₂ q₂
+    let (r₁', n₂) := stepOp n₁ sl₁ q₁
+    (r₁, r₂, m₂) = (r₁', r₂', n₂) :=
+  @getAttr_commutes m hacc sl₁ sl₂ q₁ q₂
+
+example (m : Machine) (sl : StepSlice) (u : PolyOp .setAttr) (o : PolyOp .observe)
+    (r : PolyOp .release) (w : PolyOp .await) (fd oid : Nat) :
+    (Holds (stepOp m sl u).2 fd oid ↔ Holds m fd oid) ∧
+    (Holds (stepOp m sl o).2 fd oid ↔ Holds m fd oid) ∧
+    (Holds (stepOp m sl r).2 fd oid → Holds m fd oid) ∧
+    namespaceAt (stepOp m sl o).2.kernel.vfs = namespaceAt m.kernel.vfs ∧
+    namespaceAt (stepOp m sl r).2.kernel.vfs = namespaceAt m.kernel.vfs ∧
+    m.kernel.clock ≤ (stepOp m sl w).2.kernel.clock :=
+  ⟨setAttr_preserves_holds m sl u fd oid,
+   observe_preserves_holds m sl o fd oid,
+   release_contracts_holds m sl r,
+   observe_preserves_namespace m sl o,
+   release_preserves_namespace m sl r,
+   await_clock_monotone m sl w⟩
+
+-- T20: Class-scoped multi-step program meta-theorems
+example {Δ : List Cap} {A : Type} (s₁ s₂ : List StepSlice) (hlen : s₁.length = s₂.length)
+    (p : PolyPrefix Δ A) (m : Machine) (hp : p.InClasses [.getAttr, .setAttr]) :
+    runPolyPrefix p m s₁ = runPolyPrefix p m s₂ :=
+  @controlPlane_slice_independent Δ A s₁ s₂ hlen p m hp
+
+example {Δ : List Cap} {A : Type} (schedule : List StepSlice)
+    (p : PolyPrefix Δ A) (m : Machine)
+    (hp : p.InClasses [.getAttr, .observe, .release, .await]) :
+    namespaceAt (runPolyPrefix p m schedule).2.kernel.vfs = namespaceAt m.kernel.vfs :=
+  @nonMutatingClasses_preserve_namespace Δ A schedule p m hp
 
 end TheoremPin

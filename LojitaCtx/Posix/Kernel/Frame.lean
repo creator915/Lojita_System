@@ -299,7 +299,7 @@ private theorem dispatch_frame (m : Machine) (safe : ReadOnlyRegularFds m) (sl :
       | contradiction
       | split at h
 
-private theorem step_frame (m : Machine) (safe : ReadOnlyRegularFds m) (sl : StepSlice)
+theorem step_frame (m : Machine) (safe : ReadOnlyRegularFds m) (sl : StepSlice)
     (op : SysOp) (noPath : op.cap ≠ .fsPathCap) :
     let next := (stepSyscall m sl op).2
     namespaceAt next.kernel.vfs = namespaceAt m.kernel.vfs ∧ ReadOnlyRegularFds next := by
