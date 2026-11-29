@@ -24,6 +24,11 @@ structure Inode where
   nlink : Nat := 1
   openRefs : Nat := 0
   roLayer : Bool := false
+  uid : Nat := 0
+  gid : Nat := 0
+  atimeNs : Nat := 0
+  mtimeNs : Nat := 0
+  ctimeNs : Nat := 0
   deriving Inhabited
 
 structure InodeTable where
@@ -59,7 +64,12 @@ def InodePayload.kind : InodePayload → FileKind
 def inodeStat (t : InodeTable) (id : InodeId) : Except Errno StatObs := do
   let n ← t.node id
   let size := match n.payload with | .reg b => b.size | .symlink b => b.length | _ => 0
-  return ⟨id, n.payload.kind, n.mode, n.nlink, size⟩
+  let blocks := if size == 0 then 0 else ((size + 4095) / 4096) * 8
+  return {
+    ino := id, kind := n.payload.kind, mode := n.mode, nlink := n.nlink, size,
+    uid := n.uid, gid := n.gid, blocks,
+    atimeNs := n.atimeNs, mtimeNs := n.mtimeNs, ctimeNs := n.ctimeNs
+  }
 
 def inodeRead (t : InodeTable) (id off count : Nat) : Except Errno Bytes := do
   match (← t.node id).payload with

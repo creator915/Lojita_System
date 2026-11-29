@@ -60,4 +60,70 @@ def main : IO Unit := IO.FS.withTempDir fun dir => do
   let _ ← ok (.nanosleep 1000000)
   let later : Nat ← ok .clockGettime
   unless later ≥ now + 1000000 do throw (IO.userError "monotonic clock did not advance")
-  IO.println "Native POSIX ABI passed file, link, fd, pipe, poll, tty-error and clock checks."
+  -- Extended Ubuntu 24 6-subsystem checks
+  let wall : Nat ← ok .clockRealtime
+  unless wall > 1700000000000000000 do throw (IO.userError "realtime clock invalid")
+  let rnd ← ok (.getrandom 32)
+  expect (α := Nat) "getrandom len" rnd.size 32
+  let sinfo ← ok .getSysInfo
+  unless sinfo.pid > 0 && sinfo.nofileSoft ≥ 64 && !sinfo.sysname.isEmpty do
+    throw (IO.userError "sysinfo invalid")
+  let dirBytes := dir.toString.toUTF8.data.toList
+  let dfd ← ok (.openat none dirBytes { directory := true, cloexec := true } 0)
+  let f1 : Bytes := "alpha.txt".toUTF8.data.toList
+  let f2 : Bytes := "beta.txt".toUTF8.data.toList
+  let xfd ← ok (.openat (some dfd) f1 { create := true, access := .readWrite, cloexec := true } 0o644)
+  expect (α := Nat) "write alpha" (← ok (.write xfd "hello-world".toUTF8)) 11
+  let _ ← ok (.ftruncate xfd 5)
+  let _ ← ok (.fchmod xfd 0o750)
+  let _ ← ok (.utimensat (some xfd) none (.ns 123000000000) (.ns 456000000000) false)
+  let _ ← ok (.flock xfd true false true)
+  let _ ← ok (.flock xfd false true false)
+  let xst ← ok (.fstat xfd)
+  expect (α := Nat) "ftruncate size" xst.size 5
+  expect (α := Nat) "fchmod mode" xst.mode 0o750
+  expect (α := Nat) "utimens mtime" xst.mtimeNs 456000000000
+  unless xst.blocks > 0 && xst.dev > 0 do throw (IO.userError "StatObs missing blocks/dev")
+  let _ ← ok (.linkat (some dfd) f1 (some dfd) f2 false)
+  expect (α := Ret Unit) "renameat2 noreplace" (← call (.renameat2 (some dfd) f1 (some dfd) f2 true false)) (.err .EEXIST)
+  let ents ← ok (.getdents64 dfd 16)
+  let names := ents.map (·.name)
+  unless names.contains f1 && names.contains f2 do throw (IO.userError "getdents64 missed entries")
+  let fss ← ok (.fstatfs dfd)
+  unless fss.bsize > 0 && fss.blocks > 0 do throw (IO.userError "fstatfs invalid")
+  -- inotify + ppoll
+  let ifd ← ok (.inotifyInit true true)
+  let wd ← ok (.inotifyAdd ifd dirBytes 0x3ff)
+  let _ ← ok (.unlinkat (some dfd) f2 false)
+  expect (α := List Nat) "inotify readable" (← ok (.ppoll [⟨ifd, 1⟩] (some 50) false)) [1]
+  let ibytes ← ok (.read ifd 512)
+  unless ibytes.size ≥ 16 do throw (IO.userError "inotify event empty")
+  let _ ← ok (.inotifyRm ifd wd)
+  -- openpty + spawn + pidfd ppoll + waitChild
+  let (mpty, spty) ← ok (.openpty true true)
+  expect (α := Bool) "pty slave isatty" (← ok (.isatty spty)) true
+  let cmd := "printf 'PTY_OK'; exit 7".toUTF8.data.toList
+  let cfd ← ok (.spawn {
+    program := "/bin/sh".toUTF8.data.toList,
+    argv := ["sh", "-c"].map (·.toUTF8.data.toList) ++ [cmd],
+    fdMap := [(spty, 0), (spty, 1), (spty, 2)],
+    controllingPty := some spty
+  })
+  let _ ← ok (.close spty)
+  let _ ← ok (.ppoll [⟨cfd, 1⟩] (some 2000) false)
+  let wst ← ok (.waitChild cfd true)
+  expect (α := Option ExitStatus) "child exit 7" wst (some (.exited 7))
+  let ptyOut ← ok (.read mpty 64)
+  expect (α := ByteArray) "pty child output" ptyOut "PTY_OK".toUTF8
+  -- AF_UNIX server + client socket
+  let sockPath := (dir.toString ++ "/srv.sock").toUTF8.data.toList
+  let srv ← ok (.socketEx true false true true)
+  let _ ← ok (.bindSock srv (.unix sockPath))
+  let _ ← ok (.listenSock srv 4)
+  let cli ← ok (.socketEx true false true true)
+  let _ ← ok (.connectSock cli (.unix sockPath))
+  let acc ← ok (.acceptSock srv true true)
+  expect (α := Nat) "unix send" (← ok (.sendtoSock cli "ping".toUTF8 none)) 4
+  expect (α := ByteArray) "unix recv" (← ok (.recvfromSock acc 16)) "ping".toUTF8
+  for h in [acc, cli, srv, cfd, mpty, ifd, xfd, dfd] do discard <| ok (.close h)
+  IO.println "Native POSIX ABI passed all 6 Ubuntu-24 subsystems (FS/getdents/stat12/lock/inotify/PTY/spawn+pidfd/AF_UNIX/realtime/getrandom)."

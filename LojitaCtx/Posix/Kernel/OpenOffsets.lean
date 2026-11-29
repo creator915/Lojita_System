@@ -69,7 +69,7 @@ theorem open_new_description {m n : Machine} {sl : StepSlice} {fd mode : Nat}
       | error e => simp [space,hd,hv,Bind.bind,Except.bind] at h
       | ok pair =>
         obtain ⟨ino,table⟩ := pair
-        cases ha : (m.setVfs table).allocate (.inode ino) f with
+        cases ha : (m.setVfs table).allocate (openTarget table ino) f with
         | error e => simp [space,hd,hv,ha,Bind.bind,Except.bind] at h
         | ok result =>
           obtain ⟨k,next⟩ := result

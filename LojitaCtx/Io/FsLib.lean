@@ -41,6 +41,23 @@ def readFileAll (fdCap : .fdIoCap ∈ Δ) (fsCap : .fsPathCap ∈ Δ) (path : By
   withFd fdCap (FreeSys.call (.openat none path {} 0) fsCap) fun fd =>
     (readAll fdCap {fd,chunkSize}).map Prod.fst
 
+def readDirFd (fsCap : .fsPathCap ∈ Δ) (fd : Fd) (batch : Nat := 256) :
+    PosixMachine Δ (List DirEntry) (Ret (List DirEntry)) :=
+  ⟨[], fun acc => do
+    match ← FreeSys.call (.getdents64 fd batch) fsCap with
+    | .ok [] => return .inr (.ok acc)
+    | .ok es =>
+      let keep := es.filter fun e => e.name != [46] && e.name != [46, 46]
+      return .inl (acc ++ keep)
+    | .err e => return .inr (.err e)
+    | .wouldBlock w => return .inr (.wouldBlock w)⟩
+
+def readDir (fdCap : .fdIoCap ∈ Δ) (fsCap : .fsPathCap ∈ Δ) (path : Bytes)
+    (batch : Nat := 256) : PosixMachine Δ (Option (Fd × List DirEntry)) (Ret (List DirEntry)) :=
+  withFd fdCap
+    (FreeSys.call (.openat none path {directory := true, cloexec := true} 0) fsCap)
+    fun fd => readDirFd fsCap fd batch
+
 def writeFileTrunc (fdCap : .fdIoCap ∈ Δ) (fsCap : .fsPathCap ∈ Δ) (path data : Bytes)
     (mode : FileMode := 0o666) : PosixMachine Δ (Option (Fd × WriteProgress)) (Ret Unit) :=
   withFd fdCap (FreeSys.call (.openat none path

@@ -40,9 +40,16 @@ def fdRead (m : Machine) (sl : StepSlice) (fd count : Nat) (atOff : Option Nat) 
     if atOff.isSome then throw .ESPIPE
     let some sock := m.kernel.socks[i]? | throw .EBADF
     if count = 0 || sock.rdShutdown then return (.ok [],m)
-    if !sock.connected then throw .ENOTCONN
+    if !sock.connected && !sock.dgram then throw .ENOTCONN
     let (r,s) := streamRead slice d.flags.nonblock sock.input
     return (r,m.setSock i {sock with input := s})
+  | .inotify i =>
+    if atOff.isSome then throw .ESPIPE
+    let some ib := m.kernel.inotifies[i]? | throw .EBADF
+    if count = 0 then return (.ok [], m)
+    let (r, s) := streamRead slice d.flags.nonblock ib.events
+    return (r, m.setInotify i { ib with events := s })
+  | .child _ => throw .EINVAL
 
 def fdWrite (m : Machine) (sl : StepSlice) (fd : Fd) (bs : Bytes) (atOff : Option Nat) :
     Except Errno (Transition Nat) := do
@@ -80,9 +87,10 @@ def fdWrite (m : Machine) (sl : StepSlice) (fd : Fd) (bs : Bytes) (atOff : Optio
   | .sock i =>
     if atOff.isSome then throw .ESPIPE
     let some sock := m.kernel.socks[i]? | throw .EBADF
-    if !sock.connected || sock.wrShutdown then return (.err .EPIPE,m.signal .pipe)
+    if (!sock.connected && !sock.dgram) || sock.wrShutdown then return (.err .EPIPE,m.signal .pipe)
     let (r,s) := streamWrite sl d.flags.nonblock bs sock.output
     return (r,m.setSock i {sock with output := s})
+  | .inotify _ | .child _ => throw .EINVAL
 
 def fdSeek (m : Machine) (fd : Fd) (delta : Int) (base : Whence) : Except Errno (Transition Nat) := do
   let (id,d) ← m.lookup fd
@@ -114,8 +122,10 @@ def fdStat (m : Machine) (fd : Fd) : Except Errno StatObs := do
   let (_,d) ← m.lookup fd
   match d.target with
   | .inode i => inodeStat m.kernel.vfs i
-  | .pipe i _ => return ⟨i,.fifo,384,1,0⟩
-  | .pty i _ => return ⟨i,.tty,400,1,0⟩
-  | .sock i => return ⟨i,.socket,511,1,0⟩
+  | .pipe i _ => return { ino := i, kind := .fifo, mode := 384, nlink := 1, size := 0 }
+  | .pty i _ => return { ino := i, kind := .tty, mode := 400, nlink := 1, size := 0 }
+  | .sock i => return { ino := i, kind := .socket, mode := 511, nlink := 1, size := 0 }
+  | .child i => return { ino := i, kind := .regular, mode := 384, nlink := 1, size := 0 }
+  | .inotify i => return { ino := i, kind := .fifo, mode := 384, nlink := 1, size := 0 }
 
 end LojitaCtx.Posix

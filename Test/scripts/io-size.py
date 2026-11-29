@@ -35,7 +35,8 @@ def count(path):
         lines += int(has_code)
     return lines
 
-limits = {"runtime/posix_host.c": 250, "runtime/lojita-sandbox.c": 300,
+limits = {"runtime/posix_host.c": 250, "runtime/posix_ext_fs.c": 250,
+          "runtime/posix_ext_proc_net.c": 310, "runtime/lojita-sandbox.c": 300,
           "Lojita/Runtime/WorldRunner.lean": 180}
 for root in ["LojitaCtx/Posix", "LojitaCtx/Io"]:
     limits.update({str(p): 350 for p in pathlib.Path(root).rglob("*.lean")})

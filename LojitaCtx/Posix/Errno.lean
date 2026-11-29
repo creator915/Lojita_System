@@ -4,7 +4,8 @@ inductive Errno where
   | ENOENT | EINTR | EIO | EBADF | EAGAIN | EACCES | EEXIST | EXDEV
   | ENOTDIR | EISDIR | EINVAL | EMFILE | ENOSPC | ESPIPE | EROFS
   | EPIPE | ENAMETOOLONG | ENOTEMPTY | ELOOP | ECONNREFUSED | ETIMEDOUT
-  | EPERM | ENOTTY | ENXIO | ERANGE | EOPNOTSUPP | ENOTCONN | EISCONN | ENOTSOCK | other (number : Nat)
+  | EPERM | ENOTTY | ENXIO | ERANGE | EOPNOTSUPP | ENOTCONN | EISCONN | ENOTSOCK
+  | ESRCH | ECHILD | ENOSYS | EADDRINUSE | other (number : Nat)
   deriving Repr, Inhabited
 
 def Errno.ctorIdx : Errno → Nat
@@ -34,7 +35,8 @@ def Errno.ctorIdx : Errno → Nat
   | .ENXIO => 23
   | .ERANGE => 24
   | .EOPNOTSUPP => 25
-  | .ENOTCONN => 26 | .EISCONN => 27 | .ENOTSOCK => 28 | .other _ => 29
+  | .ENOTCONN => 26 | .EISCONN => 27 | .ENOTSOCK => 28
+  | .ESRCH => 29 | .ECHILD => 30 | .ENOSYS => 31 | .EADDRINUSE => 32 | .other _ => 33
 
 def Errno.code : Errno → Nat
   | .EPERM => 1 | .ENOENT => 2 | .EINTR => 4 | .EIO => 5 | .ENXIO => 6
@@ -44,6 +46,7 @@ def Errno.code : Errno → Nat
   | .ENAMETOOLONG => 36 | .ENOTEMPTY => 39 | .ELOOP => 40 | .EOPNOTSUPP => 95
   | .ENOTSOCK => 88 | .ENOTCONN => 107 | .EISCONN => 106
   | .ETIMEDOUT => 110 | .ECONNREFUSED => 111
+  | .ESRCH => 3 | .ECHILD => 10 | .ENOSYS => 38 | .EADDRINUSE => 98
   | .other n => n
 
 def Errno.decode : Nat → Errno
@@ -76,6 +79,10 @@ def Errno.decode : Nat → Errno
   | 106 => .EISCONN
   | 110 => .ETIMEDOUT
   | 111 => .ECONNREFUSED
+  | 3 => .ESRCH
+  | 10 => .ECHILD
+  | 38 => .ENOSYS
+  | 98 => .EADDRINUSE
   | n => .other n
 
 -- Preserve the distinction between a named errno and an explicit .other of the same number.

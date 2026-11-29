@@ -7,11 +7,13 @@
 extern int lojita_posix_prepare_signals(void);
 extern int __real_main(int argc, char **argv);
 extern lean_obj_res lean_internal_set_thread_stack_size(size_t bytes);
+const char *lojita_saved_argv0 = "";
 
 /* Lean 4.36 initializes worker threads during module initialization, before
    lean_run_main reads its environment. Apply the caller's stack size before
    initialization. Only the verified POSIX executable links this entry point. */
 int __wrap_main(int argc, char **argv) {
+    if (argc > 0 && argv && argv[0]) lojita_saved_argv0 = argv[0];
     if (lojita_posix_prepare_signals() < 0) return 125;
     const char *setting = getenv("LEAN_STACK_SIZE_KB");
     if (setting && *setting >= '0' && *setting <= '9') {

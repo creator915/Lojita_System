@@ -1,4 +1,5 @@
 import LojitaCtx.Posix.Tty
+import LojitaCtx.Posix.ExtTypes
 
 namespace LojitaCtx.Posix
 
@@ -52,62 +53,99 @@ inductive SysOp where
   | nanosleep (nanoseconds : Nat)
   | getArgs
   | lookupEnv (name : Bytes)
+  -- Extended Ubuntu 24 PosixCore operations
+  | dupMin (src minFd : Fd) (cloexec : Bool)
+  | closeRange (first last : Fd)
+  | getdents64 (fd : Fd) (maxEntries : Nat)
+  | fchmod (fd : Fd) (mode : FileMode)
+  | fchmodat (dir : DirFd) (path : Bytes) (mode : FileMode)
+  | umask (mask : FileMode)
+  | faccessat (dir : DirFd) (path : Bytes) (amode : Nat) (effective : Bool)
+  | ftruncate (fd : Fd) (size : Nat)
+  | fsync (fd : Fd) (datasync : Bool)
+  | utimensat (dir : DirFd) (path : Option Bytes) (atime mtime : TimeSpec) (follow : Bool)
+  | fchdir (fd : Fd)
+  | renameat2 (oldDir : DirFd) (oldPath : Bytes) (newDir : DirFd) (newPath : Bytes) (noreplace exchange : Bool)
+  | flock (fd : Fd) (exclusive unlock nonblock : Bool)
+  | linkat (oldDir : DirFd) (oldPath : Bytes) (newDir : DirFd) (newPath : Bytes) (follow : Bool)
+  | statfs (path : Bytes)
+  | fstatfs (fd : Fd)
+  | inotifyInit (nonblock cloexec : Bool)
+  | inotifyAdd (ifd : Fd) (path : Bytes) (mask : Nat)
+  | inotifyRm (ifd : Fd) (wd : WatchId)
+  | openpty (nonblock cloexec : Bool)
+  | tcsetattrWhen (fd : Fd) (when : TtyWhen) (attrs : Termios)
+  | tcflush (fd : Fd) (inQueue outQueue : Bool)
+  | getArgv0
+  | getEnviron
+  | getSysInfo
+  | spawn (spec : SpawnSpec)
+  | waitChild (childFd : Fd) (nohang : Bool)
+  | killChild (childFd : Fd) (sig : Nat) (group : Bool)
+  | socketEx (unix dgram nonblock cloexec : Bool)
+  | socketpair (dgram nonblock cloexec : Bool)
+  | bindSock (fd : Fd) (addr : SockAddr)
+  | listenSock (fd : Fd) (backlog : Nat)
+  | acceptSock (fd : Fd) (nonblock cloexec : Bool)
+  | connectSock (fd : Fd) (addr : SockAddr)
+  | getSockAddr (fd : Fd) (peer : Bool)
+  | setSockOptBool (fd : Fd) (opt : Nat) (on : Bool)
+  | sendtoSock (fd : Fd) (data : ByteArray) (addr : Option SockAddr)
+  | recvfromSock (fd count : Nat)
+  | clockRealtime
+  | getrandom (count : Nat)
+  | sendFds (sock : Fd) (data : ByteArray) (fds : List Fd)
   deriving Repr
 
 def SysOp.ctorIdx : SysOp → Nat
-  | .read .. => 0
-  | .write .. => 1
-  | .pread .. => 2
-  | .pwrite .. => 3
-  | .lseek .. => 4
-  | .close .. => 5
-  | .dup2 .. => 6
-  | .setNonblock .. => 7
-  | .setCloexec .. => 8
-  | .pipe2 .. => 9
-  | .ppoll .. => 10
-  | .fstat .. => 11
-  | .openat .. => 12
-  | .mkdirat .. => 13
-  | .unlinkat .. => 14
-  | .symlinkat .. => 15
-  | .renameat .. => 16
-  | .readlinkat .. => 17
-  | .fstatat .. => 18
-  | .chdir .. => 19
-  | .getcwd => 20
-  | .tcgetattr .. => 21
-  | .tcsetattr .. => 22
-  | .getWinsize .. => 23
-  | .setWinsize .. => 24
-  | .isatty .. => 25
-  | .socketStream .. => 26
-  | .connectLoopback .. => 27
-  | .shutdown .. => 28
-  | .clockGettime => 29
-  | .nanosleep .. => 30
-  | .getArgs => 31
-  | .lookupEnv .. => 32
+  | .read .. => 0 | .write .. => 1 | .pread .. => 2 | .pwrite .. => 3
+  | .lseek .. => 4 | .close .. => 5 | .dup2 .. => 6 | .setNonblock .. => 7
+  | .setCloexec .. => 8 | .pipe2 .. => 9 | .ppoll .. => 10 | .fstat .. => 11
+  | .openat .. => 12 | .mkdirat .. => 13 | .unlinkat .. => 14 | .symlinkat .. => 15
+  | .renameat .. => 16 | .readlinkat .. => 17 | .fstatat .. => 18 | .chdir .. => 19
+  | .getcwd => 20 | .tcgetattr .. => 21 | .tcsetattr .. => 22 | .getWinsize .. => 23
+  | .setWinsize .. => 24 | .isatty .. => 25 | .socketStream .. => 26 | .connectLoopback .. => 27
+  | .shutdown .. => 28 | .clockGettime => 29 | .nanosleep .. => 30 | .getArgs => 31
+  | .lookupEnv .. => 32 | .dupMin .. => 33 | .closeRange .. => 34 | .getdents64 .. => 35
+  | .fchmod .. => 36 | .fchmodat .. => 37 | .umask .. => 38 | .faccessat .. => 39
+  | .ftruncate .. => 40 | .fsync .. => 41 | .utimensat .. => 42 | .fchdir .. => 43
+  | .renameat2 .. => 44 | .flock .. => 45 | .linkat .. => 46 | .statfs .. => 47
+  | .fstatfs .. => 48 | .inotifyInit .. => 49 | .inotifyAdd .. => 50 | .inotifyRm .. => 51
+  | .openpty .. => 52 | .tcsetattrWhen .. => 53 | .tcflush .. => 54 | .getArgv0 => 55
+  | .getEnviron => 56 | .getSysInfo => 57 | .spawn .. => 58 | .waitChild .. => 59
+  | .killChild .. => 60 | .socketEx .. => 61 | .socketpair .. => 62 | .bindSock .. => 63
+  | .listenSock .. => 64 | .acceptSock .. => 65 | .connectSock .. => 66 | .getSockAddr .. => 67
+  | .setSockOptBool .. => 68 | .sendtoSock .. => 69 | .recvfromSock .. => 70
+  | .clockRealtime => 71 | .getrandom .. => 72 | .sendFds .. => 73
 
-set_option deriving.beq.linear_construction_threshold 100 in
+set_option deriving.beq.linear_construction_threshold 120 in
 deriving instance BEq for SysOp
-
 
 def SysOp.cap : SysOp → Cap
   | .openat .. | .mkdirat .. | .unlinkat .. | .symlinkat .. | .renameat .. | .readlinkat ..
-  | .fstatat .. | .chdir .. | .getcwd => .fsPathCap
-  | .tcgetattr .. | .tcsetattr .. | .getWinsize .. | .setWinsize .. | .isatty .. => .ttyCap
-  | .socketStream .. | .connectLoopback .. | .shutdown .. => .netCap
-  | .clockGettime | .nanosleep .. => .clockCap
-  | .getArgs | .lookupEnv .. => .envCap
+  | .fstatat .. | .chdir .. | .getcwd | .getdents64 .. | .fchmod .. | .fchmodat ..
+  | .umask .. | .faccessat .. | .ftruncate .. | .fsync .. | .utimensat .. | .fchdir ..
+  | .renameat2 .. | .flock .. | .linkat .. | .statfs .. | .fstatfs ..
+  | .inotifyInit .. | .inotifyAdd .. | .inotifyRm .. => .fsPathCap
+  | .tcgetattr .. | .tcsetattr .. | .getWinsize .. | .setWinsize .. | .isatty ..
+  | .openpty .. | .tcsetattrWhen .. | .tcflush .. => .ttyCap
+  | .socketStream .. | .connectLoopback .. | .shutdown .. | .socketEx .. | .socketpair ..
+  | .bindSock .. | .listenSock .. | .acceptSock .. | .connectSock .. | .getSockAddr ..
+  | .setSockOptBool .. | .sendtoSock .. | .recvfromSock .. | .sendFds .. => .netCap
+  | .clockGettime | .clockRealtime | .nanosleep .. | .getrandom .. => .clockCap
+  | .getArgs | .lookupEnv .. | .getArgv0 | .getEnviron | .getSysInfo => .envCap
+  | .spawn .. | .waitChild .. | .killChild .. => .procCap
   | _ => .fdIoCap
 
 inductive ResultKind where
   | unit | nat | pair | bytes | masks | stat | tty | size | boolean | argv | env | packed
+  | dirents | fsstat | sysinfo | envList | waitRes | sockaddr
 
 def ResultKind.ctorIdx : ResultKind → Nat
   | .unit => 0 | .nat => 1 | .pair => 2 | .bytes => 3 | .masks => 4 | .stat => 5
   | .tty => 6 | .size => 7 | .boolean => 8 | .argv => 9 | .env => 10 | .packed => 11
+  | .dirents => 12 | .fsstat => 13 | .sysinfo => 14 | .envList => 15 | .waitRes => 16
+  | .sockaddr => 17
 
 deriving instance DecidableEq for ResultKind
 
@@ -115,14 +153,22 @@ def ResultKind.denote : ResultKind → Type
   | .unit => Unit | .nat => Nat | .pair => Fd × Fd | .bytes => Bytes
   | .masks => List Nat | .stat => StatObs | .tty => Termios | .size => Winsize
   | .boolean => Bool | .argv => List Bytes | .env => Option Bytes | .packed => ByteArray
+  | .dirents => List DirEntry | .fsstat => FsStats | .sysinfo => SysInfo
+  | .envList => List (Bytes × Bytes) | .waitRes => Option ExitStatus | .sockaddr => SockAddr
 
 def SysOp.kind : SysOp → ResultKind
-  | .read .. | .pread .. => .packed
-  | .getcwd | .readlinkat .. => .bytes
-  | .write .. | .pwrite .. | .lseek .. | .dup2 .. | .openat .. | .socketStream .. | .clockGettime => .nat
-  | .pipe2 .. => .pair | .ppoll .. => .masks | .isatty .. => .boolean
+  | .read .. | .pread .. | .recvfromSock .. | .getrandom .. => .packed
+  | .getcwd | .readlinkat .. | .getArgv0 => .bytes
+  | .write .. | .pwrite .. | .lseek .. | .dup2 .. | .openat .. | .socketStream ..
+  | .clockGettime | .clockRealtime | .dupMin .. | .umask .. | .inotifyInit ..
+  | .inotifyAdd .. | .spawn .. | .socketEx .. | .acceptSock .. | .sendtoSock .. | .sendFds .. => .nat
+  | .pipe2 .. | .openpty .. | .socketpair .. => .pair
+  | .ppoll .. => .masks | .isatty .. => .boolean
   | .fstat .. | .fstatat .. => .stat | .tcgetattr .. => .tty | .getWinsize .. => .size
   | .getArgs => .argv | .lookupEnv .. => .env
+  | .getdents64 .. => .dirents | .statfs .. | .fstatfs .. => .fsstat
+  | .getSysInfo => .sysinfo | .getEnviron => .envList | .waitChild .. => .waitRes
+  | .getSockAddr .. => .sockaddr
   | _ => .unit
 
 abbrev SysOp.Result (op : SysOp) := op.kind.denote

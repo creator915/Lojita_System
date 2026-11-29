@@ -8,9 +8,42 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <termios.h>
 #include <time.h>
 #include <unistd.h>
+
+static void hex(const unsigned char *p,int n);
+struct raw_dent64 { unsigned long long ino; long long off; unsigned short reclen; unsigned char type; char name[]; };
+struct dent_item { unsigned char dt; char name[64]; };
+static int cmp_dent(const void *x, const void *y) {
+    return strcmp(((const struct dent_item *)x)->name, ((const struct dent_item *)y)->name);
+}
+static void dump_getdents(int fd) {
+    char kbuf[4096];
+    struct dent_item items[128];
+    int cnt = 0, first = 1;
+    for (;;) {
+        long r = syscall(SYS_getdents64, fd, kbuf, sizeof kbuf);
+        if (r < 0) { if (first) { printf("E%d", errno); return; } break; }
+        first = 0;
+        if (r == 0) break;
+        for (long pos = 0; pos < r && cnt < 128; ) {
+            struct raw_dent64 *d = (struct raw_dent64 *)(kbuf + pos);
+            items[cnt].dt = d->type;
+            snprintf(items[cnt].name, sizeof items[cnt].name, "%s", d->name);
+            cnt++;
+            pos += d->reclen;
+        }
+    }
+    qsort(items, (size_t)cnt, sizeof items[0], cmp_dent);
+    putchar('D');
+    for (int i = 0; i < cnt; ++i) {
+        printf("%02x", items[i].dt);
+        hex((const unsigned char *)items[i].name, (int)strlen(items[i].name));
+        putchar(',');
+    }
+}
 
 /* The generator supplies only these paths, small descriptors and bounded lengths. */
 static const char *words[]={"a","b","c","d","d/e","d/f","s","t","d/../a","missing/leaf","./a","bin\xff",NULL,NULL,"d//e","."};
@@ -82,6 +115,12 @@ static int valid(int op,int a,int b,int c) {
     case 1: case 14: return a>=3 && a<64;
     case 5: return a>=3 && a<64 && c<3;
     case 19: return a>=3 && a<64 && b>=1 && b<=128;
+    case 23: return a>=3 && a<64 && b>=3 && b<=65;
+    case 24: return a>=3 && a<64 && b<=64;
+    case 25: return a<15 && (b==0600 || b==0644 || b==0700 || b==0755 || b==0775);
+    case 26: return a<16 && b<16;
+    case 27: return a<10 && b<10 && c<2;
+    case 28: return a>=3 && a<64;
     default: return 0;
     }
 }
@@ -137,6 +176,12 @@ static void operation(int op,int a,int b,int c) {
         unsigned char page[4096];
         bytes(page,read(a,page,sizeof(page))); break;
     }
+    case 23: num(fcntl(a,F_DUPFD_CLOEXEC,b)); break;
+    case 24: num(ftruncate(a,b)); break;
+    case 25: num(fchmodat(AT_FDCWD,path(a),b,0)); break;
+    case 26: num(syscall(SYS_renameat2,AT_FDCWD,path(a),AT_FDCWD,path(b),1)); break;
+    case 27: num(linkat(AT_FDCWD,path(a),AT_FDCWD,path(b),c ? AT_SYMLINK_FOLLOW : 0)); break;
+    case 28: dump_getdents(a); break;
     default: die("unknown command");
     }
 }

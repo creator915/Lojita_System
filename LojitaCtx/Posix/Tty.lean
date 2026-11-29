@@ -8,10 +8,12 @@ structure Termios where
   isig : Bool
   icrnl : Bool
   opost : Bool
+  vmin : Nat := 1
+  vtime : Nat := 0
   deriving DecidableEq, Repr, Inhabited
 
-def rawTermios : Termios := ⟨false, false, false, false, false⟩
-def canonTermios : Termios := ⟨true, true, true, true, true⟩
+def rawTermios : Termios := ⟨false, false, false, false, false, 1, 0⟩
+def canonTermios : Termios := ⟨true, true, true, true, true, 1, 0⟩
 def cfmakeraw (_ : Termios) := rawTermios
 
 structure Winsize where

@@ -55,8 +55,21 @@ target posix_start_o pkg : FilePath := do
   buildO (pkg.buildDir / "cbits/posix_start.o") src
     #["-I", (← getLeanIncludeDir).toString] #["-O2", "-Wall", "-Wextra", "-Werror", "-fPIC"] "cc" getLeanTrace
 
+target posix_ext_fs_o pkg : FilePath := do
+  let src ← inputTextFile (pkg.dir / "runtime/posix_ext_fs.c")
+  let trace := do return mixTrace (← getLeanTrace) (← computeTrace (pkg.dir / "runtime/posix_host.h"))
+  buildO (pkg.buildDir / "cbits/posix_ext_fs.o") src
+    #["-I", (← getLeanIncludeDir).toString] #["-O2", "-Wall", "-Wextra", "-Werror", "-fPIC"] "cc" trace
+
+target posix_ext_proc_net_o pkg : FilePath := do
+  let src ← inputTextFile (pkg.dir / "runtime/posix_ext_proc_net.c")
+  let trace := do return mixTrace (← getLeanTrace) (← computeTrace (pkg.dir / "runtime/posix_host.h"))
+  buildO (pkg.buildDir / "cbits/posix_ext_proc_net.o") src
+    #["-I", (← getLeanIncludeDir).toString] #["-O2", "-Wall", "-Wextra", "-Werror", "-fPIC"] "cc" trace
+
 extern_lib libposix_host pkg := do
-  buildStaticLib (pkg.staticLibDir / nameToStaticLib "posix_host") #[← posix_host_o.fetch, ← posix_start_o.fetch]
+  buildStaticLib (pkg.staticLibDir / nameToStaticLib "posix_host")
+    #[← posix_host_o.fetch, ← posix_ext_fs_o.fetch, ← posix_ext_proc_net_o.fetch, ← posix_start_o.fetch]
 
 lean_exe «test-io-showcase» where
   root := `Test.LiftIoShowcase
@@ -64,6 +77,9 @@ lean_exe «test-io-showcase» where
 
 lean_exe «test-posix-host» where
   root := `Test.Posix.Host
+
+lean_exe «lojita-backend-bridge» where
+  root := `Test.Posix.BackendBridge
 
 lean_exe «test-sandbox-owned» where
   root := `Test.scripts.SandboxOwned

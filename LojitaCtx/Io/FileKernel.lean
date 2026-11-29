@@ -32,13 +32,13 @@ theorem open_fresh {m n : Machine} {fd : Fd} {path : Bytes} {sl : StepSlice}
       | error e => simp [Bind.bind, Except.bind, space, hd, hv] at h
       | ok result =>
         obtain ⟨ino,table⟩ := result
-        cases ha : (m.setVfs table).allocate (.inode ino) {} with
+        cases ha : (m.setVfs table).allocate (openTarget table ino) {} with
         | error e => simp [Bind.bind, Except.bind, space, hd, hv, ha] at h
         | ok result =>
           obtain ⟨k,next⟩ := result
           cases hl : fdLinks next.proc next.kernel.ofds <;> simp [Bind.bind, Except.bind, Pure.pure, Except.pure, space, hd, hv, ha, hl] at h
           obtain ⟨rfl,rfl⟩ := h
-          exact allocate_fresh (m.setVfs table) next (.inode ino) {} _ ha
+          exact allocate_fresh (m.setVfs table) next (openTarget table ino) {} _ ha
 
 theorem close_fds {m n : Machine} {fd : Fd} {sl : StepSlice}
     (h : stepSyscall m sl (.close fd) = (.ok (),n)) : n.fds = m.fds.erase fd := by

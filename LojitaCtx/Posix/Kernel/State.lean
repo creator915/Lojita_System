@@ -12,10 +12,13 @@ inductive KernelTarget where
   | pipe (id : PipeId) (writeEnd : Bool)
   | pty (id : PtyId) (master : Bool)
   | sock (id : SockId)
+  | child (id : ChildId)
+  | inotify (id : Nat)
   deriving Repr, Inhabited
 
 def KernelTarget.ctorIdx : KernelTarget → Nat
   | .inode _ => 0 | .pipe .. => 1 | .pty .. => 2 | .sock _ => 3
+  | .child _ => 4 | .inotify _ => 5
 deriving instance DecidableEq for KernelTarget
 
 structure FdEntry where
@@ -30,8 +33,18 @@ structure OpenFileDesc where
   refcnt : Nat := 1
   deriving Repr, DecidableEq, Inhabited
 
-inductive PosixSignal where | interrupt | winch | pipe
+inductive PosixSignal where | interrupt | winch | pipe | term | hup
   deriving Repr, Inhabited
+
+structure ChildProc where
+  heldSlots : List Nat := []
+  status : Option ExitStatus := none
+  deriving Repr, DecidableEq, Inhabited
+
+structure InotifyState where
+  events : StreamBuf := { writers := 1 }
+  watches : Table Bytes := {}
+  deriving Inhabited
 
 structure ProcState where
   fds : Table FdEntry := {}
@@ -39,9 +52,12 @@ structure ProcState where
   root : InodeId := 1
   umask : FileMode := 18
   limit : Nat := 1024
+  argv0 : Bytes := []
   argv : List Bytes := []
   envVars : List (Bytes × Bytes) := []
   sigQueue : List PosixSignal := []
+  ctty : Option PtyId := none
+  sysInfo : SysInfo := {}
   deriving Inhabited
 
 structure SocketState where
@@ -50,6 +66,12 @@ structure SocketState where
   connected : Bool := false
   rdShutdown : Bool := false
   wrShutdown : Bool := false
+  dgram : Bool := false
+  listening : Bool := false
+  reuseAddr : Bool := false
+  boundAddr : Option SockAddr := none
+  peerAddr : Option SockAddr := none
+  acceptQueue : List SockId := []
   deriving Inhabited
 
 structure KernelState where
@@ -60,7 +82,14 @@ structure KernelState where
   ptys : Table PtyState := {}
   socks : Table SocketState := {}
   listeners : Table SocketState := {}
+  unixListeners : Std.TreeMap Bytes SocketState := {}
+  children : Table ChildProc := {}
+  inotifies : Table InotifyState := {}
+  locks : Table Bool := {}
   clock : Nat := 0
+  wallClock : Nat := 0
+  entropySeed : Nat := 1
+  fsStats : FsStats := {}
   deriving Inhabited
 
 structure Machine where
@@ -102,6 +131,12 @@ def Machine.setPty (m : Machine) (id : PtyId) (p : PtyState) : Machine :=
 
 def Machine.setSock (m : Machine) (id : SockId) (s : SocketState) : Machine :=
   { m with kernel := {m.kernel with socks := m.kernel.socks.insert id s} }
+
+def Machine.setChild (m : Machine) (id : ChildId) (c : ChildProc) : Machine :=
+  { m with kernel := {m.kernel with children := m.kernel.children.insert id c} }
+
+def Machine.setInotify (m : Machine) (id : Nat) (s : InotifyState) : Machine :=
+  { m with kernel := {m.kernel with inotifies := m.kernel.inotifies.insert id s} }
 
 def Machine.signal (m : Machine) (sig : PosixSignal) : Machine :=
   { m with proc := {m.proc with sigQueue := m.proc.sigQueue ++ [sig]} }
@@ -166,7 +201,9 @@ def Machine.account (m : Machine) : Machine :=
     pipes := livePipes m.kernel.pipes ds
     pipePages := m.kernel.pipePages.filter fun id _ => targetCount ds (.pipe id false) + targetCount ds (.pipe id true) > 0
     ptys := livePtys m.kernel.ptys m.kernel.ofds ds
-    socks := m.kernel.socks.filter fun id _ => targetCount ds (.sock id) > 0}}
+    socks := m.kernel.socks.filter fun id _ => targetCount ds (.sock id) > 0
+    children := m.kernel.children.filter fun id _ => targetCount ds (.child id) > 0
+    inotifies := m.kernel.inotifies.filter fun id _ => targetCount ds (.inotify id) > 0}}
 
 def fdLinks (p : ProcState) (ds : Table OpenFileDesc) : Bool :=
   p.fds.toList.all fun row => ds[row.2.ofd]?.isSome

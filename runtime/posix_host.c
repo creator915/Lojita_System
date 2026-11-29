@@ -44,8 +44,12 @@ static lean_object *read_result(lean_object *out, ssize_t count) {
     return reply(0, count, out);
 }
 static lean_object *stat_result(const struct stat *st) {
+    uint64_t at = (uint64_t)st->st_atim.tv_sec * 1000000000ULL + (uint64_t)st->st_atim.tv_nsec;
+    uint64_t mt = (uint64_t)st->st_mtim.tv_sec * 1000000000ULL + (uint64_t)st->st_mtim.tv_nsec;
+    uint64_t ct = (uint64_t)st->st_ctim.tv_sec * 1000000000ULL + (uint64_t)st->st_ctim.tv_nsec;
     uint64_t v[] = {st->st_ino, st->st_mode & S_IFMT, st->st_mode & 07777,
-                    st->st_nlink, st->st_size};
+                    st->st_nlink, (uint64_t)st->st_size, st->st_dev, st->st_rdev,
+                    st->st_uid, st->st_gid, (uint64_t)st->st_blocks, at, mt, ct};
     return reply(0, 0, copy_bytes(v, sizeof v));
 }
 static void set_bit(tcflag_t *value, tcflag_t bit, int on) {
@@ -188,19 +192,24 @@ LEAN_EXPORT lean_obj_res lojita_posix_call(uint32_t code, uint64_t a, uint64_t b
     }
     case 22:
         if (tcgetattr(fd, &t)) return status(-1);
-        return reply(0, !!(t.c_lflag & ICANON) + 2*!!(t.c_lflag & ECHO) +
+        return reply(0, (uint64_t)!!(t.c_lflag & ICANON) + 2*!!(t.c_lflag & ECHO) +
             4*!!(t.c_lflag & ISIG) + 8*!!(t.c_iflag & ICRNL) +
-            16*!!(t.c_oflag & OPOST), copy_bytes(&t, sizeof t));
+            16*!!(t.c_oflag & OPOST) + ((uint64_t)t.c_cc[VMIN] << 8) +
+            ((uint64_t)t.c_cc[VTIME] << 16), copy_bytes(&t, sizeof t));
     case 23:
         if (nx != sizeof t) return reply(EINVAL, 0, NULL);
         memcpy(&t, p, sizeof t);
-        if (!b) cfmakeraw(&t);
+        if (!(b & 31)) cfmakeraw(&t);
         set_bit(&t.c_lflag, ICANON, b & 1);
         set_bit(&t.c_lflag, ECHO, b & 2);
         set_bit(&t.c_lflag, ISIG, b & 4);
         set_bit(&t.c_iflag, ICRNL, b & 8);
         set_bit(&t.c_oflag, OPOST, b & 16);
-        return status(tcsetattr(fd, TCSANOW, &t));
+        if (b & (1ULL << 24)) {
+            t.c_cc[VMIN] = (cc_t)((b >> 8) & 0xff);
+            t.c_cc[VTIME] = (cc_t)((b >> 16) & 0xff);
+        }
+        return status(tcsetattr(fd, c == 1 ? TCSADRAIN : (c == 2 ? TCSAFLUSH : TCSANOW), &t));
     case 24:
         if (ioctl(fd, TIOCGWINSZ, &ws)) return status(-1);
         return reply(0, ws.ws_row, copy_bytes(&ws.ws_col, sizeof ws.ws_col));
@@ -234,6 +243,6 @@ LEAN_EXPORT lean_obj_res lojita_posix_call(uint32_t code, uint64_t a, uint64_t b
         sigemptyset(&action.sa_mask);
         return status(sigaction(SIGPIPE,&action,NULL));
     }
-    default: return reply(ENOSYS, 0, NULL);
+    default: return lojita_posix_ext_call(code, a, b, c, x, y);
     }
 }

@@ -1,4 +1,4 @@
-import LojitaCtx.Posix.Kernel.FdIo
+import LojitaCtx.Posix.Kernel.Subsystems
 
 namespace LojitaCtx.Posix
 
@@ -7,7 +7,7 @@ def openPath (m : Machine) (dir : DirFd) (path : Bytes) (f : OpenFlags) (mode : 
   if m.fds.size ≥ m.proc.limit then throw .EMFILE
   let start ← m.dirStart dir path
   let (ino,t) ← vfsOpenat m.kernel.vfs m.proc.root start path f (mode &&& (511-m.proc.umask))
-  let (fd,m') ← (m.setVfs t).allocate (.inode ino) f
+  let (fd,m') ← (m.setVfs t).allocate (openTarget t ino) f
   return (.ok fd,m')
 
 def ttyOf (m : Machine) (fd : Fd) : Except Errno (PtyId × PtyState) := do
@@ -43,8 +43,15 @@ def pollOne (m : Machine) (req : PollReq) : Nat := Id.run do
     return readyMask ev readable true hup (!master && hup)
   | .sock i =>
     let some s := m.kernel.socks[i]? | return 32
+    if s.listening then return readyMask ev (!s.acceptQueue.isEmpty) false false false
     return readyMask ev (!s.input.pendingBytes.isEmpty || s.rdShutdown || (s.connected && s.input.writers == 0))
       (s.connected && s.output.freeSpace > 0) (s.wrShutdown && s.rdShutdown) false
+  | .child i =>
+    let some ch := m.kernel.children[i]? | return 32
+    return readyMask ev ch.status.isSome false false false
+  | .inotify i =>
+    let some st := m.kernel.inotifies[i]? | return 32
+    return readyMask ev (!st.events.pendingBytes.isEmpty) false false false
 
 def pollAll (m : Machine) (sl : StepSlice) (reqs : List PollReq) (ms : Option Nat)
     (signals : Bool) : Transition (List Nat) :=
@@ -139,6 +146,58 @@ def dispatchSyscall (m : Machine) (sl : StepSlice) (op : SysOp) :
     return (.ok (), {m with kernel := {m.kernel with clock := m.kernel.clock+ns}})
   | .getArgs => do return (.ok m.proc.argv,m)
   | .lookupEnv name => do return (.ok ((m.proc.envVars.find? (fun e => e.1 == name)).map Prod.snd),m)
+  | .dupMin src minFd ce => fdDupMin m src minFd ce
+  | .closeRange first last => fdCloseRange m first last
+  | .getdents64 fd maxE => sysGetdents m fd maxE
+  | .fchmod fd mode => sysFchmod m fd mode
+  | .fchmodat d p mode => do
+    return (.ok (), m.setVfs (← vfsFchmodat t root (← m.dirStart d p) p mode))
+  | .umask mask => do
+    let old := m.proc.umask
+    return (.ok old, { m with proc := { m.proc with umask := mask &&& 511 } })
+  | .faccessat d p amode _ => do
+    vfsFaccessat t root (← m.dirStart d p) p amode
+    return (.ok (), m)
+  | .ftruncate fd sz => sysFtruncate m fd sz
+  | .fsync fd _ => do discard <| m.lookup fd; return (.ok (), m)
+  | .utimensat d p atS mtS follow => sysUtimensat m d p atS mtS follow
+  | .fchdir fd => sysFchdir m fd
+  | .renameat2 d p e q nr ex => do
+    return (.ok (), m.setVfs (← vfsRenameat2 t root (← m.dirStart d p) p (← m.dirStart e q) q nr ex))
+  | .flock fd ex un nb => sysFlock m fd ex un nb
+  | .linkat d p e q follow => do
+    return (.ok (), m.setVfs (← vfsLinkat t root (← m.dirStart d p) p (← m.dirStart e q) q follow))
+  | .statfs p => do
+    discard <| resolveAt t root (← m.dirStart none p) 40 p true
+    return (.ok m.kernel.fsStats, m)
+  | .fstatfs fd => do discard <| m.lookup fd; return (.ok m.kernel.fsStats, m)
+  | .inotifyInit nb ce => sysInotifyInit m nb ce
+  | .inotifyAdd ifd p mask => sysInotifyAdd m ifd p mask
+  | .inotifyRm ifd wd => sysInotifyRm m ifd wd
+  | .openpty nb ce => sysOpenpty m nb ce
+  | .tcsetattrWhen fd _ a => do
+    let (id, tty) ← ttyOf m fd
+    return (.ok (), m.setPty id (tcsetattr tty a))
+  | .tcflush fd inQ outQ => sysTcflush m fd inQ outQ
+  | .getArgv0 => return (.ok m.proc.argv0, m)
+  | .getEnviron => return (.ok m.proc.envVars, m)
+  | .getSysInfo => return (.ok m.proc.sysInfo, m)
+  | .spawn spec => sysSpawn m spec
+  | .waitChild cfd nh => sysWaitChild m cfd nh
+  | .killChild cfd sig grp => sysKillChild m cfd sig grp
+  | .socketEx ux dg nb ce => sysSocketEx m ux dg nb ce
+  | .socketpair dg nb ce => sysSocketpair m dg nb ce
+  | .bindSock fd addr => sysBindSock m fd addr
+  | .listenSock fd bl => sysListenSock m fd bl
+  | .acceptSock fd nb ce => sysAcceptSock m fd nb ce
+  | .connectSock fd addr => sysConnectSock m fd addr
+  | .getSockAddr fd peer => sysGetSockAddr m fd peer
+  | .setSockOptBool fd opt on => sysSetSockOptBool m fd opt on
+  | .sendtoSock fd bs _ => fdWrite m sl fd bs.data.toList none
+  | .recvfromSock fd n => packRead (fdRead m sl fd n none)
+  | .sendFds fd bs fds => do checkHeldFds m fds; fdWrite m sl fd bs.data.toList none
+  | .clockRealtime => return (.ok m.kernel.wallClock, m)
+  | .getrandom n => return sysGetrandom m n
 
 /-- Read operations change offsets or buffered data without changing descriptor ownership. -/
 @[simp] def SysOp.publishesRead : SysOp → Bool

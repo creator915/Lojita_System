@@ -76,7 +76,7 @@ structure OpenFlags where
   deriving Repr, DecidableEq, Inhabited
 
 inductive FileKind where
-  | regular | directory | symlink | fifo | tty | socket
+  | regular | directory | symlink | fifo | tty | socket | block
   deriving Repr, Inhabited
 
 def FileKind.ctorIdx : FileKind → Nat
@@ -86,6 +86,7 @@ def FileKind.ctorIdx : FileKind → Nat
   | .fifo => 3
   | .tty => 4
   | .socket => 5
+  | .block => 6
 
 deriving instance DecidableEq for FileKind
 
@@ -95,10 +96,18 @@ structure StatObs where
   mode : FileMode
   nlink : Nat
   size : Nat
+  dev : Nat := 0
+  rdev : Nat := 0
+  uid : Nat := 0
+  gid : Nat := 0
+  blocks : Nat := 0
+  atimeNs : Nat := 0
+  mtimeNs : Nat := 0
+  ctimeNs : Nat := 0
   deriving Repr, DecidableEq, Inhabited
 
 inductive Cap where
-  | fdIoCap | fsPathCap | ttyCap | netCap | clockCap | envCap | foreignCap (tag : String)
+  | fdIoCap | fsPathCap | ttyCap | netCap | clockCap | envCap | procCap | foreignCap (tag : String)
 
 section
 
@@ -130,11 +139,12 @@ def Cap.ctorIdx : Cap → Nat
   | .netCap => 3
   | .clockCap => 4
   | .envCap => 5
-  | .foreignCap _ => 6
+  | .procCap => 6
+  | .foreignCap _ => 7
 
 deriving instance DecidableEq for Cap
 
-def CoreCaps : List Cap := [.fdIoCap, .fsPathCap, .ttyCap, .netCap, .clockCap, .envCap]
+def CoreCaps : List Cap := [.fdIoCap, .fsPathCap, .ttyCap, .netCap, .clockCap, .envCap, .procCap]
 
 theorem foreign_excluded (tag : String) : Cap.foreignCap tag ∉ CoreCaps := by
   simp [CoreCaps]

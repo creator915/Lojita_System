@@ -41,6 +41,17 @@ private def numeric (a : Nat) : String := "N" ++ toString a
 private def binary (a : Bytes) := "B" ++ hex a
 private def paired (a : Nat × Nat) := s!"P{a.1},{a.2}"
 
+private def kindDt : FileKind → UInt8
+  | .regular => 8 | .directory => 4 | .symlink => 10
+  | .fifo => 1 | .tty => 2 | .block => 6 | .socket => 12
+
+private def encodeDirents (es : List DirEntry) : String := Id.run do
+  let sorted := es.toArray.qsort (fun x y => compare x.name y.name == .lt)
+  let mut out := "D"
+  for e in sorted do
+    out := out ++ hex [kindDt e.kind] ++ hex e.name ++ ","
+  return out
+
 private def reply {α : Type} (encode : α → String) : Ret α → String
   | .ok a => encode a
   | .err e => s!"E{e.code}"
@@ -121,6 +132,12 @@ private def action (id : Nat) (m : Machine) (row : List Nat) (linux : String) :
     return (reply paired r,next.setPipe i {pipe with cap := 4096})
   | 21 => return applyOp m sl (.write a (payload (if b==0 then 4095 else 4096+b) c).toByteArray) numeric
   | 22 => return applyOp m sl (.read a 4096) (fun bs => binary bs.data.toList)
+  | 23 => return applyOp m sl (.dupMin a b true) numeric
+  | 24 => return applyOp m sl (.ftruncate a b) unit
+  | 25 => return applyOp m sl (.fchmodat none (path id a) b) unit
+  | 26 => return applyOp m sl (.renameat2 none (path id a) none (path id b) true false) unit
+  | 27 => return applyOp m sl (.linkat none (path id a) none (path id b) (c != 0)) unit
+  | 28 => return applyOp m sl (.getdents64 a 128) encodeDirents
   | _ => return ("unknown",m)
 
 private def mkdir (m : Machine) (name : String) :=

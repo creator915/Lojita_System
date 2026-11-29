@@ -3,8 +3,6 @@ import Lojita.Runtime.PosixNative
 namespace Lojita.Runtime.WorldRunner
 open LojitaCtx.Posix Lojita.Runtime.PosixNative
 
-/-- Interpret one typed request. libc error codes survive the wire, including
-    uncommon codes outside the model's named subset. -/
 def perform (args : List Bytes) (op : SysOp) : IO (Ret op.Result) :=
   match (motive := (o : SysOp) → IO (Ret o.Result)) op with
   | .read fd n => do return (← invoke 0 (fdArg fd) (min n 0x7ffff000)).packed
@@ -17,8 +15,8 @@ def perform (args : List Bytes) (op : SysOp) : IO (Ret op.Result) :=
     return (← invoke 3 (fdArg fd) 0 off bs).number
   | .lseek fd off whence => do
     if off < -9223372036854775808 || off > 9223372036854775807 then return .err (.other 75)
-    let whence := match whence with | .set => 0 | .cur => 1 | .end => 2
-    return (← invoke 4 (fdArg fd) off.toInt64.toUInt64.toNat whence).number
+    let w := match whence with | .set => 0 | .cur => 1 | .end => 2
+    return (← invoke 4 (fdArg fd) off.toInt64.toUInt64.toNat w).number
   | .close fd => do return (← invoke 5 (fdArg fd)).unit
   | .dup2 src dst => do return (← invoke 6 (fdArg src) (fdArg dst)).number
   | .setNonblock fd on => do
@@ -28,7 +26,7 @@ def perform (args : List Bytes) (op : SysOp) : IO (Ret op.Result) :=
     return (← invoke 8 (fdArg fd) (clear + on.toNat * 2048)).unit
   | .setCloexec fd on => do return (← invoke 9 (fdArg fd) on.toNat).unit
   | .pipe2 nb ce => do
-    return (← invoke 10 nb.toNat ce.toNat).result (fun r => (r.value,word r.data 0 4))
+    return (← invoke 10 nb.toNat ce.toNat).result (fun r => (r.value, word r.data 0 4))
   | .ppoll reqs timeout catchSignals => do
     let input := reqs.flatMap fun r => encodeWord (fdArg r.fd) 4 ++ encodeWord r.events 4
     let r ← invoke 11 (timeout.getD 0) timeout.isSome.toNat catchSignals.toNat input.toByteArray
@@ -49,7 +47,7 @@ def perform (args : List Bytes) (op : SysOp) : IO (Ret op.Result) :=
     if before.error != 0 then return .err (Errno.decode before.error)
     return (← invoke 23 (fdArg fd) (ttyBits t) 0 before.data).unit
   | .getWinsize fd => do
-    return (← invoke 24 (fdArg fd)).result (fun r => ⟨r.value,word r.data 0 2⟩)
+    return (← invoke 24 (fdArg fd)).result (fun r => ⟨r.value, word r.data 0 2⟩)
   | .setWinsize fd ws => do return (← invoke 25 (fdArg fd) ws.rows ws.cols).unit
   | .isatty fd => do return (← invoke 26 (fdArg fd)).result (fun r => r.value != 0)
   | .socketStream nb ce => do return (← invoke 27 nb.toNat ce.toNat).number
@@ -64,8 +62,58 @@ def perform (args : List Bytes) (op : SysOp) : IO (Ret op.Result) :=
   | .getArgs => pure (.ok args)
   | .lookupEnv key => do
     return (← pathCall 32 0 key).result fun r => if r.value = 0 then none else some r.data.data.toList
+  | .dupMin src minFd ce => do return (← invoke 34 (fdArg src) (fdArg minFd) ce.toNat).number
+  | .closeRange a b => do return (← invoke 35 a b).unit
+  | .getdents64 fd maxE => do return decodeDirents (← invoke 36 (fdArg fd) maxE)
+  | .fchmod fd m => do return (← invoke 37 (fdArg fd) m).unit
+  | .fchmodat d p m => do return (← pathCall 38 (dirArg d) p m).unit
+  | .umask m => do return (← invoke 39 m).number
+  | .faccessat d p am eff => do return (← pathCall 40 (dirArg d) p am eff.toNat).unit
+  | .ftruncate fd sz => do return (← invoke 41 (fdArg fd) sz).unit
+  | .fsync fd ds => do return (← invoke 42 (fdArg fd) ds.toNat).unit
+  | .utimensat d p atS mtS flw => callUtimens d p atS mtS flw
+  | .fchdir fd => do return (← invoke 44 (fdArg fd)).unit
+  | .renameat2 d p e q nr ex => do
+    return (← pathCall 45 (dirArg d) p (dirArg e) (nr.toNat + 2 * ex.toNat) q).unit
+  | .flock fd ex un nb => do
+    return (← invoke 46 (fdArg fd) (ex.toNat + 2 * un.toNat + 4 * nb.toNat)).unit
+  | .linkat d p e q flw => do return (← pathCall 47 (dirArg d) p (dirArg e) flw.toNat q).unit
+  | .statfs p => do return decodeFsStats (← pathCall 48 0 p)
+  | .fstatfs fd => do return decodeFsStats (← invoke 49 (fdArg fd))
+  | .inotifyInit nb ce => do return (← invoke 50 nb.toNat ce.toNat).number
+  | .inotifyAdd ifd p m => do return (← pathCall 51 (fdArg ifd) p m).number
+  | .inotifyRm ifd wd => do return (← invoke 52 (fdArg ifd) wd).unit
+  | .openpty nb ce => do
+    return (← invoke 53 nb.toNat ce.toNat).result (fun r => (r.value, word r.data 0 4))
+  | .tcsetattrWhen fd w t => do
+    let before ← invoke 22 (fdArg fd)
+    if before.error != 0 then return .err (Errno.decode before.error)
+    return (← invoke 23 (fdArg fd) (ttyBits t) w.ctorIdx before.data).unit
+  | .tcflush fd iQ oQ => do return (← invoke 54 (fdArg fd) iQ.toNat oQ.toNat).unit
+  | .getArgv0 => do return (← invoke 55).bytes
+  | .getEnviron => do return decodeEnviron (← invoke 56)
+  | .getSysInfo => do return decodeSysInfo (← invoke 57)
+  | .spawn spec => callSpawn spec
+  | .waitChild cfd nh => do return decodeWait (← invoke 59 (fdArg cfd) nh.toNat)
+  | .killChild cfd sig grp => do return (← invoke 60 (fdArg cfd) sig grp.toNat).unit
+  | .socketEx ux dg nb ce => do return (← invoke 61 ux.toNat dg.toNat (nb.toNat + 2 * ce.toNat)).number
+  | .socketpair dg nb ce => do
+    return (← invoke 62 dg.toNat nb.toNat ce.toNat).result (fun r => (r.value, word r.data 0 4))
+  | .bindSock fd addr => callSockAddrOp 63 fd addr
+  | .listenSock fd bl => do return (← invoke 64 (fdArg fd) bl).unit
+  | .acceptSock fd nb ce => do return (← invoke 65 (fdArg fd) nb.toNat ce.toNat).number
+  | .connectSock fd addr => callSockAddrOp 66 fd addr
+  | .getSockAddr fd peer => do return decodeSockAddr (← invoke 67 (fdArg fd) peer.toNat)
+  | .setSockOptBool fd opt on => do return (← invoke 68 (fdArg fd) opt on.toNat).unit
+  | .sendtoSock fd bs addr => callSendto fd bs addr
+  | .recvfromSock fd n => do return (← invoke 70 (fdArg fd) (min n 0x7ffff000)).packed
+  | .sendFds fd bs fds => do
+    let fb := (fds.flatMap fun f => [(f &&& 255).toUInt8, ((f >>> 8) &&& 255).toUInt8,
+      ((f >>> 16) &&& 255).toUInt8, ((f >>> 24) &&& 255).toUInt8]).toByteArray
+    return (← invoke 73 (fdArg fd) 0 0 bs fb).number
+  | .clockRealtime => do return (← invoke 71).number
+  | .getrandom n => do return (← invoke 72 (min n 65536)).packed
 
-/-- Interpret the current finite tree, releasing requests and replies as it advances. -/
 private def runStep {A : Type} (args : List Bytes) (tree : FreeSys CoreCaps A) : IO A := do
   let mut current := tree
   repeat
@@ -73,10 +121,7 @@ private def runStep {A : Type} (args : List Bytes) (tree : FreeSys CoreCaps A) :
     | .pure a => return a
     | .step op _ next => current := next (← perform args op)
 
-/-- The only state retained between rounds is the application's explicit state. -/
 def runBytes {S : Type} (p : PosixMachine CoreCaps S UInt32) (args : List Bytes) : IO UInt32 := do
-  -- Keep SIGPIPE observable as EPIPE, then restore the inherited SIGINT policy
-  -- on the interpreter thread after native worker initialization.
   for signal in [0,1] do
     let setup ← invoke 33 signal
     if setup.error != 0 then throw (IO.userError s!"sigaction: errno {setup.error}")
@@ -89,8 +134,6 @@ def runBytes {S : Type} (p : PosixMachine CoreCaps S UInt32) (args : List Bytes)
 def run {S : Type} (p : PosixMachine CoreCaps S UInt32) (args : List String := []) : IO UInt32 :=
   runBytes p (args.map fun s => s.toUTF8.data.toList)
 
-/-- The static entry sends original argv bytes through the Lean String entry
-    ABI as ASCII hex. The trusted decoder runs once before interpreting the app. -/
 def processMain {S : Type} (p : PosixMachine CoreCaps S UInt32) (encoded : List String) : IO UInt32 := do
   let args ← encoded.mapM fun s => do
     let digits := s.toUTF8

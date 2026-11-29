@@ -17,7 +17,8 @@ ROOT = Path(__file__).resolve().parents[2]
 NAMES = ["openat", "close", "read", "write", "dup2", "lseek", "mkdirat", "unlinkat",
          "renameat", "symlinkat", "readlinkat", "pipe2", "ppoll", "openpty", "tcsetattr",
          "SIGWINCH/ppoll", "pread", "pwrite", "writeAll", "readLine+readAll",
-         "one-page pipe", "page write", "page read"]
+         "one-page pipe", "page write", "page read",
+         "dupMin", "ftruncate", "fchmodat", "renameat2", "linkat", "getdents64"]
 def command(op, a=0, b=0, c=0):
     return [op, a, b, c]
 
@@ -45,7 +46,10 @@ def generate(seed, ident):
          C(5,3,8), C(19,3,rng.randint(1,9)), C(0,filename,34,0o600),
          C(17,4,length,content), C(5,3,8), C(19,3,rng.randint(1,6))],
         [C(0,filename,6,0o664), C(11), C(3,5,length,content), C(4,3,8),
-         C(16,8,4,2), C(12,4,5), C(1,5), C(2,4,23), C(2,4,23), C(15)]]
+         C(16,8,4,2), C(12,4,5), C(1,5), C(2,4,23), C(2,4,23), C(15)],
+        [C(0,0,6,0o644), C(3,3,length,content), C(24,3,5), C(24,3,19), C(23,3,7),
+         C(25,0,0o600), C(27,0,1,0), C(26,1,2), C(26,2,2), C(0,15,64,0),
+         C(28,4), C(28,4), C(5,4,8,0), C(28,4), C(1,3), C(1,4), C(1,7)]]
     steps = templates[ident % len(templates)]
     if ident%100 == 99:
         steps=[C(20), C(21,4,rng.randint(1,23),content), C(12,3,4), C(2,3,1),
@@ -53,23 +57,27 @@ def generate(seed, ident):
                C(21,4,0,content), C(12,3,4), C(3,4,2,content), C(3,4,1,content),
                C(22,3), C(1,3), C(3,4,1,content)]
     while len(steps) < n:
-        op = rng.choice([0,0,0,1,2,3,4,5,6,7,8,9,10,11,12,15,16,17,18])
+        op = rng.choice([0,0,0,1,2,3,4,5,6,7,8,9,10,11,12,15,16,17,18,23,24,25,26,27,28])
         fd = rng.choice([3,4,5,6,9,10,63])
         p = rng.randrange(16)
         if op==0:
             access = rng.choice([0,1,2])
             fl = access | rng.choice([0,4,12,16,20,32,36,64,128,192])
             args=(p, fl, rng.choice([0o644,0o664,0o600,0o666]))
-        elif op in (1,): args=(fd,)
+        elif op in (1,28): args=(fd,)
         elif op in (2,): args=(fd,rng.randrange(24))
         elif op in (3,17,18): args=(fd,rng.randrange(24),rng.randrange(256))
         elif op in (4,12): args=(fd,rng.choice([3,4,5,9,10,63]))
         elif op==5: args=(fd,rng.randrange(25),rng.randrange(3))
         elif op==6: args=(p,rng.choice([0o755,0o775,0o777]))
         elif op==7: args=(p,rng.randrange(2))
-        elif op in (8,9): args=(p,rng.randrange(16))
+        elif op in (8,9,26): args=(p,rng.randrange(16))
         elif op==10: args=(p,)
         elif op==16: args=(fd,rng.randrange(24),rng.randrange(12))
+        elif op==23: args=(fd,rng.choice([3,5,10,62,64]))
+        elif op==24: args=(fd,rng.randrange(32))
+        elif op==25: args=(rng.choice([0,1,2]),rng.choice([0o700,0o755,0o775]))
+        elif op==27: args=(rng.randrange(10),rng.randrange(10),rng.randrange(2))
         else: args=()
         steps.append(C(op,*args))
     return {"ident":ident,"steps":steps}
