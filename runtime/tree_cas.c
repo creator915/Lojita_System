@@ -3,7 +3,12 @@
 #define _GNU_SOURCE
 #define _FILE_OFFSET_BITS 64
 #include <lean/lean.h>
+#include <stddef.h>
+#if defined(__has_include) && __has_include(<openssl/sha.h>)
 #include <openssl/sha.h>
+#else
+unsigned char *SHA256(const unsigned char *d, size_t n, unsigned char *md);
+#endif
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>

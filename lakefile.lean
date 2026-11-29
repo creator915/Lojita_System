@@ -89,3 +89,7 @@ lean_exe treeCasNativeTest where
 
 lean_exe «test-vfs-twin» where
   root := `Test.VfsTwin
+
+lean_exe «test-oracle» where
+  root := `Test.OracleShowcase
+  supportInterpreter := true
