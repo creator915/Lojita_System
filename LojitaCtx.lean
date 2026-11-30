@@ -24,3 +24,4 @@ import LojitaCtx.Io.PipeCursor
 import LojitaCtx.Io.CanonicalRecords
 import LojitaCtx.Io.PipeWriteRefinement
 import LojitaCtx.Posix.PolyMeta
+import LojitaCtx.Oracle.PosixFunctor

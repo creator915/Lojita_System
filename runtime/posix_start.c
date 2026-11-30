@@ -5,7 +5,7 @@
 #include <stdlib.h>
 
 extern int lojita_posix_prepare_signals(void);
-extern int __real_main(int argc, char **argv);
+extern int __real_main(int argc, char **argv) __attribute__((weak));
 extern lean_obj_res lean_internal_set_thread_stack_size(size_t bytes);
 const char *lojita_saved_argv0 = "";
 
