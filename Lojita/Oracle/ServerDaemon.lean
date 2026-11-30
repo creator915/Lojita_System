@@ -285,4 +285,37 @@ def withKernelServerDaemon {A : Type} (host : KernelServerHost) (sockPath : File
     discard <| Runtime.WorldRunner.perform [] (.close listenFd)
     if ← sockPath.pathExists then try IO.FS.removeFile sockPath catch _ => pure ()
 
+/-- Run `lojita-kerneld` indefinitely as the workspace's permanent root `Driver Server`.
+    Does not accumulate finished `Task` handles, so memory stays flat across arbitrarily many
+    client sessions. -/
+def runKernelServerForever (host : KernelServerHost) (sockPath : FilePath)
+    (pidFile? : Option FilePath := none) : IO UInt32 := do
+  if let some p := sockPath.parent then IO.FS.createDirAll p
+  if ← sockPath.pathExists then IO.FS.removeFile sockPath
+  let .ok (listenFd : Fd) ← Runtime.WorldRunner.perform [] (.socketEx true false false true)
+    | throw (IO.userError "lojita-kerneld: socketEx failed")
+  try
+    let sockBytes := strToBytes sockPath.toString
+    let .ok () ← Runtime.WorldRunner.perform [] (.bindSock listenFd (.unix sockBytes))
+      | throw (IO.userError s!"lojita-kerneld: bindSock failed on {sockPath}")
+    let .ok () ← Runtime.WorldRunner.perform [] (.listenSock listenFd 128)
+      | throw (IO.userError "lojita-kerneld: listenSock failed")
+    let pid ← IO.Process.getPID
+    if let some pf := pidFile? then
+      if let some p := pf.parent then IO.FS.createDirAll p
+      IO.FS.writeFile pf s!"{pid}\n"
+    IO.println s!"[lojita-kerneld] READY pid={pid} sock={sockPath} cas={host.casStore}"
+    (← IO.getStdout).flush
+    repeat
+      match ← Runtime.WorldRunner.perform [] (.ppoll [⟨listenFd, 1⟩] (some 250) false) with
+      | .ok ([revents] : List Nat) =>
+        if revents &&& 1 != 0 then
+          if let .ok (cfd : Fd) ← Runtime.WorldRunner.perform [] (.acceptSock listenFd false true) then
+            host.stats.atomically <| modify fun s => { s with acceptedConns := s.acceptedConns + 1 }
+            discard <| IO.asTask (prio := .dedicated) (serveClientConn host cfd)
+      | _ => pure ()
+    return 0
+  finally
+    discard <| Runtime.WorldRunner.perform [] (.close listenFd)
+
 end Lojita.Oracle

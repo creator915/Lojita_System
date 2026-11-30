@@ -93,3 +93,10 @@ lean_exe «test-vfs-twin» where
 lean_exe «test-oracle» where
   root := `Test.OracleShowcase
   supportInterpreter := true
+
+@[default_target] lean_exe «lojita-kerneld» where
+  root := `Lojita.Oracle.KernelDaemonMain
+  supportInterpreter := true
+
+@[default_target] lean_exe «lojita-kernel-cli» where
+  root := `Lojita.Oracle.KernelCliMain
