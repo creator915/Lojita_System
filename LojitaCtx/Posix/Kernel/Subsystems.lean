@@ -315,8 +315,8 @@ def sigBit : PosixSignal → Nat
   | .interrupt => 1 | .winch => 2 | .term => 4 | .hup => 8 | .pipe => 0
 
 def sysTakeSignals (m : Machine) : Transition Nat :=
-  let mask := m.proc.sigQueue.foldl (fun acc s => acc ||| sigBit s) 0
-  (.ok mask, { m with proc := { m.proc with sigQueue := [] } })
+  let mask := m.proc.sigQueue.foldl (fun acc s => acc ||| sigBit s) m.proc.caughtSigs
+  (.ok mask, { m with proc := { m.proc with sigQueue := [], caughtSigs := 0 } })
 
 def checkHeldFds (m : Machine) : List Fd → Except Errno Unit
   | [] => pure ()

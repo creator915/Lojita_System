@@ -52,49 +52,52 @@ static lean_object *stat_result(const struct stat *st) {
                     st->st_uid, st->st_gid, (uint64_t)st->st_blocks, at, mt, ct};
     return reply(0, 0, copy_bytes(v, sizeof v));
 }
-static void set_bit(tcflag_t *value, tcflag_t bit, int on) {
-    if (on) *value |= bit; else *value &= ~bit;
+static void set_bit(tcflag_t *value, tcflag_t bit, int on) { if (on) *value |= bit; else *value &= ~bit; }
+static const tcflag_t raw_iflags[7] = {IGNBRK, BRKINT, PARMRK, ISTRIP, INLCR, IGNCR, IXON}, raw_lflags[2] = {ECHONL, IEXTEN}, raw_csz[4] = {CS5, CS6, CS7, CS8};
+static uint64_t pack_termios(const struct termios *t) {
+    tcflag_t cs = t->c_cflag & CSIZE;
+    uint64_t ex = ((uint64_t)(cs==CS8 ? 3 : cs==CS7 ? 2 : cs==CS6 ? 1 : 0) << 10) | ((uint64_t)!!(t->c_cflag & PARENB) << 9);
+    for (int i = 0; i < 7; ++i) ex |= (uint64_t)!!(t->c_iflag & raw_iflags[i]) << i;
+    for (int i = 0; i < 2; ++i) ex |= (uint64_t)!!(t->c_lflag & raw_lflags[i]) << (7 + i);
+    return (uint64_t)!!(t->c_lflag & ICANON) | ((uint64_t)!!(t->c_lflag & ECHO) << 1) | ((uint64_t)!!(t->c_lflag & ISIG) << 2) |
+        ((uint64_t)!!(t->c_iflag & ICRNL) << 3) | ((uint64_t)!!(t->c_oflag & OPOST) << 4) | ((uint64_t)t->c_cc[VMIN] << 8) | ((uint64_t)t->c_cc[VTIME] << 16) | (ex << 25) | (1ULL << 37);
 }
 static volatile sig_atomic_t pending_sigs;
 static void wake_poll(int sig) {
     pending_sigs |= (sig == SIGINT ? 1 : (sig == SIGWINCH ? 2 : (sig == SIGTERM ? 4 : 8)));
 }
-
+static const int managed_sigs[3] = {SIGINT, SIGTERM, SIGHUP};
 static int prepared;
 static sigset_t entry_mask;
-static struct sigaction entry_interrupt;
-
+static struct sigaction entry_actions[3];
 static int thread_mask(int how, const sigset_t *set, sigset_t *old) {
     int error = pthread_sigmask(how, set, old);
     if (error) { errno = error; return -1; }
     return 0;
 }
-
 /* Called by the verified ELF entry before Lean starts any runtime workers.
    All workers inherit the blocked mask. Only the object program thread waits. */
 int lojita_posix_prepare_signals(void) {
-    sigset_t set;
-    sigemptyset(&set); sigaddset(&set, SIGINT); sigaddset(&set, SIGWINCH);
-    if (thread_mask(SIG_BLOCK, &set, &entry_mask) < 0 ||
-        sigaction(SIGINT, NULL, &entry_interrupt) < 0) return -1;
-    struct sigaction resize = {.sa_handler = wake_poll};
-    sigemptyset(&resize.sa_mask);
+    sigset_t set; sigemptyset(&set); sigaddset(&set, SIGWINCH);
+    for (int i = 0; i < 3; ++i) sigaddset(&set, managed_sigs[i]);
+    if (thread_mask(SIG_BLOCK, &set, &entry_mask) < 0) return -1;
+    for (int i = 0; i < 3; ++i) if (sigaction(managed_sigs[i], NULL, &entry_actions[i]) < 0) return -1;
+    struct sigaction resize = {.sa_handler = wake_poll}; sigemptyset(&resize.sa_mask);
     if (sigaction(SIGWINCH, &resize, NULL) < 0) return -1;
-    prepared = 1;
-    return 0;
+    prepared = 1; return 0;
 }
-
 static int enter_program(void) {
-    sigset_t one;
-    sigemptyset(&one); sigaddset(&one, SIGWINCH);
+    sigset_t one; sigemptyset(&one); sigaddset(&one, SIGWINCH);
     if (thread_mask(SIG_BLOCK, &one, NULL) < 0) return -1;
-    struct sigaction resize = {.sa_handler = wake_poll};
-    sigemptyset(&resize.sa_mask);
+    struct sigaction resize = {.sa_handler = wake_poll}; sigemptyset(&resize.sa_mask);
     if (sigaction(SIGWINCH, &resize, NULL) < 0) return -1;
     if (!prepared) return 0;
-    if (sigaction(SIGINT, &entry_interrupt, NULL) < 0) return -1;
-    sigemptyset(&one); sigaddset(&one, SIGINT);
-    return thread_mask(sigismember(&entry_mask,SIGINT) ? SIG_BLOCK : SIG_UNBLOCK, &one, NULL);
+    for (int i = 0; i < 3; ++i) {
+        if (sigaction(managed_sigs[i], &entry_actions[i], NULL) < 0) return -1;
+        sigemptyset(&one); sigaddset(&one, managed_sigs[i]);
+        if (thread_mask(sigismember(&entry_mask, managed_sigs[i]) ? SIG_BLOCK : SIG_UNBLOCK, &one, NULL) < 0) return -1;
+    }
+    return 0;
 }
 
 static int poll_signals(struct pollfd *fds, size_t n, const struct timespec *timeout, int catch) {
@@ -104,23 +107,22 @@ static int poll_signals(struct pollfd *fds, size_t n, const struct timespec *tim
         sigaddset(&mask,SIGWINCH);
         return ppoll(fds,n,timeout,&mask);
     }
-    static const int sigs[3] = {SIGINT, SIGTERM, SIGHUP};
     sigset_t block, saved, wait_mask;
     sigemptyset(&block); sigaddset(&block,SIGWINCH);
-    for (int i = 0; i < 3; ++i) sigaddset(&block, sigs[i]);
+    for (int i = 0; i < 3; ++i) sigaddset(&block, managed_sigs[i]);
     if (thread_mask(SIG_BLOCK,&block,&saved) < 0) return -1;
     struct sigaction wake = {.sa_handler = wake_poll}, prev[3];
     sigemptyset(&wake.sa_mask);
     int inst = 0, rc = 0, error = 0;
-    for (; inst < 3; ++inst) if (sigaction(sigs[inst], &wake, &prev[inst]) < 0) { rc = -1; error = errno; break; }
+    for (; inst < 3; ++inst) if (sigaction(managed_sigs[inst], &wake, &prev[inst]) < 0) { rc = -1; error = errno; break; }
     if (!rc) {
         wait_mask = saved;
         sigdelset(&wait_mask,SIGWINCH);
-        for (int i = 0; i < 3; ++i) sigdelset(&wait_mask, sigs[i]);
+        for (int i = 0; i < 3; ++i) sigdelset(&wait_mask, managed_sigs[i]);
         rc = ppoll(fds,n,timeout,&wait_mask);
         error = errno;
     }
-    while (inst > 0) { --inst; if (sigaction(sigs[inst], &prev[inst], NULL) < 0) { rc = -1; error = errno; } }
+    while (inst > 0) { --inst; if (sigaction(managed_sigs[inst], &prev[inst], NULL) < 0) { rc = -1; error = errno; } }
     if (thread_mask(SIG_SETMASK,&saved,NULL) < 0) return -1;
     errno = error;
     return rc;
@@ -199,23 +201,21 @@ LEAN_EXPORT lean_obj_res lojita_posix_call(uint32_t code, uint64_t a, uint64_t b
     }
     case 22:
         if (tcgetattr(fd, &t)) return status(-1);
-        return reply(0, (uint64_t)!!(t.c_lflag & ICANON) + 2*!!(t.c_lflag & ECHO) +
-            4*!!(t.c_lflag & ISIG) + 8*!!(t.c_iflag & ICRNL) +
-            16*!!(t.c_oflag & OPOST) + ((uint64_t)t.c_cc[VMIN] << 8) +
-            ((uint64_t)t.c_cc[VTIME] << 16), copy_bytes(&t, sizeof t));
+        return reply(0, pack_termios(&t), copy_bytes(&t, sizeof t));
     case 23:
         if (nx != sizeof t) return reply(EINVAL, 0, NULL);
         memcpy(&t, p, sizeof t);
         if (!(b & 31)) cfmakeraw(&t);
-        set_bit(&t.c_lflag, ICANON, b & 1);
-        set_bit(&t.c_lflag, ECHO, b & 2);
-        set_bit(&t.c_lflag, ISIG, b & 4);
-        set_bit(&t.c_iflag, ICRNL, b & 8);
-        set_bit(&t.c_oflag, OPOST, b & 16);
-        if (b & (1ULL << 24)) {
-            t.c_cc[VMIN] = (cc_t)((b >> 8) & 0xff);
-            t.c_cc[VTIME] = (cc_t)((b >> 16) & 0xff);
+        else if (b & (1ULL << 37)) {
+            uint64_t ex = b >> 25;
+            for (int i = 0; i < 7; ++i) set_bit(&t.c_iflag, raw_iflags[i], (int)((ex >> i) & 1));
+            for (int i = 0; i < 2; ++i) set_bit(&t.c_lflag, raw_lflags[i], (int)((ex >> (7 + i)) & 1));
+            set_bit(&t.c_cflag, PARENB, (int)((ex >> 9) & 1));
+            t.c_cflag = (t.c_cflag & ~CSIZE) | raw_csz[(ex >> 10) & 3];
         }
+        set_bit(&t.c_lflag, ICANON, b & 1); set_bit(&t.c_lflag, ECHO, b & 2);
+        set_bit(&t.c_lflag, ISIG, b & 4); set_bit(&t.c_iflag, ICRNL, b & 8); set_bit(&t.c_oflag, OPOST, b & 16);
+        if (b & (1ULL << 24)) { t.c_cc[VMIN] = (cc_t)((b >> 8) & 0xff); t.c_cc[VTIME] = (cc_t)((b >> 16) & 0xff); }
         return status(tcsetattr(fd, c == 1 ? TCSADRAIN : (c == 2 ? TCSAFLUSH : TCSANOW), &t));
     case 24:
         if (ioctl(fd, TIOCGWINSZ, &ws)) return status(-1);

@@ -58,7 +58,12 @@ def pollAll (m : Machine) (sl : StepSlice) (reqs : List PollReq) (ms : Option Na
   let masks := reqs.map (pollOne m)
   if masks.any (· != 0) then (.ok masks,m)
   else if sl.intrBefore || signals && !m.proc.sigQueue.isEmpty then
-    (.err .EINTR,{m with proc := {m.proc with sigQueue := m.proc.sigQueue.drop 1}})
+    let caught := if signals then
+        match m.proc.sigQueue with
+        | s :: _ => m.proc.caughtSigs ||| sigBit s
+        | [] => m.proc.caughtSigs
+      else m.proc.caughtSigs
+    (.err .EINTR,{m with proc := {m.proc with sigQueue := m.proc.sigQueue.drop 1, caughtSigs := caught}})
   else match ms with
     | none => (.wouldBlock .readable,m)
     | some n => (.ok masks,{m with kernel := {m.kernel with clock := m.kernel.clock+1000000*n}})

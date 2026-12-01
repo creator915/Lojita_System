@@ -59,6 +59,7 @@ structure ProcState where
   argv : List Bytes := []
   envVars : List (Bytes × Bytes) := []
   sigQueue : List PosixSignal := []
+  caughtSigs : Nat := 0
   ctty : Option PtyId := none
   sysInfo : SysInfo := {}
   deriving Inhabited

@@ -40,11 +40,15 @@ def flags (f : OpenFlags) : Nat :=
     f.nonblock.toNat*2048 + f.directory.toNat*65536 + f.nofollow.toNat*131072 + f.cloexec.toNat*524288
 
 def ttyBits (t : Termios) : Nat :=
+  let extra := match t.rawExtra with
+    | some m => ((m &&& 0xfff) <<< 25) + (1 <<< 37)
+    | none => 0
   t.icanon.toNat + 2*t.echo.toNat + 4*t.isig.toNat + 8*t.icrnl.toNat + 16*t.opost.toNat +
-    ((t.vmin &&& 255) <<< 8) + ((t.vtime &&& 255) <<< 16) + (1 <<< 24)
+    ((t.vmin &&& 255) <<< 8) + ((t.vtime &&& 255) <<< 16) + (1 <<< 24) + extra
 
 def fromBits (v : Nat) : Termios :=
-  ⟨v.testBit 0, v.testBit 1, v.testBit 2, v.testBit 3, v.testBit 4, (v >>> 8) &&& 255, (v >>> 16) &&& 255⟩
+  let extra := if v.testBit 37 then some ((v >>> 25) &&& 0xfff) else none
+  ⟨v.testBit 0, v.testBit 1, v.testBit 2, v.testBit 3, v.testBit 4, (v >>> 8) &&& 255, (v >>> 16) &&& 255, extra⟩
 
 def stat (r : Reply) : Ret StatObs := Id.run do
   if r.error != 0 then return .err (Errno.decode r.error)
