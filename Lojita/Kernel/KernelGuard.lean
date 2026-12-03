@@ -34,21 +34,6 @@ def classifyKernelException (ex : Kernel.Exception) (context : String) : Option 
     (cfg : KernelLimitsConfig := {}) : Except Kernel.Exception Kernel.Environment :=
   addDeclCoreFreshHb env cfg.maxHeartbeats cfg.maxRecDepth decl cfg.cancelTk?
 
-/-- Verify that `ty` is a well-typed universe/type in `env` with only `levelParams` free. -/
-def checkTypeWellFormed (env : Kernel.Environment) (levelParams : List Name) (ty : Expr)
-    (cfg : KernelLimitsConfig := {}) : Except Kernel.Exception Unit := do
-  if ty.hasMVar then
-    throw (.other "expression contains metavariables")
-  if ty.hasLevelParam && !(collectLevelParams {} ty).params.all levelParams.contains then
-    throw (.other "expression contains undeclared universe level parameters")
-  let decl : Declaration := .axiomDecl {
-    name        := `_lojita_internal_wf_ty_chk
-    levelParams := levelParams
-    type        := ty
-    isUnsafe    := false
-  }
-  discard <| addDeclGuarded env decl cfg
-
 /-- Guarded check that both `actualType` and `expectedType` are well-formed types in `env`
     and `actualType ≡ expectedType` definitionally in the C++ kernel.
     Constructs `def _lojita_internal_ty_chk.{us} (x : actualType) : expectedType := x`

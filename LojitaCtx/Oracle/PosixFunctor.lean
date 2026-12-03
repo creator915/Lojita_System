@@ -1,29 +1,39 @@
 import LojitaCtx.Io.Buf
-import LojitaCtx.Oracle.ModelFunctor
 import LojitaCtx.Oracle.WireFunctor
 
-namespace LojitaCtx.Oracle
-open LojitaCtx.Posix LojitaCtx.Io
-
 /-!
-# Functor 3: Zero-`fuel` POSIX `AF_UNIX` Client PolyFunctor (`LojitaCtx.Oracle.PosixFunctor`)
+# 冻结 IO 层 `AF_UNIX` 帧机与 POSIX 执行升维范畴（`LojitaCtx.Oracle.PosixFunctor`）
 
-Maps every multi-port circuit of `OraclePolyCat` into the capability-indexed state-machine
-polycategory `PosixMachinePolyCat Δ` (`ColoredPolycat.{1, 1}`):
+## 本文件用到的范畴式编程核心原语（来自 `ColoredPolycategory`、`Base`、`WireFunctor` 与冻结 IO 层）
+- **核心层（`Core`）**：`Boundary`、`Hyperedge`、`ColorTree.mono`、`PolyArrow`、`PolyProfunctor`、
+  `ColoredPolycategory`、`LiftSpec` / `ColoredPolycategory.lift` / `baseProjection`。
+- **函子层与虚装备层（`Functor` / `Equipment`）**：`ColorMap`、`Proarrow`、`VirtualCell`。
+- **冻结 IO 窄腰（`Posix.Program` / `Io.Buf`）**：零 `fuel` 终余代数 `PosixMachine`、`FreeSys`、
+  `LojitaCtx.Io.readExact`、`LojitaCtx.Io.writeAll`。
 
-- **Zero `fuel`**: Uses `LojitaCtx.Io.Buf.writeAll` and `LojitaCtx.Io.Buf.readExact`
-  coalgebras directly, handling arbitrary `SOCK_STREAM` fragmentation and `EINTR` signals
-  productively without artificial recursion counters.
-- **Session Lifecycle**: `runOverUnixOracle` connects to the resident `AF_UNIX` `Driver Server`
-  via `.netCap`, executes the mapped `OraclePolyCat` circuit via `.fdIoCap`, and closes only
-  its own client `Fd` (`EOF`) upon completion—leaving the root `Driver Server` untouched.
+## 结构总览（100% 依托冻结 IO 层，零 `PortTuple`、零 `KernelHom`、零空壳函子）
+1. **通用冻结 IO 帧收发状态机**（`recvWireFrameMachine` / `sendWireFrameMachine`）：
+   - 直接复用 `LojitaCtx.Io.readExact` 与 `LojitaCtx.Io.writeAll`，供客体层客户端与元层 `ServerDaemon`
+     共同驱动，彻底消灭手写 `readExactFd`/`writeAllFd` 循环。
+2. **`AF_UNIX` 客户端端点与单次 framed RPC 状态机**：
+   - `openUnixConnFree`（`.socketEx` + `.connectSock`）、`closeUnixConnFree`（仅关客户端自身 `fd`）；
+   - `ipcCallMachine`（零 `fuel` 发送 `encodeKernelOp` 帧、接收应答帧并经 `decodeKernelReply` 解码）；
+   - `runOverUnixOracle`（完整会话：建连 → 单次 RPC → 关闭自身 `fd`，绝不动根常驻 `lojita-kerneld`）。
+3. **POSIX 执行升维有色复范畴 `posixClientCat`（直接基于 `ServiceBase.lift`）**：
+   - `.ctrl` 保持系统外不透明单点，`.srv ↦ FreeSys Δ UnixOracleConn`、`.req ↦ KernelOp`、
+     `.resp ↦ Sigma (fun q => PosixMachine Δ (IpcCallState q.retKind) (UnixOracleConn × KernelReply q.retKind))`；
+   - `.step` / `.forkSrv` / `.dropSrv` 均携带真实冻结 IO 语义超边族，自动继承 `T0` 不可关停 `NoCtrl` 门禁；
+   - 证明故障连接零系统调用快速失败定理（`ipcCallMachine_error_observe`）与线协议编码衔接 `VirtualCell`
+     （`posixReqToWireCell`）。
 -/
+
+namespace LojitaCtx.Oracle
+open LojitaCtx.ColoredPolycategory LojitaCtx.Posix LojitaCtx.Io
 
 private def asciiErr (s : String) : Bytes :=
   s.toUTF8.data.toList
 
-/-- Combine an immediate value `A` or an active `PosixMachine Δ S A` into a uniform
-    state space `A ⊕ S` with zero silent `τ`-loops and zero `Inhabited` assumptions. -/
+/-- 将立即值 `A` 或活跃 `PosixMachine Δ S A` 统一到状态空间 `A ⊕ S`（零静默 `τ` 循环）。 -/
 def PosixMachine.doneOr {Δ : List Cap} {S A : Type} :
     A ⊕ PosixMachine Δ S A → PosixMachine Δ (A ⊕ S) A
   | .inl a =>
@@ -39,199 +49,225 @@ def PosixMachine.doneOr {Δ : List Cap} {S A : Type} :
             | .inl s' => .pure (.inl (.inr s'))
             | .inr x  => .pure (.inr x) }
 
-/-- Parameterized zero-`fuel` `PosixMachine` morphism `A ⟶ B` in `Type 1`. -/
-structure MachineHom (Δ : List Cap) (A B : Type) : Type 1 where
-  State : Type
-  build : A → PosixMachine Δ State B
+/-! ## 1. 通用冻结 IO 帧收发状态机（客户端与 `ServerDaemon` 共用，零自造 IO） -/
 
-def MachineHom.pure {Δ : List Cap} {A B : Type} (f : A → B) : MachineHom Δ A B where
-  State := Unit
-  build a := PosixMachine.ofFree (.pure (f a))
+abbrev RecvFrameState : Type :=
+  ReadProgress ⊕ BytesResult × ((Option Bytes × BufReader) ⊕ ReadProgress)
 
-/-- Colored Polycategory of capability-checked, zero-`fuel` POSIX state machines. -/
-abbrev PosixMachinePolyCat (Δ : List Cap) : ColoredPolycat.{1, 1} where
-  Color := Type
-  Hom xs ys := MachineHom Δ (PortTuple id xs) (PortTuple id ys)
-  idHom _ := MachineHom.pure (fun v => v)
-  cut {xs _ _ zs ys₁ ys₂ us₁ us₂ _ _ a} p q hOut hIn hSrc hTgt := {
-    State := _
-    build := fun vSrc =>
-      let vInAll := castTuple hSrc vSrc
-      let (vUs1Xs, vUs2) := splitTuple (us₁ ++ xs) us₂ vInAll
-      let (vUs1, vXs)    := splitTuple us₁ xs vUs1Xs
-      (p.build vXs).bind fun pRaw =>
-        let vYs := castTuple hOut pRaw
-        let (vYs1, vA, vYs2) := splitAtPort ys₁ a ys₂ vYs
-        let vUs := castTuple hIn.symm (plugAtPort us₁ a us₂ vUs1 vA vUs2)
-        (q.build vUs).map fun vZs =>
-          castTuple hTgt.symm (spliceAtPort ys₁ zs ys₂ vYs1 vZs vYs2)
-  }
+/-- 零 `fuel` 接收单帧 `[len_be32][payload]`（依托冻结 `LojitaCtx.Io.readExact`，保留 `BufReader` 缓冲）。 -/
+def recvWireFrameMachine {Δ : List Cap} (hIo : .fdIoCap ∈ Δ) (rdr0 : BufReader) :
+    PosixMachine Δ RecvFrameState (Option Bytes × BufReader) :=
+  (readExact hIo rdr0 4).bind fun (hdrRes, rdr1) =>
+    PosixMachine.doneOr <|
+      match hdrRes with
+      | .err _ | .wouldBlock _ => .inl (none, rdr1)
+      | .ok hdrBytes =>
+        match readU32be hdrBytes with
+        | none => .inl (none, rdr1)
+        | some (len, _) =>
+          if len > maxWireFrameBytes then .inl (none, rdr1)
+          else
+            .inr <|
+              (readExact hIo rdr1 len).map fun (bodyRes, rdr2) =>
+                match bodyRes with
+                | .ok bodyBytes => (some bodyBytes, rdr2)
+                | .err _ | .wouldBlock _ => (none, rdr2)
 
-/-- Live `AF_UNIX` client endpoint threaded along the `.srv` port:
-    retains `(fd, BufReader)` across sequential `cut`s so buffered stream bytes are never lost. -/
+/-- 零 `fuel` 发送单帧 `[len_be32][payload]`（依托冻结 `LojitaCtx.Io.writeAll`）。 -/
+def sendWireFrameMachine {Δ : List Cap} (hIo : .fdIoCap ∈ Δ) (fd : Fd) (payload : Bytes) :
+    PosixMachine Δ WriteProgress Bool :=
+  (writeAll hIo { fd := fd, remaining := packChunk payload }).map fun (wRes, _) =>
+    match wRes with
+    | .ok () => true
+    | _      => false
+
+/-! ## 2. 活跃 `AF_UNIX` 客户端端点与单次 framed RPC 状态机 -/
+
+/-- 沿 `.srv` 端口传递的客户端连接端点：保留 `sockPath`（供 `forkSrv` 建新连接）与 `(fd, BufReader)`。 -/
 abbrev UnixOracleConn : Type :=
-  Except Bytes (Fd × BufReader)
+  Bytes × Except Bytes (Fd × BufReader)
 
-/-- Port color map into `PosixMachinePolyCat Δ`. -/
-def PosixPortType : OraclePort → Type
-  | .srv   => UnixOracleConn
-  | .val s => s.Denote
+/-- 建立一条新的 `AF_UNIX` 客户端连接（依托冻结 `FreeSys` `.socketEx` + `.connectSock`）。 -/
+def openUnixConnFree {Δ : List Cap} (hIo : .fdIoCap ∈ Δ) (hNet : .netCap ∈ Δ)
+    (sockPath : Bytes) : FreeSys Δ UnixOracleConn := do
+  match ← FreeSys.call (.socketEx true false false true) hNet with
+  | .ok (fd : Fd) =>
+    match ← FreeSys.call (.connectSock fd (.unix sockPath)) hNet with
+    | .ok () => return (sockPath, .ok (fd, { fd := fd }))
+    | _ =>
+      let _ ← FreeSys.call (.close fd) hIo
+      return (sockPath, .error (asciiErr "UNIX_ORACLE_CONNECT_FAILED"))
+  | _ => return (sockPath, .error (asciiErr "UNIX_ORACLE_SOCKET_FAILED"))
 
-/-- Zero-`fuel` 1-step framed IPC machine over `(fd, BufReader)` using `Buf.writeAll` & `Buf.readExact`. -/
-def ipcCallOnFd {Δ : List Cap} (hIo : .fdIoCap ∈ Δ)
-    (fd : Fd) (rdr0 : BufReader) (op : KernelOp) :=
-  let Out := UnixOracleConn × KernelSig.Ret op
-  let payload := encodeKernelOp op
-  PosixMachine.doneOr (Δ := Δ) (A := Out) <|
-    if payload.length > maxWireFrameBytes then
-      let e := asciiErr "IPC_REQUEST_FRAME_TOO_LARGE"
-      .inl (.ok (fd, rdr0), .error e)
-    else
-      .inr <|
-        (writeAll hIo { fd := fd, remaining := packChunk payload }).bind fun (wRes, _) =>
-          PosixMachine.doneOr <|
-            match wRes with
-            | .err _ | .wouldBlock _ =>
-              let e := asciiErr "IPC_SOCKET_WRITE_FAILED"
-              .inl (.error e, .error e)
-            | .ok () =>
-              .inr <|
-                (readExact hIo rdr0 4).bind fun (hdrRes, rdr1) =>
-                  PosixMachine.doneOr <|
-                    match hdrRes with
-                    | .err _ | .wouldBlock _ =>
-                      let e := asciiErr "IPC_HEADER_READ_FAILED"
-                      .inl (.error e, .error e)
-                    | .ok hdrBytes =>
-                      match readU32be hdrBytes with
-                      | none =>
-                        let e := asciiErr "IPC_MALFORMED_HEADER"
-                        .inl (.error e, .error e)
-                      | some (len, _) =>
-                        if len > maxWireFrameBytes then
-                          let e := asciiErr "IPC_REPLY_FRAME_TOO_LARGE"
-                          .inl (.error e, .error e)
-                        else
-                          .inr <|
-                            (readExact hIo rdr1 len).map fun (bodyRes, rdr2) =>
-                              match bodyRes with
-                              | .err _ | .wouldBlock _ =>
-                                let e := asciiErr "IPC_BODY_READ_FAILED"
-                                (.error e, .error e)
-                              | .ok bodyBytes =>
-                                match decodeKernelReply op.retKind bodyBytes with
-                                | some reply => (.ok (fd, rdr2), reply)
-                                | none =>
-                                  let e := asciiErr "IPC_MALFORMED_REPLY"
-                                  (.error e, .error e)
+/-- 关闭单条客户端连接（仅关自身 `fd`，绝不影响根常驻 `lojita-kerneld`）。 -/
+def closeUnixConnFree {Δ : List Cap} (hIo : .fdIoCap ∈ Δ) (conn : UnixOracleConn) :
+    FreeSys Δ Unit := do
+  match conn.2 with
+  | .ok (fd, _) =>
+    let _ ← FreeSys.call (.close fd) hIo
+    return ()
+  | .error _ => return ()
 
 abbrev IpcCallInnerState (k : KernelRetKind) : Type :=
   UnixOracleConn × KernelReply k ⊕
     WriteProgress ⊕
-      WriteResult ×
-        (UnixOracleConn × KernelReply k ⊕
-          ReadProgress ⊕ BytesResult × (UnixOracleConn × KernelReply k ⊕ ReadProgress))
+      Bool × ((UnixOracleConn × KernelReply k) ⊕ RecvFrameState)
 
 abbrev IpcCallState (k : KernelRetKind) : Type :=
   UnixOracleConn × KernelReply k ⊕ IpcCallInnerState k
 
-/-- Zero-`fuel` IPC machine handling both healthy and faulted `UnixOracleConn` endpoints. -/
+/-- 零 `fuel` 单步 framed IPC 状态机（组合 `sendWireFrameMachine` 与 `recvWireFrameMachine`）。 -/
+def ipcCallOnFd {Δ : List Cap} (hIo : .fdIoCap ∈ Δ)
+    (sockPath : Bytes) (fd : Fd) (rdr0 : BufReader) (op : KernelOp) :
+    PosixMachine Δ (IpcCallInnerState op.retKind) (UnixOracleConn × KernelReply op.retKind) :=
+  let Out := UnixOracleConn × KernelReply op.retKind
+  let payload := encodeKernelOp op
+  PosixMachine.doneOr (Δ := Δ) (A := Out) <|
+    if payload.length > maxWireFrameBytes then
+      let e := asciiErr "IPC_REQUEST_FRAME_TOO_LARGE"
+      .inl ((sockPath, .ok (fd, rdr0)), .error e)
+    else
+      .inr <|
+        (sendWireFrameMachine hIo fd payload).bind fun okWrite =>
+          PosixMachine.doneOr <|
+            if !okWrite then
+              let e := asciiErr "IPC_SOCKET_WRITE_FAILED"
+              .inl ((sockPath, .error e), .error e)
+            else
+              .inr <|
+                (recvWireFrameMachine hIo rdr0).map fun (frame?, rdr1) =>
+                  match frame? with
+                  | none =>
+                    let e := asciiErr "IPC_FRAME_READ_FAILED"
+                    ((sockPath, .error e), .error e)
+                  | some bodyBytes =>
+                    match decodeKernelReply op.retKind bodyBytes with
+                    | some reply => ((sockPath, .ok (fd, rdr1)), reply)
+                    | none =>
+                      let e := asciiErr "IPC_MALFORMED_REPLY"
+                      ((sockPath, .error e), .error e)
+
+/-- 处理健康与故障两种连接状态的零 `fuel` IPC 状态机。 -/
 def ipcCallMachine {Δ : List Cap} (hIo : .fdIoCap ∈ Δ)
     (conn : UnixOracleConn) (op : KernelOp) :
     PosixMachine Δ (IpcCallState op.retKind) (UnixOracleConn × KernelReply op.retKind) :=
   PosixMachine.doneOr (Δ := Δ) (S := IpcCallInnerState op.retKind)
     (A := UnixOracleConn × KernelReply op.retKind) <|
     match conn with
-    | .error e => .inl (.error e, .error e)
-    | .ok (fd, rdr) => .inr (ipcCallOnFd hIo fd rdr op)
+    | (sp, .error e) => .inl ((sp, .error e), .error e)
+    | (sp, .ok (fd, rdr)) => .inr (ipcCallOnFd hIo sp fd rdr op)
 
-/-- Action of the POSIX client polyfunctor on each atomic `OraclePrim` generator. -/
-def posixEvalPrim {Δ : List Cap} (hIo : .fdIoCap ∈ Δ)
-    {xs ys : List OraclePort} (g : OraclePrim xs ys) :
-    (PosixMachinePolyCat Δ).Hom (xs.map PosixPortType) (ys.map PosixPortType) :=
-  match g with
-  | .checkClosed => {
-      State := IpcCallState .closed
-      build := fun (conn, deps, mod, PUnit.unit) =>
-        (ipcCallMachine hIo conn (.checkClosed deps mod)).map fun (c', r) => (c', r, PUnit.unit) }
-  | .checkGlue spec => {
-      State := IpcCallState .openGlue
-      build := fun (conn, deps, stubs, mod, PUnit.unit) =>
-        (ipcCallMachine hIo conn (.checkGlue deps stubs mod spec)).map fun (c', r) => (c', r, PUnit.unit) }
-  | .satisfies sub => {
-      State := IpcCallState .sat
-      build := fun (conn, deps, stubs, spec, impl, PUnit.unit) =>
-        (ipcCallMachine hIo conn (.satisfies deps stubs spec impl sub)).map fun (c', r) => (c', r, PUnit.unit) }
-  | .checkRefute => {
-      State := IpcCallState .refute
-      build := fun (conn, deps, spec, wit, PUnit.unit) =>
-        (ipcCallMachine hIo conn (.checkRefute deps spec wit)).map fun (c', r) => (c', r, PUnit.unit) }
-  | .buildExe => {
-      State := IpcCallState .exe
-      build := fun (conn, deps, entry, PUnit.unit) =>
-        (ipcCallMachine hIo conn (.buildExe deps entry)).map fun (c', r) => (c', r, PUnit.unit) }
-  | .verifyExeSeal => {
-      State := IpcCallState .sealValid
-      build := fun (conn, cand, PUnit.unit) =>
-        (ipcCallMachine hIo conn (.verifyExeSeal cand)).map fun (c', r) => (c', r, PUnit.unit) }
-  | .constVal v => MachineHom.pure fun _ => (v, PUnit.unit)
-  | .mapVal f   => MachineHom.pure fun (x, PUnit.unit) => (f x, PUnit.unit)
-  | .zipVal f   => MachineHom.pure fun (x, y, PUnit.unit) => (f x y, PUnit.unit)
-  | .forkVal _  => MachineHom.pure fun (x, PUnit.unit) => (x, x, PUnit.unit)
-  | .dropVal _  => MachineHom.pure fun (_, PUnit.unit) => PUnit.unit
+/-- 故障连接零系统调用快速失败定理：在 `budget = 0` 下立即 `.done` 返回原错误，不触发任何 `SysOp`。 -/
+theorem ipcCallMachine_error_observe {Δ : List Cap} (hIo : .fdIoCap ∈ Δ)
+    (sp err : Bytes) (op : KernelOp) :
+    (ipcCallMachine hIo (sp, .error err) op).observeFrom 0
+      (ipcCallMachine hIo (sp, .error err) op).init =
+    .done ((sp, .error err), .error err) :=
+  rfl
 
-/-- **Functor 3 (`posixClientPolyFunctor`)**:
-    Strict structure-preserving polyfunctor `OraclePolyCat ⥤ PosixMachinePolyCat Δ` (`map_id`, `map_cut`). -/
-abbrev posixClientPolyFunctor {Δ : List Cap} (hIo : .fdIoCap ∈ Δ) :
-    PolyFunctor OraclePolyCat (PosixMachinePolyCat Δ) :=
-  liftOraclePolyFunctor PosixPortType (posixEvalPrim hIo)
-
-/-- Connect to the root `AF_UNIX` `Driver Server` at `sockPath` (using `.netCap`),
-    feed runtime input tuple `inVals` into ANY static multi-port `OraclePolyCat` circuit
-    `w : (.srv :: ins) ⟶ (.srv :: outs)` (using `.fdIoCap`), and close only the client
-    socket `Fd` (`EOF`) — leaving `Driver Server` alive!
-    Note that the state type depends ONLY on the static circuit `w`, never on `inVals`. -/
-def runOverUnixOracleIO {Δ : List Cap} (hIo : .fdIoCap ∈ Δ) (hNet : .netCap ∈ Δ)
-    (sockPath : Bytes) {ins outs : List OraclePort}
-    (w : OraclePolyHom (.srv :: ins) (.srv :: outs))
-    (inVals : PortTuple id (ins.map PosixPortType)) :=
-  let RetTy := Except Bytes (PortTuple id (outs.map PosixPortType))
-  let mHom := (posixClientPolyFunctor hIo).mapHom w
-  let openAndConnect : FreeSys Δ (Except Bytes Fd) := do
-    match ← FreeSys.call (.socketEx true false false true) hNet with
-    | .ok (fd : Fd) =>
-      match ← FreeSys.call (.connectSock fd (.unix sockPath)) hNet with
-      | .ok () => return .ok fd
-      | _ =>
-        let _ ← FreeSys.call (.close fd) hIo
-        return .error (asciiErr "UNIX_ORACLE_CONNECT_FAILED")
-    | _ => return .error (asciiErr "UNIX_ORACLE_SOCKET_FAILED")
-  (PosixMachine.ofFree openAndConnect).bind fun connRes =>
-    PosixMachine.doneOr (Δ := Δ) (S := mHom.State ⊕ PortTuple id ((.srv :: outs).map PosixPortType) × Unit) (A := RetTy) <|
-      match connRes with
-      | .error e => .inl (.error e)
-      | .ok fd =>
-        .inr <|
-          let initConn : UnixOracleConn := .ok (fd, { fd := fd })
-          (mHom.build (initConn, inVals)).bind fun (finalConn, outTuple) =>
-            PosixMachine.ofFree (A := RetTy) do
-              let _ ← FreeSys.call (.close fd) hIo
-              match finalConn with
-              | .error transportErr => return .error transportErr
-              | .ok _               => return .ok outTuple
-
-/-- Specialization of `runOverUnixOracleIO` for closed-input multi-output circuits `[.srv] ⟶ (.srv :: outs)`. -/
-def runOverUnixOraclePorts {Δ : List Cap} (hIo : .fdIoCap ∈ Δ) (hNet : .netCap ∈ Δ)
-    (sockPath : Bytes) {outs : List OraclePort}
-    (w : OraclePolyHom [.srv] (.srv :: outs)) :=
-  runOverUnixOracleIO hIo hNet sockPath w PUnit.unit
-
-/-- Convenience specialization of `runOverUnixOraclePorts` for a single output `.val s`. -/
+/-- 单次客户端会话封装：建连 → 发送单条 4 指令 RPC → 仅关闭客户端自身 `fd`（`lojita-kerneld` 常驻不受影响）。 -/
 def runOverUnixOracle {Δ : List Cap} (hIo : .fdIoCap ∈ Δ) (hNet : .netCap ∈ Δ)
-    (sockPath : Bytes) {s : DataSort}
-    (w : OraclePolyHom [.srv] [.srv, .val s]) :=
-  (runOverUnixOraclePorts hIo hNet sockPath w).map fun
-    | .error e => (Except.error e : Except Bytes s.Denote)
-    | .ok (v, PUnit.unit) => Except.ok v
+    (sockPath : Bytes) (op : KernelOp) :=
+  let RetTy := Except Bytes (KernelReply op.retKind)
+  (PosixMachine.ofFree (openUnixConnFree hIo hNet sockPath)).bind fun initConn =>
+    PosixMachine.doneOr (Δ := Δ)
+      (S := IpcCallState op.retKind ⊕ (UnixOracleConn × KernelReply op.retKind) × Unit) (A := RetTy) <|
+      match initConn.2 with
+      | .error e => .inl (.error e)
+      | .ok _ =>
+        .inr <|
+          (ipcCallMachine hIo initConn op).bind fun (finalConn, reply) =>
+            PosixMachine.ofFree (A := RetTy) do
+              closeUnixConnFree hIo finalConn
+              match finalConn.2 with
+              | .error transportErr => return .error transportErr
+              | .ok _               => return .ok reply
+
+/-! ## 3. POSIX 执行升维有色复范畴 `posixClientCat`（直接基于 `ServiceBase.lift`） -/
+
+/-- 单次 POSIX RPC 执行状态机打包类型（带请求索引 `q`）。 -/
+abbrev PosixRpcMach (Δ : List Cap) : Type :=
+  (q : KernelOp) × PosixMachine Δ (IpcCallState q.retKind) (UnixOracleConn × KernelReply q.retKind)
+
+/-- 将 `ServiceBase` 4 类端口升维为冻结 IO 执行纤维（零 `PortTuple`、零 `KernelHom`）。 -/
+def posixSubColor (Δ : List Cap) : ServicePort → ColorTree.{0, 0}
+  | .ctrl => .point ServicePort.ctrl
+  | .srv  => ColorTree.mono (FreeSys Δ UnixOracleConn) _root_.id
+  | .req  => ColorTree.mono KernelOp _root_.id
+  | .resp => ColorTree.mono (PosixRpcMach Δ) _root_.id
+
+abbrev PosixLiftedTree (Δ : List Cap) : ColorTree.{0, 0} :=
+  .color ServicePort (posixSubColor Δ)
+
+def posixStepIn (Δ : List Cap) (c : FreeSys Δ UnixOracleConn) (q : KernelOp) :
+    Boundary.{0, 0} (FiberObj (posixSubColor Δ) (Boundary.pair .srv .req)) :=
+  ⟨ULift.{0} Bool, fun
+    | ⟨false⟩ => ⟨⟨false⟩, c⟩
+    | ⟨true⟩  => ⟨⟨true⟩, q⟩⟩
+
+def posixStepOut (Δ : List Cap) (m : PosixRpcMach Δ) (c' : FreeSys Δ UnixOracleConn) :
+    Boundary.{0, 0} (FiberObj (posixSubColor Δ) (Boundary.pair .resp .srv)) :=
+  ⟨ULift.{0} Bool, fun
+    | ⟨false⟩ => ⟨⟨false⟩, m⟩
+    | ⟨true⟩  => ⟨⟨true⟩, c'⟩⟩
+
+/-- POSIX 客户端执行的标准 `LiftSpec ServiceBase`：
+    - `.step` 携带真实 `ipcCallMachine` 状态机；
+    - `.forkSrv` 携带真实 `openUnixConnFree` 建新连接；
+    - `.dropSrv` 携带客户端自身断连释放。 -/
+def posixLiftSpec {Δ : List Cap} (hIo : .fdIoCap ∈ Δ) (hNet : .netCap ∈ Δ) :
+    LiftSpec.{0, 0} ServiceBase where
+  subColor := posixSubColor Δ
+  objCat := fun
+    | .ctrl => .point ServicePort.ctrl
+    | .srv  => ColoredPolycategory.ofType (FreeSys Δ UnixOracleConn) PEmpty PEmpty.elim
+    | .req  => ColoredPolycategory.ofType KernelOp PEmpty PEmpty.elim
+    | .resp => ColoredPolycategory.ofType (PosixRpcMach Δ) PEmpty PEmpty.elim
+  L := fun _ => PUnit
+  arrowProf := fun
+    | .step, _ =>
+        .mk (UnixOracleConn × KernelOp) fun ⟨conn, q⟩ =>
+          .base (posixStepIn Δ (.pure conn) q,
+                 posixStepOut Δ ⟨q, ipcCallMachine hIo conn q⟩ (.pure conn))
+    | .forkSrv, _ =>
+        .mk UnixOracleConn fun conn =>
+          .base (Boundary.unit ⟨PUnit.unit, .pure conn⟩,
+                 ⟨ULift.{0} Bool, fun
+                   | ⟨false⟩ => ⟨⟨false⟩, .pure conn⟩
+                   | ⟨true⟩  => ⟨⟨true⟩, openUnixConnFree hIo hNet conn.1⟩⟩)
+    | .dropSrv, _ =>
+        .mk UnixOracleConn fun conn =>
+          .base (Boundary.unit ⟨PUnit.unit, .pure conn⟩, Boundary.empty)
+
+/-- **POSIX 客户端执行有色复范畴 `posixClientCat`**（直接由 `ServiceBase.lift` 生成）。 -/
+def posixClientCat {Δ : List Cap} (hIo : .fdIoCap ∈ Δ) (hNet : .netCap ∈ Δ) :
+    ColoredPolycategory.{0, 0} (PosixLiftedTree Δ) :=
+  ServiceBase.lift (posixLiftSpec hIo hNet)
+
+/-- 自动继承 `T0` 不可关停门禁：POSIX 执行范畴的任何多箭头均不触碰 `.ctrl`。 -/
+theorem posixClientCat_arrow_noCtrl {Δ : List Cap} (hIo : .fdIoCap ∈ Δ) (hNet : .netCap ∈ Δ)
+    (a : (posixClientCat hIo hNet).ArrowIdx) :
+    NoCtrl ((posixClientCat hIo hNet).arrowEdge a).1 ∧
+    NoCtrl ((posixClientCat hIo hNet).arrowEdge a).2 :=
+  ServiceBase.lift_arrow_noCtrl (posixLiftSpec hIo hNet) a
+
+/-- 经 `baseProjection` 投回底空间仍满足 `NoCtrl`。 -/
+theorem posixClientCat_baseProjection_noCtrl {Δ : List Cap} (hIo : .fdIoCap ∈ Δ) (hNet : .netCap ∈ Δ)
+    (a : (posixClientCat hIo hNet).baseProjection.ArrowIdx) :
+    NoCtrl ((posixClientCat hIo hNet).baseProjection.arrowEdge a).1 ∧
+    NoCtrl ((posixClientCat hIo hNet).baseProjection.arrowEdge a).2 :=
+  ServiceBase.lift_baseProjection_noCtrl (posixLiftSpec hIo hNet) a
+
+/-- **POSIX 请求向字节线层帧编码的虚装备 2-胞腔（`VirtualCell`）**：
+    每条合法 4 指令在 POSIX 端发起 RPC 前打包的字节载荷，与 `WireFunctor.encodeKernelOp` 精确对齐。 -/
+def posixOpToWireMap : ColorMap.{0, 0} (ColorTree.mono ValidKernelOp _root_.id) (ColorTree.mono Bytes _root_.id) :=
+  .color (fun q : ValidKernelOp => encodeKernelOp q.1)
+         (fun q => .point q (encodeKernelOp q.1))
+
+def posixReqToWireCell :
+    VirtualCell posixOpToWireMap (ColorMap.id (ColorTree.mono Bytes _root_.id))
+      (.single (companion posixOpToWireMap))
+      (companion (ColorMap.id (ColorTree.mono Bytes _root_.id))) :=
+  .mk (fun q => encodeKernelOp q.1) (fun _ => .baseOfEq _ _ rfl)
 
 end LojitaCtx.Oracle

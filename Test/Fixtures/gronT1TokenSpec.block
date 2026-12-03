@@ -1,6 +1,5 @@
 import LojitaCtx.Terminal
 import LojitaCtx.CharClass
-import LojitaCtx.Blueprint
 import Gen.T0.Gron
 namespace Gen.T1.Gron
 open LojitaCtx.Terminal
@@ -1281,9 +1280,14 @@ def invocationProject : Invocation → Gen.T0.Gron.Invocation
       | .negativeIndex _ => .negativeIndex
       | .encodeError _ => .encodeError
     .reverse (sourceProject src) (wireProject json) result
-def inputPort : LojitaCtx.Blueprint.PortLift Gen.T0.Gron.Invocation Invocation :=
+structure PortLift (Base Upper : Type) where
+  project : Upper → Base
+def Commutes₁ {A B U V : Type} (p : PortLift A U) (q : PortLift B V)
+    (Dom : U → Prop) (rel : B → B → Prop) (f : A → B) (g : U → V) : Prop :=
+  ∀ u, Dom u → rel (q.project (g u)) (f (p.project u))
+def inputPort : PortLift Gen.T0.Gron.Invocation Invocation :=
   ⟨invocationProject⟩
-def outputPort : LojitaCtx.Blueprint.PortLift Gen.T0.Gron.Observation Report :=
+def outputPort : PortLift Gen.T0.Gron.Observation Report :=
   ⟨fun r => ⟨r.status, !r.out.isEmpty, !r.err.isEmpty⟩⟩
 axiom dispatch : Bool → Bool → List (String × String) → List String → Plan
 axiom observe : Invocation → Report
@@ -1301,5 +1305,5 @@ axiom closedBytes : ∀ plan stdin acquired,
 axiom openBytes : ∀ job available,
   snapshotMatches job (observeOpen job available) (prefixReport job available)
 axiom vertical :
-  LojitaCtx.Blueprint.Commutes₁ inputPort outputPort (fun _ => True) Eq Gen.T0.Gron.observe observe
+  Commutes₁ inputPort outputPort (fun _ => True) Eq Gen.T0.Gron.observe observe
 end Gen.T1.Gron

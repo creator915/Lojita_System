@@ -5,6 +5,9 @@ package lojita where
   leanOptions := #[⟨`autoImplicit, false⟩, ⟨`relaxedAutoImplicit, false⟩]
   moreLinkArgs := #["-lcrypto"]
 
+require mathlib from git
+  "https://github.com/leanprover-community/mathlib4.git" @ "v4.36.0"
+
 target eval_guard_o pkg : FilePath := do
   let src ← inputTextFile (pkg.dir / "runtime/cbits/eval_guard.cpp")
   buildO (pkg.buildDir / "cbits/eval_guard.o") src

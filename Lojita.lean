@@ -8,7 +8,6 @@ import Lojita.Kernel.AxiomGuard
 import Lojita.Kernel.SyntaxTriage
 import Lojita.Kernel.ElabGuard
 import Lojita.Kernel.GroundEval
-import Lojita.Kernel.SafeCompare
 import Lojita.Kernel.CompileGuard
 import Lojita.Kernel.Driver
 import Lojita.Oracle.ServerDaemon

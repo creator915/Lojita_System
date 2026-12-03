@@ -1,11 +1,9 @@
 import Lean
 import LojitaCtx.CharClass
-import Lojita.Store.SExpr
 import Lojita.Kernel.KernelLimits
 
 namespace Lojita.Kernel
 open Lean Parser
-open Lojita.Store (SExpr)
 
 structure QName where
   segments : List String
@@ -47,18 +45,6 @@ def allowedImport (q : QName) : Bool :=
   | "LojitaCtx" :: x :: xs => (x :: xs).all validPart
   | _ => ordinaryPath q
 
-def checkModulePaths (moduleName : QName) (imports : List QName) : Bool :=
-  ordinaryPath moduleName && imports.all allowedImport
-
-theorem ordinary_prefix_safe (moduleName : QName) (imports : List QName)
-    (h : checkModulePaths moduleName imports = true) :
-    moduleName.segments.headD "" ∉ reservedPrefixes := by
-  obtain ⟨_ | ⟨a, as⟩⟩ := moduleName
-  · simp [checkModulePaths, ordinaryPath] at h
-  · change a ∉ reservedPrefixes
-    intro ha
-    simp [checkModulePaths, ordinaryPath, ha] at h
-
 structure SyntaxViolation where
   code    : String
   offset  : Nat
@@ -78,14 +64,12 @@ def violation (code : String) (stx : Syntax) (detail : String) : SyntaxViolation
 def tabooViolation (tc : TabooCode) (stx : Syntax) (detail : String) : SyntaxViolation :=
   ⟨tc.tag, (stx.getPos?.getD 0).byteIdx, detail, some tc.detour⟩
 
-inductive Obj where
-  | unit (q : QName) | ext (q : QName) | flags | bot
-  deriving BEq, Hashable, Repr, Inhabited
-
 inductive UnitKind where
   | inductiveDecl | structureDecl | defDecl | abbrevDecl | theoremDecl | mutualDecl | axiomDecl
   deriving BEq, Hashable, Repr, Inhabited
 
+/-- [DEPRECATED: Stage 2 Slim (c ⇝ ⊥)] v9 syntactic declaration envelope unit;
+    `sigSlice` and `synRefs` only serve legacy interface-comparison/gluing paths. -/
 structure SynUnit where
   uname        : QName
   definedNames : List QName
@@ -95,6 +79,7 @@ structure SynUnit where
   synRefs      : List QName
   deriving BEq, Hashable, Repr, Inhabited
 
+/-- [DEPRECATED field `assumes`: Stage 2 Drop (c ⇝ ⊥)] `assumes` only serves v9 `withChildIfaces`. -/
 structure ImportSpec where
   imod    : QName
   assumes : List SynUnit := []
@@ -665,7 +650,9 @@ private def qualifyRefs (env : Environment) (m : LeanMod) (opened : List OpenDec
   return { m with units := m.units.map fun u =>
     { u with synRefs := (u.synRefs.flatMap resolve).eraseDups } }
 
-private def parseEnvelope (src : String) (ifaces : List ImportSpec) (probe := false) :
+/-- [DEPRECATED envelope restriction: Stage 2 Slim (c ⇝ ⊥)] Rigid v9 `namespace M ... end M`
+    envelope parser; `ifaces`/`qualifyRefs` only serve legacy gluing/interface comparison. -/
+private def parseEnvelope (src : String) (ifaces : List ImportSpec) :
     Except SyntaxViolation (LeanMod × Array Syntax) := do
   let (env, hdr, cmds) ← sourceSyntax src
   triageSyntax hdr
@@ -674,7 +661,7 @@ private def parseEnvelope (src : String) (ifaces : List ImportSpec) (probe := fa
   let interfaces := Std.HashMap.ofList (ifaces.map fun i => (i.imod, i.assumes))
   let imports ← hdr[2].getArgs.toList.mapM fun imp => do
     let q := QName.ofName imp[4].getId
-    unless allowedImport q || (probe && q.toLeanName == `Lojita.Session.SessionEnv) do
+    unless allowedImport q do
       throw (violation "forbiddenImport" imp s!"{q}")
     let assumes := if q.toLeanName.getRoot == `LojitaCtx then [] else interfaces[q]?.getD []
     return { imod := q, assumes : ImportSpec }
@@ -710,9 +697,6 @@ private def parseEnvelope (src : String) (ifaces : List ImportSpec) (probe := fa
 def readEnvelope (src : String) : Except SyntaxViolation (LeanMod × Array Syntax) :=
   parseEnvelope src []
 
-def readProbeEnvelope (src : String) : Except SyntaxViolation (LeanMod × Array Syntax) :=
-  parseEnvelope src [] true
-
 def parseLeanMod (src : String) : Except String LeanMod :=
   ((readEnvelope src).map Prod.fst).mapError toString
 
@@ -720,73 +704,15 @@ def renderLeanMod (m : LeanMod) : String :=
   String.intercalate "\n" ((m.imports.map fun i => s!"import {i.imod}") ++
     [s!"namespace {m.modName}"] ++ m.opens ++ m.units.map (·.rawSource) ++ [s!"end {m.modName}", ""])
 
-def publicNames (m : LeanMod) : List QName := Id.run do
-  let .ok (_, cmds) := readEnvelope (renderLeanMod m) | return []
-  let mut out := #[]
-  for cmd in cmds do
-    let members := if cmd.isOfKind ``Command.mutual then cmd[1].getArgs else #[cmd]
-    for c in members do
-      if c.isOfKind ``Command.declaration && !c[0][2][0].isOfKind ``Command.«private» then
-        for n in namesOf c[1] do
-          out := out.push (QName.ofName (m.modName.toLeanName ++ n))
-  return out.toList
+/-! ### [DEPRECATED: Stage 2 Drop (`c ⇝ ⊥`)] Legacy v9 Surface Morphism Helpers -/
 
-private def qExpr (q : QName) : SExpr := .list (q.segments.map .str)
-
-private def unitExpr (u : SynUnit) : SExpr := .list [
-  qExpr u.uname,
-  .list (u.definedNames.map qExpr),
-  .num u.kind.ctorIdx,
-  .str u.rawSource,
-  .str u.sigSlice,
-  .list (u.synRefs.map qExpr)
-]
-
-def encodeCanonical (m : LeanMod) : String := SExpr.canonical <| .list [
-  .sym "lean-mod-v1", qExpr m.modName,
-  .list (m.imports.map fun i => .list [qExpr i.imod, .list (i.assumes.map unitExpr)]),
-  .list (m.opens.map .str),
-  .list (m.units.map unitExpr)
-]
-
-private def listOf {α : Type} (f : SExpr → Option α) : SExpr → Option (List α)
-  | .list xs => xs.mapM f
-  | _ => none
-
-private def asStr : SExpr → Option String
-  | .str s => some s
-  | _ => none
-
-private def asQ (e : SExpr) : Option QName := QName.mk <$> listOf asStr e
-
-private def asUnit : SExpr → Option SynUnit
-  | .list [n, ns, .num k, .str raw, .str sig, refs] => do
-    let kind ← [UnitKind.inductiveDecl, .structureDecl, .defDecl, .abbrevDecl,
-      .theoremDecl, .mutualDecl, .axiomDecl][k]?
-    return ⟨← asQ n, ← listOf asQ ns, kind, raw, sig, ← listOf asQ refs⟩
-  | _ => none
-
-def decodeCanonical (s : String) : Option LeanMod := do
-  let .list [.sym "lean-mod-v1", n, imps, opens, units] ← SExpr.parseSExpr s | none
-  let imports ← listOf (fun
-    | .list [i, us] => return ⟨← asQ i, ← listOf asUnit us⟩
-    | _ => none) imps
-  return ⟨← asQ n, imports, ← listOf asStr opens, ← listOf asUnit units⟩
-
-def encodeIface (units : List SynUnit) : SExpr := .list (.sym "iface" :: units.map unitExpr)
-
-def decodeIface : SExpr → Option (List SynUnit)
-  | .list (.sym "iface" :: units) => units.mapM asUnit
-  | _ => none
-
-private def renameSource (src : String) (stxs : Array Syntax) (before after : Name)
-    (fixed : List Name := []) : String := Id.run do
+/-- [DEPRECATED: Stage 2 Drop (c ⇝ ⊥)] Only used by legacy `requalify`. -/
+private def renameSource (src : String) (stxs : Array Syntax) (before after : Name) : String := Id.run do
   let mut out := ""
   let mut pos : String.Pos.Raw := 0
   for s in leavesIter stxs do
     if !s.isIdent then continue
     let n := s.getId
-    if fixed.any (·.isPrefixOf (n.replacePrefix `_root_ .anonymous)) then continue
     let n' := (n.replacePrefix before after).replacePrefix (`_root_ ++ before) (`_root_ ++ after)
     if n == n' then continue
     let some span := s.getRange? | continue
@@ -795,6 +721,7 @@ private def renameSource (src : String) (stxs : Array Syntax) (before after : Na
     pos := span.stop
   return out ++ pos.extract src src.rawEndPos
 
+/-- [DEPRECATED: Stage 2 Drop (c ⇝ ⊥)] v9 conditional-gluing child interface attachment. -/
 def withChildIfaces (m : LeanMod) (children : List LeanMod) : LeanMod := Id.run do
   let ifaces := Std.HashMap.ofList (children.map fun c => (c.modName, c))
   let imports := m.imports.map fun i =>
@@ -803,72 +730,7 @@ def withChildIfaces (m : LeanMod) (children : List LeanMod) : LeanMod := Id.run 
     | none => i
   return ((parseEnvelope (renderLeanMod m) imports).map Prod.fst).toOption.getD m
 
-def renamedRef? (renames : Std.HashMap QName QName) (q : QName) : Option QName := Id.run do
-  let n := q.toLeanName
-  let mut owner := n
-  while !owner.isAnonymous do
-    if let some target := renames[QName.ofName owner]? then
-      return some (QName.ofName (n.replacePrefix owner target.toLeanName))
-    owner := owner.getPrefix
-  return none
-
-def opensAfterRemoval (m : LeanMod) (removed : List QName) : List String := Id.run do
-  if removed.isEmpty || m.opens.isEmpty then return m.opens
-  let removed := NameSet.ofList (removed.map QName.toLeanName)
-  let gone := fun (name : Name) => Id.run do
-    let absolute := name.getRoot == `_root_
-    let mut scope := if absolute then .anonymous else m.modName.toLeanName
-    repeat
-      let mut n := scope ++ name.replacePrefix `_root_ .anonymous
-      while !n.isAnonymous do
-        if removed.contains n then return true
-        n := n.getPrefix
-      if scope.isAnonymous then break
-      scope := scope.getPrefix
-    return false
-  let .ok (_, _, cmds) := sourceSyntax (renderLeanMod { m with units := [] }) | return m.opens
-  let mut kept := #[]
-  for raw in m.opens, cmd in cmds.extract 1 (cmds.size - 1) do
-    let arg := cmd[1]
-    if arg.isOfKind ``Command.openSimple then
-      let names := identifiersIter arg[0]
-      let left := names.filter (!gone ·)
-      if left == names then kept := kept.push raw
-      else if !left.isEmpty then kept := kept.push ("open " ++ String.intercalate " " (left.map toString))
-    else if !(identifiersIter arg).any gone then
-      kept := kept.push raw
-  return kept.toList
-
-def renameUnitRefs (m : LeanMod) (renames : Std.HashMap QName QName) : LeanMod := Id.run do
-  if renames.isEmpty then return m
-  let src := renderLeanMod m
-  let .ok (_, cmds) := parseEnvelope src m.imports | return m
-  let mut pos : String.Pos.Raw := 0
-  let mut out := ""
-  for u in m.units, cmd in cmds.extract (1 + m.opens.length) (cmds.size - 1) do
-    let members := if cmd.isOfKind ``Command.mutual then cmd[1].getArgs else #[cmd]
-    for member in members do
-      for token in freeRefTokensIter member[1] do
-        let n := token.getId.replacePrefix `_root_ .anonymous
-        let candidates := u.synRefs.filter (fun q => n.components.isSuffixOf q.toLeanName.components)
-        let [ref] := candidates | continue
-        let some target := renamedRef? renames ref | continue
-        if target == ref then continue
-        let some span := token.getRange? | continue
-        if span.start < pos then continue
-        out := out ++ pos.extract src span.start ++ (`_root_ ++ target.toLeanName).toString
-        pos := span.stop
-  if pos == 0 then return m
-  let rewritten := out ++ pos.extract src src.rawEndPos
-  return ((parseEnvelope rewritten m.imports).map Prod.fst).toOption.getD m
-
-def relocateInterface (m : LeanMod) (name : QName) : Except String LeanMod := do
-  let src := renderLeanMod m
-  let (_, _, cmds) ← (sourceSyntax src).mapError toString
-  let old := m.modName.toLeanName
-  let fixed := m.imports.map (·.imod.toLeanName) |>.filter old.isPrefixOf
-  parseLeanMod (renameSource src cmds old name.toLeanName fixed)
-
+/-- [DEPRECATED: Stage 2 Drop (c ⇝ ⊥)] v9 syntactic namespace requalification helper. -/
 def requalify (fromMod toMod : QName) (m : LeanMod) : LeanMod := Id.run do
   if fromMod == toMod then return m
   let src := renderLeanMod m
@@ -886,15 +748,7 @@ def requalify (fromMod toMod : QName) (m : LeanMod) : LeanMod := Id.run do
       { fresh with synRefs := old.synRefs.map renameQ }) i.assumes }
   return if children.isEmpty then renamed else withChildIfaces renamed children
 
+/-- [DEPRECATED: Stage 2 Drop (c ⇝ ⊥)] v9 refutation stub identity wrapper. -/
 def stubOf (spec : LeanMod) : LeanMod := spec
-
-def withTests (impl spec : LeanMod) : LeanMod := Id.run do
-  let spec := requalify spec.modName impl.modName spec
-  let names := Std.HashSet.ofList (impl.units.flatMap (·.definedNames))
-  let sources := Std.HashSet.ofList (impl.units.map (·.rawSource))
-  let tests := spec.units.filter fun u => u.kind == .theoremDecl &&
-    (if u.definedNames.isEmpty then !sources.contains u.rawSource else !names.contains u.uname)
-  let joined := { impl with units := impl.units ++ tests }
-  return ((parseEnvelope (renderLeanMod joined) impl.imports).map Prod.fst).toOption.getD joined
 
 end Lojita.Kernel

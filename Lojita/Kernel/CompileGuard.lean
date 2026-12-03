@@ -1,10 +1,34 @@
 import Lean
 import Lean.Compiler.LCNF.EmitC
-import Lojita.Kernel.SafeCompare
+import Lojita.Kernel.KernelGuard
+import Lojita.Kernel.SyntaxTriage
 import Lojita.Kernel.ElabGuard
 
 namespace Lojita.Kernel
 open Lean
+
+/-- Elaborated module snapshot cached inside the resident compiler (`Driver`). -/
+structure Snapshot where
+  id              : Nat
+  mod             : LeanMod
+  env             : Environment
+  axioms          : NameSet
+  declaredAxioms  : NameSet
+  constants       : Array Name
+  contextModules  : NameSet
+  images          : Array (Name × ModuleData)
+  largeFuelDefs   : NameSet := {}
+  deriving Nonempty
+
+/-- Deduplicate resident `ModuleData` images by module name while preserving topological order. -/
+def dedupImages (all : Array (Name × ModuleData)) : Array (Name × ModuleData) := Id.run do
+  let mut images := #[]
+  let mut seen : NameSet := {}
+  for (n, data) in all do
+    unless seen.contains n do
+      seen := seen.insert n
+      images := images.push (n, data)
+  return images
 
 /-- Infer the closed machine's private state type and require the exact process capabilities. -/
 def checkEntryType (snap : Snapshot) (entry : Name) : MetaM Unit := do

@@ -5,7 +5,6 @@ import Lojita.Kernel.AxiomGuard
 import Lojita.Kernel.SyntaxTriage
 import Lojita.Kernel.ElabGuard
 import Lojita.Kernel.GroundEval
-import Lojita.Kernel.SafeCompare
 import Lojita.Kernel.CompileGuard
 
 namespace Lojita.Kernel
@@ -22,7 +21,6 @@ private structure Resident where
   base         : Environment
   modules      : Std.HashMap ModuleKey Snapshot := {}
   parents      : Std.HashMap (Array Nat) Environment := {}
-  satisfied    : Std.HashSet (Nat × Nat × Bool) := {}
   preludeAudit : PreludeAudit := default
 
 private initialize session : IO.Ref (Option Resident) ← IO.mkRef none
@@ -31,11 +29,46 @@ private initialize nextSnapshotId : IO.Ref Nat ← IO.mkRef 1
 
 private def contextImports : Array Import := #[{ module := `LojitaCtx }]
 
+private partial def collectExportObjs (dir : System.FilePath) (acc : Array String) : IO (Array String) := do
+  if !(← dir.pathExists) then return acc
+  let mut res := acc
+  for entry in ← dir.readDir do
+    let p := entry.path
+    if ← p.isDir then
+      res ← collectExportObjs p res
+    else if p.toString.endsWith ".c.o.export" && !p.toString.endsWith "/Main.c.o.export" then
+      res := res.push p.toString
+  return res
+
+private def buildPkgDepsArchive (lib : System.FilePath) (outArchive : System.FilePath) : IO (Option String) := do
+  let pkgsDir := lib / ".." / ".." / ".." / "packages"
+  if !(← pkgsDir.pathExists) then return none
+  let mut acc : Array String := #[]
+  for entry in ← pkgsDir.readDir do
+    let irDir := entry.path / ".lake" / "build" / "ir"
+    acc ← collectExportObjs irDir acc
+  if acc.isEmpty then return none
+  let res ← IO.Process.output { cmd := "ar", args := #["rcs", outArchive.toString] ++ acc }
+  unless res.exitCode == 0 do
+    throw (IO.userError s!"NATIVE_BUILD_ERROR: ar ({res.exitCode})\n{res.stderr}{res.stdout}")
+  return some outArchive.toString
+
+private def packageSearchPaths (lib : System.FilePath) : IO (List System.FilePath) := do
+  let pkgsDir := lib / ".." / ".." / ".." / "packages"
+  if !(← pkgsDir.pathExists) then return []
+  let mut out : List System.FilePath := []
+  for entry in ← pkgsDir.readDir do
+    let leanDir := entry.path / ".lake" / "build" / "lib" / "lean"
+    if ← leanDir.pathExists then
+      out := leanDir :: out
+  return out
+
 private def start (lib : System.FilePath) : IO Resident := do
   initKernelLimits
   let lib ← IO.FS.realPath lib
+  let pkgPaths ← packageSearchPaths lib
   let (state, base) ← withImportLock <| withImporting do
-    searchPathRef.set (lib :: (← getBuiltinSearchPath toolchainRoot))
+    searchPathRef.set (lib :: pkgPaths ++ (← getBuiltinSearchPath toolchainRoot))
     unsafe enableInitializersExecution
     let (_, state) ← (importModulesCore contextImports).run
     let env ← finalizeImport state contextImports safeElabOptions (trustLevel := 0)
@@ -89,14 +122,6 @@ private def parentEnv (deps : Array Snapshot) : IO Environment := do
   session.set <| some { r with parents := r.parents.insert ids env }
   return env
 
-private def comparisonEnv (images : Array (Name × ModuleData)) (mods : Array Name) : IO Environment := do
-  let r ← resident
-  let imports := contextImports ++ mods.map ({ module := · })
-  let env ← withImportLock <| withImporting do
-    unsafe enableInitializersExecution
-    importResidentImages r.imports (dedupImages images) imports safeElabOptions
-  return env.setExporting false
-
 private def contextClosure (base : Environment) (imports : List ImportSpec)
     (deps : Array Snapshot) : Except String NameSet := do
   let mut names := deps.foldl (fun acc d => acc ++ d.contextModules) ({} : NameSet)
@@ -110,71 +135,19 @@ private def contextClosure (base : Environment) (imports : List ImportSpec)
     todo := (base.header.moduleData[idx.toNat]!.imports.map (·.module)).toList ++ todo
   return names
 
-/-- Resolve valid `LojitaCtx.*` module names and namespaces referenced by syntactic hints. -/
-def contextHintsForRefs (refs : List QName) : IO (List QName × List QName) := driverLock.atomically do
-  let r ← resident
-  let mut seenMods : NameSet := {}
-  let mut mods := #[]
-  let mut seenNs : NameSet := {}
-  let mut namespaces := #[]
-  for ref in refs do
-    let n := ref.toLeanName
-    if let some origin := moduleOf? r.base n then
-      if origin.getRoot == `LojitaCtx then
-        unless seenMods.contains origin do
-          seenMods := seenMods.insert origin
-          mods := mods.push (QName.ofName origin)
-        let mut ns := n.getPrefix
-        while !ns.isAnonymous && ns.getRoot == `LojitaCtx do
-          if r.base.isNamespace ns && !r.base.contains ns && !seenNs.contains ns then
-            seenNs := seenNs.insert ns
-            namespaces := namespaces.push (QName.ofName ns)
-          ns := ns.getPrefix
-    if let "LojitaCtx" :: sub :: _ := ref.segments then
-      let mod := (`LojitaCtx).str sub
-      if (r.base.getModuleIdx? mod).isSome && !seenMods.contains mod then
-        seenMods := seenMods.insert mod
-        mods := mods.push (QName.ofName mod)
-  return (mods.toList, namespaces.toList)
-
-private def extractGraph (env : Environment) (m : LeanMod) (constants : Array Name)
-    (steps : Array Environment) (deps : Array Snapshot) (contextModules : NameSet) :
-    MetaM (SemGraph × NameMap QName) := do
-  let mut owners : NameMap QName := {}
-  let mut prev := (steps[0]?.getD env).checked.get.constants
-  for u in m.units, step in steps.extract (steps.size - m.units.length) steps.size do
-    let now := step.checked.get.constants
-    owners := now.foldStage2 (fun acc n _ =>
-      if prev.contains n || acc.contains n then acc else acc.insert n u.uname) owners
-    prev := now
-  let external := deps.foldl (fun acc d => acc.union d.owners) ({} : NameMap QName)
-  let allOwners := external.union owners
-  let mut sorts := #[]
-  for u in m.units do
-    let named := u.definedNames.map QName.toLeanName
-    let members := if !named.isEmpty then named else
-      (owners.toList.filter (·.2 == u.uname)).map Prod.fst
-    let mut law := !members.isEmpty
-    for n in members do
-      if let some info := env.find? n <|> env.find? (mkPrivateName env n) then
-        if !(← Meta.isProp info.type) then law := false
-    sorts := sorts.push (u.uname, if law then .law else .carrier)
-  let mut edges : Std.HashSet (Obj × Obj) := {}
+/-- Verify that every `LojitaCtx.*` constant referenced by declarations newly elaborated in `m`
+    comes from a module in `m`'s declared `import` closure (`contextModules`), preventing silent
+    leakage through the preloaded resident `r.base` environment. -/
+private def verifyContextImports (env : Environment) (baseEnv : Environment)
+    (constants : Array Name) (contextModules : NameSet) : Except String Unit := do
+  let inherited := baseEnv.checked.get.constants
   for n in constants do
-    let some owner := owners.find? n | continue
-    let info ← getConstInfo n
+    if inherited.contains n then continue
+    let some info := env.find? n | continue
     for used in info.getUsedConstantsAsSet do
       if let some origin := moduleOf? env used then
         if origin.getRoot == `LojitaCtx && !contextModules.contains origin then
-          throwError "UNDECLARED_IMPORT: {origin} used by {n}"
-      let target :=
-        if let some q := owners.find? used then some (.unit q)
-        else if let some q := external.find? used then some (.ext q)
-        else if (moduleOf? env used).any (·.getRoot == `LojitaCtx) then some (.ext (QName.ofName used))
-        else none
-      if let some t := target then
-        edges := edges.insert (.unit owner, t)
-  return (⟨edges.toList, sorts.toList⟩, allOwners)
+          throw s!"UNDECLARED_IMPORT: {origin} used by {n}"
 
 private def explicitAxioms (m : LeanMod) (cmds : Array Syntax) : NameSet := Id.run do
   let mut names := {}
@@ -215,16 +188,13 @@ private def elaborate (m : LeanMod) (deps : Array Snapshot) : IO Snapshot := do
   let declared := constants.foldl (init := ({} : NameSet)) fun acc n =>
     if explicit.contains (privateToUserName n) && (env.find? n).any (· matches .axiomInfo _)
       then acc.insert n else acc
-  let (graph, owners) ← (extractGraph env parsed constants elabRes.steps deps ctxMods).run'
-    |>.toIO' (coreCtx env) { env }
+  ioChecked (verifyContextImports env base constants ctxMods)
   let r ← resident
   let images := (importedImages deps).push (env.mainModule, ← mkModuleData env)
   let id ← nextSnapshotId.modifyGet fun i => (i, i + 1)
-  let versions := deps.foldl (fun acc d => acc.union d.versions) ({} : NameMap Nat)
   let snap : Snapshot := {
-    id, mod := parsed, env, graph, axioms := axs, declaredAxioms := declared
-    constants, owners, versions := versions.insert env.mainModule id
-    contextModules := ctxMods, images, largeFuelDefs := elabRes.largeFuelDefs
+    id, mod := parsed, env, axioms := axs, declaredAxioms := declared
+    constants, contextModules := ctxMods, images, largeFuelDefs := elabRes.largeFuelDefs
   }
   session.set (some { r with preludeAudit, modules := r.modules.insert key snap })
   return snap
@@ -277,54 +247,30 @@ private def checked (deps children : List LeanMod) (m : LeanMod) (spec : Bool) :
 def checkClosedModule (deps : List LeanMod) (main : LeanMod) : IO Snapshot :=
   driverLock.atomically do checked deps [] main false
 
-def checkClosedBundle (mods : List LeanMod) : IO Unit :=
-  driverLock.atomically do discard <| checkBundle mods []
+/-- Canonical alias for the minimal resident compiler module-verification entry point. -/
+abbrev checkModule := checkClosedModule
 
-def checkConditionalGlue (deps childStubs : List LeanMod) (main : LeanMod) (checkingSpec := false) :
-    IO Snapshot :=
-  driverLock.atomically do checked deps childStubs main checkingSpec
-
-def checkRefutation (closedBases : List LeanMod) (specStub refuteMod : LeanMod)
-    (expectedTarget : List Name := [``False]) : IO Snapshot := driverLock.atomically do
-  let snap ← checked closedBases [specStub] refuteMod false
-  let valid ← (do
-    for q in snap.mod.units.flatMap (·.definedNames) do
-      let n := q.toLeanName
-      if !snap.constants.contains n || isPrivateName n then continue
-      let some (.thmInfo t) := snap.env.find? n | continue
-      for target in expectedTarget do
-        if !snap.constants.contains target && (← getEnv).contains target &&
-            (← Meta.isDefEq t.type (mkConst target)) then
-          return true
-    return false : MetaM Bool).run' |>.toIO' (coreCtx snap.env) { env := snap.env }
-  unless valid do
-    throw (IO.userError s!"REFUTATION_TARGET_MISMATCH: expected a public theorem of {expectedTarget}")
-  return snap
-
-def satisfies (spec impl : LeanMod) (deps : List LeanMod := [])
-    (mode := SatisfactionMode.closedImplOK) (childStubs : List LeanMod := []) : IO Unit :=
-  driverLock.atomically do
-    let origA ← checked deps childStubs spec true
-    let b ← checked deps childStubs impl (mode == .subspec)
-    if origA.id == b.id then return
-    let verdict := (origA.id, b.id, mode == .subspec)
-    if (← resident).satisfied.contains verdict then return
-    -- `b.env` already contains `Init`, `LojitaCtx`, `deps`, `childStubs`, and `b`'s own constants;
-    -- `SafeCompare` reads `origA` from `origA.env.checked.get` and replays any unpaired `origA`
-    -- private helpers under fresh names into `b.env.toKernelEnv` via `addDeclGuarded`, avoiding
-    -- a redundant 40,000-constant `finalizeImport` on every `satisfies` call!
-    let joint := b.env.setExporting false
-    let isSpecStruct := isStructure origA.env
-    -- Run Stage 3 comparison inside a 64 MiB worker thread with bounded `coreCtx`
-    let compareTask ← IO.asTask do
-      (compareInterfaceSafe origA b mode isSpecStruct).run' |>.toIO' (coreCtx joint) { env := joint }
-    IO.ofExcept (← IO.wait compareTask)
-    let r ← resident
-    session.set (some { r with satisfied := r.satisfied.insert verdict })
-
-def eqIface (a b : LeanMod) (deps : List LeanMod := []) : IO Unit := do
-  satisfies a b deps .subspec
-  satisfies b a deps .subspec
+/-- Explicit fast closed-term evaluation channel (outside the logical kernel TCB):
+    1. First attempts pure heap-only `GroundEval.evalGround?` (zero kernel WHNF);
+    2. Falls back to bounded worker-thread bytecode evaluation (`evalPureNatConstBounded`)
+       for closed `Nat` constants. -/
+def evalFastDecl (deps : List LeanMod) (main : LeanMod) (decl : QName) :
+    IO (String × String) := driverLock.atomically do
+  let snap ← checked deps [] main false
+  let n := decl.toLeanName
+  let some info := snap.env.checked.get.find? n
+    | throw (IO.userError s!"EVAL_FAST_DECL_MISSING: {decl}")
+  unless info.levelParams.isEmpty do
+    throw (IO.userError s!"EVAL_FAST_UNSUPPORTED: {decl} must be universe-monomorphic")
+  let some val := info.value?
+    | throw (IO.userError s!"EVAL_FAST_UNSUPPORTED: {decl} has no defining body")
+  if let some g := evalGround? snap.env val then
+    return ("ground", g.prettyShort)
+  if info.type.isConstOf ``Nat then
+    match ← evalPureNatConstBounded snap.env n with
+    | .ok v    => return ("bytecode", toString v)
+    | .error e => throw (IO.userError (toString e))
+  throw (IO.userError s!"EVAL_FAST_UNSUPPORTED: {decl} did not reduce to a supported ground value")
 
 private def entryOwner (bundle : Bundle) (entry : QName) : IO Snapshot := do
   let n := entry.toLeanName
@@ -398,6 +344,9 @@ def compileVerifiedExeWithReport (deps : List LeanMod) (entry : QName)
     let report := topoSnaps.zipIdx.map fun (s, idx) =>
       (s.env.mainModule, (built[idx]?.map Prod.snd).getD "-O2")
 
+    let pkgLibArgs ← match ← buildPkgDepsArchive r.lib (dir / "libpkgdeps.a") with
+      | some a => pure #[a]
+      | none   => pure #[]
     let stage := outBin.addExtension s!"{← IO.Process.getPID}.{← IO.monoNanosNow}.tmp"
     try
       runCcBounded (#["-O2", "-static", "-Wl,--wrap=main"] ++ objPaths ++ #[
@@ -405,8 +354,9 @@ def compileVerifiedExeWithReport (deps : List LeanMod) (entry : QName)
         "-L", (toolchainRoot / "lib/lean").toString,
         "-L", (toolchainRoot / "lib").toString,
         "-Wl,--start-group",
-        "-llojita_Lojita", "-llojita_LojitaCtx", "-lposix_host",
-        "-lStd", "-lInit", "-lleanrt", "-lcadical",
+        "-llojita_Lojita", "-llojita_LojitaCtx", "-lposix_host"
+      ] ++ pkgLibArgs ++ #[
+        "-lLake", "-lLean", "-lleancpp", "-lStd", "-lInit", "-lleanrt", "-lcadical",
         "-lc++", "-lc++abi", "-lunwind", "-lgmp", "-luv",
         "-lpthread", "-ldl", "-lrt", "-lm", "-lc",
         "-Wl,--end-group", "-Wl,--gc-sections",

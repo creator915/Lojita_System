@@ -9,118 +9,73 @@ private def ensure (cond : Bool) (msg : String) : IO Unit := do
 private def toB (s : String) : Bytes := s.toUTF8.data.toList
 private def fromB (bs : Bytes) : String := String.fromUTF8Lossy bs.toByteArray
 
-/-- **Gate O1**: Multi-port `OraclePolyCat` circuit (`forkVal` `1 → 2` + `mapVal` + Szabo `cut`
-    along both `.val` and `.srv` ports) executed over `AF_UNIX` `SOCK_STREAM` via zero-`fuel`
-    `posixClientPolyFunctor`! -/
-def testMultiPortPolyCatCircuit (sockPath : FilePath) : IO Unit := do
+private theorem hIo : .fdIoCap ∈ CoreCaps := List.Mem.head _
+private theorem hNet : .netCap ∈ CoreCaps :=
+  List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.head _)))
+
+/-- **Gate O1**: Direct 4-opcode zero-`fuel` `AF_UNIX` RPC showcase:
+    `checkModule` + `evalFast` + forged `verifyExeSeal` rejection over frozen IO `PosixMachine`. -/
+def testFourOpcodeRpc (sockPath : FilePath) : IO Unit := do
   let validSrc :=
-    "namespace Gen.O1.Good\ndef double (x : Nat) : Nat := x + x\ntheorem double3 : double 3 = 6 := rfl\nend Gen.O1.Good\n"
-  let badSpec :=
-    "namespace Gen.O1.BadSpec\naxiom impossible : 1 = 2\nend Gen.O1.BadSpec\n"
-  let witSrc :=
-    "import Gen.O1.BadSpec\nnamespace Gen.O1.Refute\ntheorem boom : False := by have h := Gen.O1.BadSpec.impossible; cases h\nend Gen.O1.Refute\n"
+    "namespace Gen.O1.Good\ndef double (x : Nat) : Nat := x + x\ndef ans : Nat := double 21\ntheorem double3 : double 3 = 6 := rfl\nend Gen.O1.Good\n"
   let forgedExe : ExeSeal := {
     binBlobHash := toB (String.ofList (List.replicate 64 '0'))
     entry       := toB "Gen.Forged.app"
   }
+  let sock := toB sockPath.toString
 
-  -- 1. `callCheckClosed`: `[.srv] ⟶ [.srv, .val .closedRes]`
-  let stepClosed := OraclePolyCat.callCheckClosed [] (.inline (toB validSrc))
-  -- 2. Cut `.val .closedRes` into Cartesian `forkVal` (`1 → 2`):
-  --    `[.srv] ⟶ [.srv, .val .closedRes, .val .closedRes]`
-  let forkedClosed : OraclePolyHom [.srv] [.srv, .val .closedRes, .val .closedRes] :=
-    OraclePolyHom.cut
-      (ys₁ := [.srv]) (ys₂ := []) (us₁ := []) (us₂ := []) (a := .val .closedRes)
-      stepClosed (.prim (.forkVal .closedRes)) rfl rfl rfl rfl
-  -- 3. Project first copy to `snapHash` and second copy to `modName` via two single-port `cut`s:
-  let projHash : OraclePolyHom [.val .closedRes] [.val .bytes] :=
-    .prim (.mapVal fun | .ok c => c.snapHash | .error _ => [])
-  let projName : OraclePolyHom [.val .closedRes] [.val .bytes] :=
-    .prim (.mapVal fun | .ok c => c.modName  | .error _ => [])
-  let projected1 : OraclePolyHom [.srv] [.srv, .val .bytes, .val .closedRes] :=
-    OraclePolyHom.cut
-      (ys₁ := [.srv]) (ys₂ := [.val .closedRes]) (us₁ := []) (us₂ := []) (a := .val .closedRes)
-      forkedClosed projHash rfl rfl rfl rfl
-  let projectedBoth : OraclePolyHom [.srv] [.srv, .val .bytes, .val .bytes] :=
-    OraclePolyHom.cut
-      (ys₁ := [.srv, .val .bytes]) (ys₂ := []) (us₁ := []) (us₂ := []) (a := .val .closedRes)
-      projected1 projName rfl rfl rfl rfl
+  let mCheck := (runOverUnixOracle hIo hNet sock (.checkModule [] (.inline (toB validSrc)))).map fun
+    | .ok (.ok mSeal) => if mSeal.snapHash.length == 64 && fromB mSeal.modName == "Gen.O1.Good" then (0 : UInt32) else 11
+    | _ => 12
+  let c1 ← Lojita.Runtime.WorldRunner.run mCheck
+  ensure (c1 == 0) s!"O1 checkModule failed with code {c1}"
 
-  -- 4. Thread `.srv` into `callCheckRefute` and `callVerifyExeSeal` (4 distinct output ports!):
-  let withRefute :=
-    OraclePolyCat.threadSrv projectedBoth
-      (OraclePolyCat.callCheckRefute [] (.inline (toB badSpec)) (.inline (toB witSrc)))
-  let fullCircuit :=
-    OraclePolyCat.threadSrv withRefute (OraclePolyCat.callVerifyExeSeal forgedExe)
+  let mEval := (runOverUnixOracle hIo hNet sock (.evalFast [] (.inline (toB validSrc)) (toB "Gen.O1.Good.ans"))).map fun
+    | .ok (.ok res) => if fromB res.value == "42" then (0 : UInt32) else 13
+    | _ => 14
+  let c2 ← Lojita.Runtime.WorldRunner.run mEval
+  ensure (c2 == 0) s!"O1 evalFast failed with code {c2}"
 
-  let hIo  : .fdIoCap ∈ CoreCaps := List.Mem.head _
-  let hNet : .netCap  ∈ CoreCaps :=
-    List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.head _)))
-  let machine :=
-    (runOverUnixOraclePorts hIo hNet (toB sockPath.toString) fullCircuit).map fun
-      | .error _ => (50 : UInt32)
-      | .ok (sealRes, refuteRes, snapBytes, nameBytes, PUnit.unit) =>
-        match sealRes, refuteRes with
-        | .ok false, .ok refSeal =>
-          if snapBytes.length == 64 && fromB nameBytes == "Gen.O1.Good" && !refSeal.culprits.isEmpty then
-            0
-          else 11
-        | _, _ => 12
+  let mForge := (runOverUnixOracle hIo hNet sock (.verifyExeSeal forgedExe)).map fun
+    | .ok (.ok false) => (0 : UInt32)
+    | _ => 15
+  let c3 ← Lojita.Runtime.WorldRunner.run mForge
+  ensure (c3 == 0) s!"O1 forged seal rejection failed with code {c3}"
 
-  let exitCode ← Lojita.Runtime.WorldRunner.run machine
-  ensure (exitCode == 0) s!"O1 multi-port polycategory circuit failed with code {exitCode}"
-  IO.println "  [PASS] O1 Multi-Port Polycategory Circuit (`forkVal` 1->2 + Szabo `cut` + Refutation + Forged Seal Rejection)"
+  IO.println "  [PASS] O1 4-Opcode Zero-Fuel IPC (`checkModule` + `evalFast`=42 + Forged Seal Rejection)"
 
 /-- **Gate O2**: Pure Object-Layer `Harness` (`import LojitaCtx.*` ONLY!) compiled into a
-    standalone static binary, talking to the root `Driver Server` via `netCap` concurrently
+    standalone static binary, talking to resident `lojita-kerneld` via `netCap` concurrently
     alongside a noisy adversary client process, materializing a synthesized `Worker` binary
     from `TreeCAS`, and spawning/waiting on it via `procCap`! -/
 def testObjectLayerHarnessAndMultiProcess (host : KernelServerHost) (sockPath workDir : FilePath) : IO Unit := do
-  let workerSpecSrc := String.intercalate "\n" [
-    "import LojitaCtx.Posix.Program",
-    "namespace Gen.Worker",
-    "open LojitaCtx.Posix",
-    "axiom compute : Nat → Nat",
-    "axiom compute_law : compute 21 = 42",
-    "axiom app : PosixMachine CoreCaps Unit UInt32",
-    "end Gen.Worker",
-    ""
-  ]
-  let specSha ← putCasBlob host.casStore workerSpecSrc.toUTF8
-
-  -- Client Process A (`Gen.NoisyClient`): hammers the shared `AF_UNIX` `Driver Server` with
-  -- broken proofs & forged seals, then disconnects (`EOF`). Cannot stop or corrupt `Driver Server`!
+  -- Client Process A (`Gen.NoisyClient`): hammers shared `AF_UNIX` `lojita-kerneld` with
+  -- broken proofs & forged seals, then disconnects (`EOF`). Cannot stop or corrupt daemon!
   let noisySrc := String.intercalate "\n" [
     "import LojitaCtx.Oracle.PosixFunctor",
     "namespace Gen.NoisyClient",
     "open LojitaCtx.Posix LojitaCtx.Oracle",
     "",
     "def b (s : String) : Bytes := s.toUTF8.data.toList",
-    "",
     s!"def sock : Bytes := b \"{sockPath}\"",
     "def badMod : ModRef := .inline (b \"namespace Gen.Bad\\ntheorem lie : 1 = 2 := rfl\\nend Gen.Bad\\n\")",
     "def fakeSeal : ExeSeal := ⟨b (String.ofList (List.replicate 64 'f')), b \"Gen.Bad.app\"⟩",
     "",
-    "def noisyCircuit :=",
-    "  OraclePolyCat.threadSrv",
-    "    (OraclePolyCat.callCheckClosed [] badMod)",
-    "    (OraclePolyCat.callVerifyExeSeal fakeSeal)",
-    "",
     "def hIo : .fdIoCap ∈ CoreCaps := List.Mem.head _",
     "def hNet : .netCap ∈ CoreCaps := List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.head _)))",
     "",
-    "def app := (runOverUnixOraclePorts hIo hNet sock noisyCircuit).map fun",
-    "  | .error _ => (31 : UInt32)",
-    "  | .ok (vRes, cRes, PUnit.unit) =>",
-    "    match vRes, cRes with",
-    "    | .ok false, .error _ => 0",
-    "    | _, _                => 32",
+    "def app :=",
+    "  (runOverUnixOracle hIo hNet sock (.checkModule [] badMod)).bind fun cRes =>",
+    "    (runOverUnixOracle hIo hNet sock (.verifyExeSeal fakeSeal)).map fun vRes =>",
+    "      match cRes, vRes with",
+    "      | .ok (.error _), .ok (.ok false) => (0 : UInt32)",
+    "      | _, _                            => 32",
     "end Gen.NoisyClient",
     ""
   ]
 
   -- Client Process B (`Gen.MiniHarness`): Pure Object-Layer Harness (`import LojitaCtx.*` ONLY!):
-  -- Uses `netCap` to verify & compile `Gen.Worker` on the root `Driver Server`, verifies its
+  -- Uses `netCap` to verify & compile `Gen.Worker` on resident `lojita-kerneld`, verifies its
   -- minted `ExeSeal`, extracts the static ELF from `TreeCAS` via `fsPathCap`, and spawns/reaps
   -- the child process via `procCap`!
   let childStagePath := workDir / "spawned-worker-bin"
@@ -136,7 +91,6 @@ def testObjectLayerHarnessAndMultiProcess (host : KernelServerHost) (sockPath wo
     s!"def sock : Bytes := b \"{sockPath}\"",
     s!"def casBlobDir : String := \"{host.casStore / "blob"}\"",
     s!"def workerBinPath : Bytes := b \"{childStagePath}\"",
-    s!"def specRef : ModRef := .casBlob (b \"{specSha}\")",
     "",
     "def workerImplSrc : String :=",
     "  \"import LojitaCtx.Posix.Program\\n\" ++",
@@ -148,11 +102,6 @@ def testObjectLayerHarnessAndMultiProcess (host : KernelServerHost) (sockPath wo
     "  \"end Gen.Worker\\n\"",
     "",
     "def implRef : ModRef := .inline (b workerImplSrc)",
-    "",
-    "def buildCircuit :=",
-    "  OraclePolyCat.threadSrv",
-    "    (OraclePolyCat.callSatisfies [] [] specRef implRef false)",
-    "    (OraclePolyCat.callBuildExe [implRef] (b \"Gen.Worker.app\"))",
     "",
     "def hIo   : .fdIoCap   ∈ CoreCaps := List.Mem.head _",
     "def hFs   : .fsPathCap ∈ CoreCaps := List.Mem.tail _ (List.Mem.head _)",
@@ -171,13 +120,15 @@ def testObjectLayerHarnessAndMultiProcess (host : KernelServerHost) (sockPath wo
     "    | _ => return 91",
     "  | _ => return 92",
     "",
-    "def verifyPrim : OraclePolyHom [.srv, .val .exeSeal] [.srv, .val .boolRes] := .prim .verifyExeSeal",
+    "abbrev VerifyExecState : Type :=",
+    "  (Unit ⊕ UnixOracleConn × (Except Bytes (KernelReply .sealValid) ⊕ IpcCallState .sealValid ⊕ (UnixOracleConn × KernelReply .sealValid) × Unit)) ⊕",
+    "  Except Bytes (KernelReply .sealValid) × (UInt32 ⊕ Option (Fd × ReadProgress) ⊕ Ret Bytes × (UInt32 ⊕ Option (Fd × WriteProgress) ⊕ Ret Unit × Unit))",
     "",
-    "def runVerifiedExe (eSeal : ExeSeal) :=",
-    "  (runOverUnixOracleIO hIo hNet sock verifyPrim (eSeal, PUnit.unit)).bind fun vRes =>",
+    "def runVerifiedExe (eSeal : ExeSeal) : PosixMachine CoreCaps VerifyExecState UInt32 :=",
+    "  (runOverUnixOracle hIo hNet sock (.verifyExeSeal eSeal)).bind fun vRes =>",
     "    PosixMachine.doneOr (Δ := CoreCaps) (A := UInt32) <|",
     "      match vRes with",
-    "      | .ok (.ok true, PUnit.unit) =>",
+    "      | .ok (.ok true) =>",
     "        let blobPath := b (casBlobDir ++ \"/\" ++ sOf eSeal.binBlobHash)",
     "        .inr <|",
     "          (FsLib.readFileAll hIo hFs blobPath).bind fun rd =>",
@@ -196,11 +147,17 @@ def testObjectLayerHarnessAndMultiProcess (host : KernelServerHost) (sockPath wo
     "      | _ => .inl 41",
     "",
     "def app :=",
-    "  (runOverUnixOraclePorts hIo hNet sock buildCircuit).bind fun res =>",
+    "  (runOverUnixOracle hIo hNet sock (.checkModule [] implRef)).bind fun chkRes =>",
     "    PosixMachine.doneOr (Δ := CoreCaps) (A := UInt32) <|",
-    "      match res with",
-    "      | .ok (.ok eSeal, .ok _satSeal, PUnit.unit) => .inr (runVerifiedExe eSeal)",
-    "      | _ => .inl 40",
+    "      match chkRes with",
+    "      | .ok (.ok _mSeal) =>",
+    "        .inr <|",
+    "          (runOverUnixOracle hIo hNet sock (.buildExe [implRef] (b \"Gen.Worker.app\"))).bind fun bRes =>",
+    "            PosixMachine.doneOr (Δ := CoreCaps) (A := UInt32) <|",
+    "              match bRes with",
+    "              | .ok (.ok eSeal) => .inr (runVerifiedExe eSeal)",
+    "              | _ => .inl 40",
+    "      | _ => .inl 39",
     "end Gen.MiniHarness",
     ""
   ]
@@ -212,7 +169,6 @@ def testObjectLayerHarnessAndMultiProcess (host : KernelServerHost) (sockPath wo
   compileVerifiedExe [noisyMod]   ⟨["Gen", "NoisyClient", "app"]⟩ noisyBin
   compileVerifiedExe [harnessMod] ⟨["Gen", "MiniHarness", "app"]⟩ harnessBin
 
-  -- Spawn BOTH standalone OS processes CONCURRENTLY talking to the single `Driver Server`!
   let pNoisy   ← IO.Process.spawn { cmd := noisyBin.toString }
   let pHarness ← IO.Process.spawn { cmd := harnessBin.toString }
   let cNoisy   ← pNoisy.wait
@@ -220,28 +176,24 @@ def testObjectLayerHarnessAndMultiProcess (host : KernelServerHost) (sockPath wo
   ensure (cNoisy == 0)   s!"O2 Gen.NoisyClient process failed with exit code {cNoisy}"
   ensure (cHarness == 0) s!"O2 Gen.MiniHarness process failed with exit code {cHarness}"
 
-  -- Verify the root `Driver Server` is STILL alive after both OS processes disconnected (`EOF`)!
   let postGood :=
     "namespace Gen.O2.Post\ntheorem alive : 2 + 2 = 4 := rfl\nend Gen.O2.Post\n"
-  let hIo  : .fdIoCap ∈ CoreCaps := List.Mem.head _
-  let hNet : .netCap  ∈ CoreCaps :=
-    List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.head _)))
   let postMachine :=
     (runOverUnixOracle hIo hNet (toB sockPath.toString)
-      (OraclePolyCat.callCheckClosed [] (.inline (toB postGood)))).map fun
+      (.checkModule [] (.inline (toB postGood)))).map fun
       | .ok (.ok _) => (0 : UInt32)
       | _           => 60
   let postCode ← Lojita.Runtime.WorldRunner.run postMachine
   ensure (postCode == 0) s!"O2 post-disconnect health check failed with {postCode}"
 
   let stats ← host.stats.atomically get
-  ensure (stats.acceptedConns >= 4 && stats.handledCalls >= 8)
+  ensure (stats.acceptedConns >= 8 && stats.handledCalls >= 8)
     s!"O2 unexpected server stats: {repr stats}"
   IO.println s!"  [PASS] O2 Object-Layer MiniHarness (`netCap` + `procCap`, child exit=42) & Concurrent Multi-Process Isolation (conns={stats.acceptedConns}, calls={stats.handledCalls})"
 
 def main : IO UInt32 := do
   IO.println "========================================================================"
-  IO.println "Lojita Root `Driver Server` Polycategory & Zero-Fuel IPC Showcase Suite"
+  IO.println "Lojita Root `lojita-kerneld` 4-Opcode & Zero-Fuel IPC Showcase Suite"
   IO.println "========================================================================"
   IO.FS.withTempDir fun root => do
     let casDir  := root / "cas"
@@ -250,10 +202,10 @@ def main : IO UInt32 := do
     IO.FS.createDirAll workDir
     let host ← mkKernelServerHost casDir
     withKernelServerDaemon host sock fun sp => do
-      testMultiPortPolyCatCircuit sp
+      testFourOpcodeRpc sp
       testObjectLayerHarnessAndMultiProcess host sp workDir
   IO.println "========================================================================"
-  IO.println "ALL POLYCATEGORY, SPECIFICATION & DRIVER SERVER GATES PASSED (0 sorry)"
+  IO.println "ALL 4-OPCODE KERNELD & FROZEN-IO IPC GATES PASSED (0 sorry)"
   IO.println "========================================================================"
   return 0
 

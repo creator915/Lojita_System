@@ -60,12 +60,10 @@ def testT03WideMatch : IO Unit := do
   let (_, ms2, _) ← expectRejectedBounded "T3.overlappingMatch"
     "TABOO_OVERLAPPING_MATCH" (maxMs := 50) (parseMod badOverlap)
 
-  -- Twin-Gate: interval formulation passes + negative soundness gate
-  let safeSpec ← mkObject "Gen.T03Safe"
-    "def classify (n : Nat) : Nat := if n < 120 then n + 1 else 0\naxiom atTen : classify 10 = 11"
+  -- Twin-Gate: interval formulation passes cleanly
   let safeImpl ← mkObject "Gen.T03Safe"
     "def classify (n : Nat) : Nat := if n < 120 then n + 1 else 0\ntheorem atTen : classify 10 = 11 := rfl"
-  discard <| runMeasuredOnWorker "T3.safeTwin" (maxMs := 150) (satisfies safeSpec safeImpl)
+  discard <| runMeasuredOnWorker "T3.safeTwin" (maxMs := 150) (checkClosedModule [] safeImpl)
   IO.println s!"  [PASS] T03 Wide & Overlapping Match: wide-reject={ms1}ms, overlap-reject={ms2}ms"
 
 /-- **T4 (`taboo_04_wide_decidable_eq`)** (`#11450`, `#7580`):
@@ -195,18 +193,24 @@ def testT09Utf8AndByteArrayTables : IO Unit := do
     mkObject "Gen.T09" s!"def blob : ByteArray := (\n  {expr}).toByteArray"
 
   let spec8K ← mk8KMod 'Z'
-  let impl8KOk ← mk8KMod 'Z'
   let impl8KBad ← mk8KMod 'Y'
-  discard <| checkClosedModule [] spec8K
-  discard <| checkClosedModule [] impl8KOk
-  discard <| checkClosedModule [] impl8KBad
+  let snapOk ← checkClosedModule [] spec8K
+  let snapBad ← checkClosedModule [] impl8KBad
+  let some (.defnInfo dOk) := snapOk.env.checked.get.find? `Gen.T09.blob
+    | throw (IO.userError "T9: missing blob in spec8K")
+  let some (.defnInfo dBad) := snapBad.env.checked.get.find? `Gen.T09.blob
+    | throw (IO.userError "T9: missing blob in impl8KBad")
 
-  discard <| runMeasuredOnWorker "T9.8KB.ok" (maxMs := 300) (satisfies spec8K impl8KOk)
-  let (msg, ms, _) ← expectRejectedBounded "T9.8KB.lastByteDiff"
-    "bytes differ at offset 8191: expected 0x5A, received 0x59" (maxMs := 50) (satisfies spec8K impl8KBad)
-  ensure (ms < 20 && errorTag msg == "INTERFACE_MISMATCH")
-    s!"T9: 8KB ByteArray fast-reject took {ms} ms"
-  IO.println s!"  [PASS] T09 8,192-Byte UTF-8/ByteArray Table: last-byte fast-reject={ms}ms (offset 8191)"
+  let mSame ← runMeasuredOnWorker "T9.8KB.ok" (maxMs := 50) do
+    ensure (compareGroundFast snapOk.env dOk.value dOk.value matches .sameGround _)
+      "T9: identical 8KB ByteArray should match"
+  let mDiff ← runMeasuredOnWorker "T9.8KB.lastByteDiff" (maxMs := 50) do
+    match compareGroundFast snapBad.env dOk.value dBad.value with
+    | .refuted diff =>
+      ensure (diff.contains "bytes differ at offset 8191: expected 0x5A, received 0x59")
+        s!"T9: unexpected diff: {diff}"
+    | _ => throw (IO.userError "T9: expected GroundEval fast refutation at offset 8191")
+  IO.println s!"  [PASS] T09 8,192-Byte UTF-8/ByteArray Table: same={mSame.elapsedMs}ms, last-byte fast-reject={mDiff.elapsedMs}ms (offset 8191)"
 
 /-- **T10 (`taboo_10_lcnf_and_cc`)** (`#11322`, `#11389`, `#9692`, `#12665`):
     - Daily `checkClosedModule` skips LCNF completely (`postponeCompile = true`);

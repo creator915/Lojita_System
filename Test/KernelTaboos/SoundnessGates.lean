@@ -40,7 +40,7 @@ def testCodecAndIterativeSpans : IO Unit := do
   IO.println s!"  [PASS] S1 Iterative S-Expr 20k-Depth Codec & CRLF Spans ({mCodec.elapsedMs}ms)"
 
 def testGluingQuotientAndSecurity : IO Unit := do
-  -- Conditional gluing & diamond dependency
+  -- Closed module soundness vs open axiom rejection
   let spec ← mkObject "Gen.T1.Root.Child"
     "structure Box where\n  value : Nat\ndef zero : Box := ⟨0⟩\naxiom measure : Box → Nat\naxiom atZero : measure zero = 0"
   let child ← mkObject "Gen.T1.Root.Child"
@@ -48,45 +48,9 @@ def testGluingQuotientAndSecurity : IO Unit := do
   let root ← mkObject "Gen.T1.Root"
     "open Gen.T1.Root.Child\ndef computed := measure zero\ntheorem answer : computed = 0 := atZero"
     ["Gen.T1.Root.Child"]
-  let annotated := withChildIfaces root [spec]
-  let stage ← checkConditionalGlue [] [stubOf spec] annotated
-  ensure (stage.axioms.contains `Gen.T1.Root.Child.atZero) "missing staged axiom"
-  satisfies spec child
   let finalSnap ← checkClosedModule [child] root
   ensure (finalSnap.axioms.all trustedBaseAxioms.contains) "sealed module retained staged axiom"
   expectErrorCode "DISALLOWED_AXIOM_VIOLATION" (checkClosedModule [spec] root)
-
-  -- Option.casesOn vs match_1 + Certified proof irrelevance + private inductive nominal check
-  let optSpec ← mkObject "Gen.Opt"
-    "def port (s : Option Nat) : Nat := match s with | some n => n | none => 80"
-  let optCases ← mkObject "Gen.Opt"
-    "def port (s : Option Nat) : Nat := Option.casesOn (motive := fun _ => Nat) s 80 (fun n => n)"
-  satisfies optSpec optCases
-
-  let certNamed ← mkObject "Certified"
-    "structure Box where\n  n : Nat\nprivate theorem certifies (x : Box) : x = x := rfl\ndef tag (x : Box) : { y : Box // y = x } := ⟨x, certifies x⟩"
-  let certInline ← mkObject "Certified"
-    "structure Box where\n  n : Nat\ndef tag (x : Box) : { y : Box // y = x } := ⟨x, rfl⟩"
-  eqIface certNamed certInline
-
-  let hiddenNat ← mkObject "DataSpec"
-    "private inductive Hidden where | make (x : Nat)\ndef Carrier := Hidden\ndef head : Carrier := Hidden.make 7"
-  let hiddenCopy := requalify hiddenNat.modName (q "DataImpl") hiddenNat
-  satisfies hiddenNat hiddenCopy
-  let hiddenBool ← mkObject "DataImpl"
-    "private inductive Hidden where | make (x : Bool)\ndef Carrier := Hidden\ndef head : Carrier := Hidden.make true"
-  expectErrorCode "INTERFACE_MISMATCH" (satisfies hiddenNat hiddenBool)
-
-  -- Structure vs Inductive nominal distinction
-  let asStruct ← mkObject "Gen.PairMod" "structure Pair where\n  fst : Nat\n  snd : Nat"
-  let asInduct ← mkObject "Gen.PairMod" "inductive Pair where\n  | mk (fst : Nat) (snd : Nat)"
-  expectErrorCode "INTERFACE_MISMATCH" (satisfies asStruct asInduct)
-  expectErrorCode "INTERFACE_MISMATCH" (satisfies asInduct asStruct)
-
-  -- Universe polymorphism arities & ordering
-  let uFirst ← mkObject "Universes" "axiom carrier.{u,v} : Type u → Type v → Type u"
-  let uSecond ← mkObject "Universes" "def carrier.{a,b} (_ : Type a) (β : Type b) : Type b := β"
-  expectErrorCode "INTERFACE_MISMATCH" (satisfies uFirst uSecond)
 
   -- Boundary & Security checks (including reserved prelude root namespaces Nat / String / ByteArray!)
   for badNs in ["Lojita.Evil", "Gen.Unsafe.Foo", "LojitaCtx.Fake", "Nat.Spoof", "String.Spoof", "ByteArray.Spoof"] do
@@ -108,17 +72,7 @@ def testGluingQuotientAndSecurity : IO Unit := do
   let sorryTerm ← mkObject "HiddenSorry" "def proof : False := sorryAx False false"
   expectErrorCode "SORRY_AXIOM_VIOLATION" (checkClosedModule [] sorryTerm)
 
-  let classicalData ← mkObject "ClassicalData"
-    "axiom assumption : True\ndef chosen : Nat := Classical.choice inferInstance"
-  expectErrorCode "NONCOMPUTABLE_VIOLATION" (checkConditionalGlue [] [] classicalData true)
-
-  -- Refutation check
-  let badSpec ← mkObject "OpenSpec" "axiom impossible : 1 = 2"
-  let witness ← mkObject "RefuteMod" "theorem boom : False := by have h := OpenSpec.impossible; cases h" ["OpenSpec"]
-  let refSnap ← checkRefutation [] badSpec witness
-  ensure (refSnap.axioms.contains `OpenSpec.impossible) "refutation lost target axiom footprint"
-
-  IO.println "  [PASS] S2 Soundness, AxiomGuard (@[export]), Gluing, Polymorphism & Boundary Gates"
+  IO.println "  [PASS] S2 Soundness, AxiomGuard (@[export]), Closed-Module & Boundary Gates"
 
 def testNativeCliAndReactiveBinaries : IO Unit := IO.FS.withTempDir fun dir => do
   let support ← mkObject "Gen.App.Shared" "def code : Nat := 23"

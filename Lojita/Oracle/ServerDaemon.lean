@@ -4,25 +4,34 @@ import Lojita.Store.TreeCAS
 import Lojita.Runtime.WorldRunner
 
 namespace Lojita.Oracle
-open System LojitaCtx.Posix LojitaCtx.Oracle Lojita.Kernel Lojita.Store.TreeCAS
+open System LojitaCtx.Posix LojitaCtx.Io LojitaCtx.Oracle Lojita.Kernel Lojita.Store.TreeCAS
 
 /-!
-# Root Meta-Layer `Driver Server` Daemon (`Lojita.Oracle.ServerDaemon`)
+# 常驻根编译器守护进程 `lojita-kerneld`（`Lojita.Oracle.ServerDaemon`）
 
-Implements the resident root verification & verified-compilation server (`lojita-kerneld`):
-1. Preloads `Init + Std + LojitaCtx` **once** at startup (`Driver.preload`);
-2. Services all 6 `KernelOp` requests (`checkClosed`, `checkGlue`, `satisfies`, `checkRefute`,
-   `buildExe`, `verifyExeSeal`) with bounded draft cache (`ScratchParseCache`) and monotonic
-   `SealLedger` (`SoundKernelLedger`);
-3. Listens on a local `AF_UNIX` `SOCK_STREAM` socket, servicing arbitrarily many concurrent
-   and sequential client OS processes;
-4. Cannot be shut down by any message on the `AF_UNIX` socket (zero `stop` opcode; client
-   `EOF` only closes that client's connection descriptor). Only the outer Meta-Layer host
-   supervisor holds the out-of-band lifecycle scope.
+极简 4 指令常驻编译器服务（严格履行编译器本职，零上层业务语义）：
+1. 启动时一次性预热 `Init + Std + LojitaCtx`（`Driver.preload`）；
+2. 仅服务 4 条编译器指令（`checkModule`、`buildExe`、`verifyExeSeal`、`evalFast`），
+   配合有界 FIFO 源码解析缓存（`ScratchParseCache`）与单调认知印章账本（`SealLedger` / `SoundKernelLedger`）；
+3. 帧收发 100% 复用冻结 IO 层的 `recvWireFrameMachine` 与 `sendWireFrameMachine`（零手写读写循环）；
+4. 物理上无 `stop` 指令：客户端断连或畸形帧仅关闭该客户端 `fd`，根常驻守护进程持续在线。
 -/
 
 private def strToBytes (s : String) : Bytes := s.toUTF8.data.toList
 private def bytesToStr (bs : Bytes) : String := String.fromUTF8Lossy bs.toByteArray
+
+private theorem hIoCore : .fdIoCap ∈ CoreCaps := List.Mem.head _
+
+private def runFreeSysIO {A : Type} : FreeSys CoreCaps A → IO A
+  | .pure v => return v
+  | .step op _ next => do runFreeSysIO (next (← Runtime.WorldRunner.perform [] op))
+
+private partial def runPosixMachineIO {S A : Type} (m : PosixMachine CoreCaps S A) : IO A :=
+  let rec go (st : S) : IO A := do
+    match ← runFreeSysIO (m.step st) with
+    | .inl st' => go st'
+    | .inr res => return res
+  go m.init
 
 private def hexDigest (b : ByteArray) : String := Id.run do
   let chars := "0123456789abcdef".toUTF8
@@ -64,7 +73,7 @@ def getCasBlob (store : FilePath) (shaHex : String) : IO ByteArray := do
   finally
     Native.closeDir fd
 
-/-- Bounded FIFO cache for parsed inline draft modules so long-running `Driver Server`
+/-- Bounded FIFO cache for parsed inline draft modules so long-running `lojita-kerneld`
     sessions never accumulate unbounded draft ASTs. -/
 structure ScratchParseCache where
   capacity : Nat := 128
@@ -89,7 +98,7 @@ structure ServerStats where
   handledCalls  : Nat := 0
   deriving Repr, DecidableEq, Inhabited
 
-/-- Root Meta-Layer `Driver Server` state. -/
+/-- Root Meta-Layer `lojita-kerneld` state. -/
 structure KernelServerHost where
   casStore     : FilePath
   ledger       : Std.Mutex SealLedger
@@ -142,46 +151,16 @@ private def resolveModRef (host : KernelServerHost) (r : ModRef) : IO (LeanMod �
 private def guardKernel {P : Type} (act : IO (Except Bytes P)) : IO (Except Bytes P) :=
   try act catch e => return .error (strToBytes (toString e))
 
-/-- Concrete 1-step Mealy transition of the root `Driver Server`, satisfying `SoundKernelLedger`. -/
+/-- Concrete 1-step Mealy transition of the 4-opcode `lojita-kerneld`, satisfying `SoundKernelLedger`. -/
 def evalKernelOp (host : KernelServerHost) : (op : KernelOp) → IO (KernelSig.Ret op)
-  | .checkClosed depsRef modRef => guardKernel do
+  | .checkModule depsRef modRef => guardKernel do
       let deps ← depsRef.mapM (fun d => Prod.fst <$> resolveModRef host d)
       let (mod, sha) ← resolveModRef host modRef
-      discard <| checkClosedModule deps mod
-      let cSeal : ClosedSeal := ⟨strToBytes sha, strToBytes mod.modName.dotName⟩
+      discard <| checkModule deps mod
+      let mSeal : ModSeal := ⟨strToBytes sha, strToBytes mod.modName.dotName⟩
       host.ledger.atomically <| modify fun L =>
-        if L.mintedClosed.contains cSeal then L else { L with mintedClosed := cSeal :: L.mintedClosed }
-      return .ok cSeal
-
-  | .checkGlue depsRef stubsRef modRef isSpec => guardKernel do
-      let deps  ← depsRef.mapM (fun d => Prod.fst <$> resolveModRef host d)
-      let stubs ← stubsRef.mapM (fun d => Prod.fst <$> resolveModRef host d)
-      let (mod, sha) ← resolveModRef host modRef
-      let snap ← checkConditionalGlue deps stubs mod isSpec
-      let pending := snap.axioms.toList.filter (!trustedBaseAxioms.contains ·)
-        |>.map (strToBytes ∘ toString)
-      return .ok ⟨strToBytes sha, pending⟩
-
-  | .satisfies depsRef stubsRef specRef implRef sub => guardKernel do
-      let deps  ← depsRef.mapM (fun d => Prod.fst <$> resolveModRef host d)
-      let stubs ← stubsRef.mapM (fun d => Prod.fst <$> resolveModRef host d)
-      let (spec, specSha) ← resolveModRef host specRef
-      let (impl, implSha) ← resolveModRef host implRef
-      let mode : SatisfactionMode := if sub then .subspec else .closedImplOK
-      satisfies spec impl deps mode stubs
-      let sSeal : SatSeal := ⟨strToBytes specSha, strToBytes implSha, sub⟩
-      host.ledger.atomically <| modify fun L =>
-        if L.mintedSat.contains sSeal then L else { L with mintedSat := sSeal :: L.mintedSat }
-      return .ok sSeal
-
-  | .checkRefute depsRef specRef witRef => guardKernel do
-      let deps ← depsRef.mapM (fun d => Prod.fst <$> resolveModRef host d)
-      let (spec, specSha) ← resolveModRef host specRef
-      let (wit, _)        ← resolveModRef host witRef
-      let snap ← checkRefutation deps (stubOf spec) wit
-      let culprits := snap.axioms.toList.filter (!trustedBaseAxioms.contains ·)
-        |>.map (strToBytes ∘ toString)
-      return .ok ⟨strToBytes specSha, culprits⟩
+        if L.mintedMods.contains mSeal then L else { L with mintedMods := mSeal :: L.mintedMods }
+      return .ok mSeal
 
   | .buildExe depsRef entryBytes => guardKernel do
       let deps ← depsRef.mapM (fun d => Prod.fst <$> resolveModRef host d)
@@ -200,54 +179,39 @@ def evalKernelOp (host : KernelServerHost) : (op : KernelOp) → IO (KernelSig.R
       let isMinted ← host.ledger.atomically do return (← get).mintedExes.contains cand
       return .ok isMinted
 
-/-- Dispatch one raw unframed wire request byte buffer into an unframed wire reply buffer. -/
+  | .evalFast depsRef modRef declBytes => guardKernel do
+      let deps ← depsRef.mapM (fun d => Prod.fst <$> resolveModRef host d)
+      let (mod, _) ← resolveModRef host modRef
+      let declQ ← IO.ofExcept (parseQNameDot (bytesToStr declBytes))
+      let (eng, val) ← evalFastDecl deps mod declQ
+      return .ok ⟨strToBytes eng, strToBytes val⟩
+
+/-- Dispatch one raw unframed wire request byte buffer into an unframed wire reply buffer
+    (matches `WireFunctor.wireCoalg` directly). -/
 def dispatchRawKernelReq (host : KernelServerHost) (rawReq : Bytes) : IO Bytes := do
   host.stats.atomically <| modify fun s => { s with handledCalls := s.handledCalls + 1 }
   let some op := decodeKernelOp rawReq
-    | return encodeKernelReply .closed (.error (strToBytes "KERNEL_IPC_MALFORMED_REQUEST"))
+    | return wireMalformedReqErr
   let reply ← evalKernelOp host op
   return encodeKernelReply op.retKind reply
 
-private def readExactFd (fd : Fd) (need : Nat) : IO (Option Bytes) := do
-  let mut acc : ByteArray := ByteArray.emptyWithCapacity need
-  while acc.size < need do
-    match ← Runtime.WorldRunner.perform [] (.read fd (need - acc.size)) with
-    | .ok (chunk : ByteArray) =>
-      if chunk.isEmpty then return none
-      acc := acc ++ chunk
-    | .err .EINTR => pure ()
-    | _ => return none
-  return some acc.data.toList
-
-private def writeAllFd (fd : Fd) (bs : Bytes) : IO Bool := do
-  let arr := bs.toByteArray
-  let mut off := 0
-  while off < arr.size do
-    let slice := arr.extract off arr.size
-    match ← Runtime.WorldRunner.perform [] (.write fd slice) with
-    | .ok (n : Nat) =>
-      if n == 0 then return false
-      off := off + n
-    | .err .EINTR => pure ()
-    | _ => return false
-  return true
-
-/-- Service one accepted `AF_UNIX` client connection until client `EOF` (`close`).
-    Client disconnect or malformed frames close ONLY `clientFd`; `Driver Server` stays alive! -/
+/-- Service one accepted `AF_UNIX` client connection until client `EOF` (`close`),
+    driven 100% by the frozen IO layer `recvWireFrameMachine` & `sendWireFrameMachine`.
+    Client disconnect or malformed frames close ONLY `clientFd`; `lojita-kerneld` stays alive! -/
 def serveClientConn (host : KernelServerHost) (clientFd : Fd) : IO Unit := do
   try
+    let mut rdr : BufReader := { fd := clientFd }
     repeat
-      let some hdr ← readExactFd clientFd 4 | break
-      let some (len, _) := readU32be hdr | break
-      if len > maxWireFrameBytes then break
-      let some reqBytes ← readExactFd clientFd len | break
+      let (reqOpt, rdr') ← runPosixMachineIO (recvWireFrameMachine hIoCore rdr)
+      rdr := rdr'
+      let some reqBytes := reqOpt | break
       let repPayload ← dispatchRawKernelReq host reqBytes
-      let ok ← writeAllFd clientFd (packChunk repPayload)
+      let ok ← runPosixMachineIO (sendWireFrameMachine hIoCore clientFd repPayload)
       unless ok do break
   finally
     discard <| Runtime.WorldRunner.perform [] (.close clientFd)
 
-/-- Run the resident `AF_UNIX` `SOCK_STREAM` `Driver Server` across the lifetime of `body`.
+/-- Run the resident `AF_UNIX` `SOCK_STREAM` `lojita-kerneld` across the lifetime of `body`.
     Services arbitrarily many concurrent & sequential client processes; only torn down
     when the outer Meta-Layer `body` exits! -/
 def withKernelServerDaemon {A : Type} (host : KernelServerHost) (sockPath : FilePath)
@@ -285,7 +249,7 @@ def withKernelServerDaemon {A : Type} (host : KernelServerHost) (sockPath : File
     discard <| Runtime.WorldRunner.perform [] (.close listenFd)
     if ← sockPath.pathExists then try IO.FS.removeFile sockPath catch _ => pure ()
 
-/-- Run `lojita-kerneld` indefinitely as the workspace's permanent root `Driver Server`.
+/-- Run `lojita-kerneld` indefinitely as the workspace's permanent root compiler daemon.
     Does not accumulate finished `Task` handles, so memory stays flat across arbitrarily many
     client sessions. -/
 def runKernelServerForever (host : KernelServerHost) (sockPath : FilePath)

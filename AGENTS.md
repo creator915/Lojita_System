@@ -1,49 +1,66 @@
 # Lojita System 项目记忆与强制工程规约
 
-## 1. 根常驻内核验证服务（`lojita-kerneld`）强制准则
+> **架构总纲**：本文件与 [`CATEGORICAL_PROGRAMMING.md`](./CATEGORICAL_PROGRAMMING.md) 及 [`COLORED_POLYCATEGORY_FP_GUIDE.md`](./COLORED_POLYCATEGORY_FP_GUIDE.md) 保持同步；若细节有补充，以范畴式编程规范文档为准。
 
-`lojita-kerneld` 是挂载在 Lojita System 根上的**唯一元层常驻只读验题与已验证编译服务（Root `Driver Server`）**，常驻持有预加载的 `Init + Std + LojitaCtx` 环境、防崩四阶段禁忌分流层（`SyntaxTriage` / `ElabGuard` / `GroundEval` + `SafeCompare` / `CompileGuard`）、单调认知印章账本 `SealLedger` 与内容寻址仓库 `TreeCAS`。
+## 1. 根常驻编译器服务（`lojita-kerneld`）强制准则
 
-- **常驻端点**：
-  - `AF_UNIX` `SOCK_STREAM` Socket：`/root/Documents/Codex/handoffs/Lojita_System/.lojita/kerneld.sock`
-  - `TreeCAS` 内容寻址仓库：`/root/Documents/Codex/handoffs/Lojita_System/.lojita/cas`
-  - 守护进程日志与 PID：`/root/Documents/Codex/handoffs/Lojita_System/.lojita/kerneld.log`、`.lojita/kerneld.pid`
+`lojita-kerneld` 是挂载在 Lojita System 根上的**唯一元层常驻编译器与已验证静态编译服务**，只履行编译器本职：常驻预加载 `Init + Std + LojitaCtx`、防爆分流与公理审计（`SyntaxTriage` / `ElabGuard` / `AxiomGuard` / `CompileGuard`）、单调认知印章账本 `SealLedger`、显式高速闭项求值通道（`GroundEval` / 受控字节码）与内容寻址仓库 `TreeCAS`。
+
+- **物理隔离端点（锁定当前工作区，严禁触碰历史目录）**：
+  - 工作区根目录：`/root/Documents/Codex/handoffs/CodeTransport-730010e3/lojita-clean-next`
+  - `AF_UNIX` `SOCK_STREAM` Socket：`.lojita/kerneld.sock`
+  - `TreeCAS` 内容寻址仓库：`.lojita/cas`
+  - 守护进程日志与 PID：`.lojita/kerneld.log`、`.lojita/kerneld.pid`
   - 自检与保活脚本：`./scripts/ensure-kerneld.sh`
 
 - **强制规定（以后所有客体层 / 生成的 Lean 4 代码一律交给该常驻服务）**：
-  1. **严禁每次冷启动 `lean` / `lake env lean` 单独验题客体代码**：凡检验、反驳或编译任何客体层模块（`Gen.*`），必须走常驻 `lojita-kerneld`。
-  2. **命令行与脚本提交入口（`lojita-kernel-cli`）**：
+  1. **严禁每次冷启动 `lean` / `lake env lean` 单独验题客体代码**：凡检验、编译或求值任何客体层模块，必须走本工作区常驻 `lojita-kerneld`。
+  2. **极简 4 指令命令行入口（`lojita-kernel-cli`）**（物理上无 `stop` 指令；规约满足、提升合法性与 `: False` 反驳均直接写成普通 Lean 4 模块由 `check-module` 检验）：
      ```bash
-     # 0. 确认常驻服务在线（若宿主机刚重启会自动后台拉起）
+     # 0. 确认常驻服务在线（若未运行会自动后台拉起）
      ./scripts/ensure-kerneld.sh
 
-     # 1. 闭模块完备性与零未兑现公理检验
-     .lake/build/bin/lojita-kernel-cli check-closed [--dep dep.lean ...] <main.lean>
+     # 1. 连通性探测
+     .lake/build/bin/lojita-kernel-cli ping
 
-     # 2. 开放规约或带子桩的条件胶水检验
-     .lake/build/bin/lojita-kernel-cli check-glue [--spec] [--dep dep.lean ...] [--stub stub.lean ...] <main.lean>
+     # 2. 模块防爆分流与诚信底线验题（零 sorry / 零非法公理 / 零逃逸 → 签发 ModSeal）
+     .lake/build/bin/lojita-kernel-cli check-module [--dep dep.lean ...] <main.lean>
 
-     # 3. 规约精化满足检验 (spec ⊑ impl)
-     .lake/build/bin/lojita-kernel-cli satisfies [--subspec] [--dep dep.lean ...] [--stub stub.lean ...] <spec.lean> <impl.lean>
-
-     # 4. 形式化不可实现性 (: ⊥) 证伪检验
-     .lake/build/bin/lojita-kernel-cli check-refute [--dep dep.lean ...] <spec.lean> <witness.lean>
-
-     # 5. 已验证静态 ELF 编译并落盘（签发不可伪造 ExeSeal）
+     # 3. 入口验证与静态 Linux ELF 编译落盘（写入 TreeCAS → 签发不可伪造 ExeSeal）
      .lake/build/bin/lojita-kernel-cli build-exe [--dep dep.lean ...] <main.lean> <Entry.QName> [outBinPath]
 
-     # 6. 核验二进制印章是否确系本常驻内核签发
+     # 4. 核验二进制印章是否确系本常驻编译器亲手签发
      .lake/build/bin/lojita-kernel-cli verify-seal <64-hex-sha256> <Entry.QName>
+
+     # 5. 显式高性能闭项求值通道（GroundEval / 受控字节码，与内核 TCB 明确分离）
+     .lake/build/bin/lojita-kernel-cli eval-fast [--dep dep.lean ...] <main.lean> <Decl.QName>
      ```
   3. **程序内（`Harness` 及子进程）调用入口**：
      - 客体层程序（包括 `Harness` 自身与并发 Worker）**只能 `import LojitaCtx.*`**（严禁放开 `import Lean` 或 `import Lojita`）；
-     - 通过 `LojitaCtx.Oracle.PosixFunctor` 的零 `fuel` 复函子 `posixClientPolyFunctor` / `runOverUnixOracleIO`（使用 `.netCap` + `.fdIoCap`）连接 `.lojita/kerneld.sock` 验题，使用 `.procCap` 派生子进程。
+     - 通过 `LojitaCtx.Oracle.PosixFunctor` 的零 `fuel` 冻结 IO 状态机 `runOverUnixOracle` / `ipcCallMachine`（使用 `.netCap` + `.fdIoCap`）连接 `.lojita/kerneld.sock` 验题，使用 `.procCap` 派生子进程。
   4. **元层隔离铁律**：
      - 严禁对元层做在线热替换；
-     - Lojita System 内部任何组件与协议均无权关停 `lojita-kerneld`（线协议禁止引入 `stop` 指令；客户端结束仅执行自身连接 `close(fd)`）。
+     - Lojita System 内部任何组件与协议均无权关停 `lojita-kerneld`（`ServiceBase` 底世界与线协议物理上无 `stop` 指令，客户端结束仅关闭自身连接 `fd`）。
 
 ## 2. 范畴式编程与纯净度纪律
 
-- 优先明确**形式化规约**（`LojitaCtx/Oracle/Spec.lean`）与 **Szabo 多色复范畴结构**（`LojitaCtx/Oracle/PolyCat.lean`），再编写保结构复函子（`PolyFunctor`）。
-- 反应式与流式 I/O 统一使用余代数生产性状态机（`PosixMachine` / `LojitaCtx.Io.Buf`）或终余代数 `Server`（$\nu F$），禁止在纯协议或流读写中硬塞人造 `fuel` 计数器。
-- `LojitaCtx` 下严禁出现 `sorry`、`unsafe`、`partial` 或未审查 `extern`；修改 `LojitaCtx` 或 `runtime` 后必须通过 `./test-g1-purity-and-size.sh`。
+- **唯一规范复范畴底座**：全系统统一基于 `LojitaCtx.ColoredPolycategory`（`Core` / `Functor` / `Equipment`）建模——以 1 层 `ColoredPolycategory.mono` 立底世界 `T0`，以 `ColoredPolycategory.lift` 构造语义纤维（严禁空壳 `PolyArrowMap.id _`），以 `ColorFunctor`、`Proarrow`、`ProChain`、`VirtualCell` 与 `SquareCommutes` 承载同态、精化、双模拟与切消，严禁业务模块私自重造平面 `List Color` 复范畴或自造电路归纳类型。
+- **常驻服务五层范畴架构（`LojitaCtx/Oracle/*`）**：
+  - `Base.lean`：`ServiceBase` 四端口交互底世界 + `ValidChain` + `projCtrl` 抽象解释 `VirtualCell` + Dialectica `: False` 门禁；
+  - `Coalg.lean`：`ServiceBase.lift`（`coalgCat` / `serverCat` / `pureCat`）+ 双向非空洞 `ColorFunctor` + 终结性泛性质 + 缓存精化 `FunctorSquareCommutes` + 关系双模拟 `VirtualCell`；
+  - `Spec.lean`：极简 4 指令 `KernelOp` / `KernelSig` + `SealLedger` 单调性 `ProChain`/`VirtualCell` + 不可伪造定理；
+  - `WireFunctor.lean`：全 4 指令 + 4 应答无粘包往返定理 + 跨签名 `wireEncodeFunctor` + `opCodecSquare`/`replyCodecSquare` + 三步 `ProChain` 端到端切消；
+  - `PosixFunctor.lean`：依托冻结 IO 层（`LojitaCtx.Posix.Program` + `LojitaCtx.Io.Buf`）的零 `fuel` 帧机与 `posixClientCat`。
+- **零人造 `fuel` 与纯净度纪律**：反应式与流式 I/O 统一采用终余代数最大不动点 `νF`（`PosixMachine` / `Server`）；`LojitaCtx` 下严禁出现 `sorry`、`unsafe`、`partial` 或未审查 `extern`。
+
+## 3. 所有权与进程系统（`Ownership/*`）自举开发与工作区卫生协议
+
+后续开发（包括新版 Lojita System Kernel 及一切客体模块）优先**直接调用**或**按同构原则执行** [`Ownership/README.md`](./Ownership/README.md) 确立的所有权与进程纪律，杜绝工作区杂乱与孤儿进程：
+
+1. **直接调用（可落盘执行的场景）**：
+   - **验题/静态编译**：始终经常驻根服务 `lojita-kerneld`（`.lojita/kerneld.sock`）执行 `check-module` / `build-exe` / `verify-seal`；
+   - **沙箱子进程与多路竞速/抢占**：直接复用 `Ownership.PosixFunctor` 的 `spawnIslandFree`、`posixPollAny`（`ppoll`）、`posixAbortMany`（批 `SIGKILL` + `childReap`）与 `mountLocalServerFree` / `lazyActivateOnIncomingMachine` / `unmountLocalServerFree`（由外置配置文件 `activation.conf` 控制常驻或惰性激活），确保退出时子进程与临时目录严格归零。
+2. **工作区单持有与 `Transport` 纪律（AI / 多 Agent 协作开发映射）**：
+   - **单主工作区对象（`.res` 严格单持有）**：锁定唯一活跃主目录 `lojita-clean-next`（分支 `refactor/canonical-slim`）；需要并行开发时，按 `SplitEntries` 思想显式划分子树/独立 worktree，合并后立即 `git worktree remove`（相当于 `joinRes` / `rmdir`），**禁止遗留僵尸 worktree 与散落旧目录**；
+   - **进程与守护生命周期（`.ctrl` 反仿射不泄露）**：除根常驻 `lojita-kerneld`（每工作区唯一实例）外，一切临时测试进程、局部服务必须绑定作用域（`withLocalServer`），任务结束前显式回收并核对零残留进程与零临时目录；
+   - **老代码显式退场（`Drop: c ⇝ ⊥`）**：重构替换旧模块时先列 `Keep / Canonicalize / Drop` 搬运表，废弃文件同步 `git rm` 并全仓 `grep` 核查零旧引用，禁止新旧两套代码并存。

@@ -159,7 +159,7 @@ def runFullCompileDecls (declNames : Array Name) (baseOpts : Options := {}) : Co
     orig declNames baseOpts
 
 /-- One-time idempotent process initialization of Lean 4 C++ runtime limits & LCNF deferral hook. -/
-def initKernelLimits (stackMB : Nat := 64) (maxMemMB : Nat := 2048) : IO Unit :=
+def initKernelLimits (stackMB : Nat := 64) (maxMemMB : Nat := 4096) : IO Unit :=
   limitsInitLock.atomically do
     setRuntimeThreadStackBytes ((stackMB * 1024 * 1024).toUSize)
     setRuntimeMaxMemoryBytes ((maxMemMB * 1024 * 1024).toUSize)
