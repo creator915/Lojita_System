@@ -1,4 +1,5 @@
 import Lean
+import LojitaCtx.Ambient
 import LojitaCtx.CharClass
 import Lojita.Kernel.KernelLimits
 
@@ -37,13 +38,13 @@ private def validPart (s : String) : Bool :=
 def ordinaryPath (q : QName) : Bool :=
   match q.segments with
   | [] => false
-  | h :: t => !reservedPrefixes.contains h && !["Init", "LojitaCtx"].contains h &&
+  | h :: t => !reservedPrefixes.contains h && h != "Init" &&
+    !LojitaCtx.Ambient.isReservedContextRoot h &&
     (h :: t).all validPart
 
 def allowedImport (q : QName) : Bool :=
-  match q.segments with
-  | "LojitaCtx" :: x :: xs => (x :: xs).all validPart
-  | _ => ordinaryPath q
+  (LojitaCtx.Ambient.isContextImport q.segments && q.segments.all validPart) ||
+  ordinaryPath q
 
 structure SyntaxViolation where
   code    : String
@@ -101,6 +102,14 @@ def withImportLock {α : Type} (action : IO α) : IO α :=
   importLock.atomically do action
 
 private initialize grammarCache : Std.Mutex (Option Environment) ← Std.Mutex.new none
+
+private initialize ambientGrammarResolver : IO.Ref (Option (Array Name → IO (Option Environment))) ← IO.mkRef none
+
+/-- Register a resident ambient-grammar resolver (installed by `Driver.start`) so `parseLeanMod`
+    can parse ambient `LojitaCtx` / `Mathlib` custom notations, macros, and tactics using the
+    exact cached `Environment` of the module's declared ambient imports. -/
+def setAmbientGrammarResolver (f : Array Name → IO (Option Environment)) : IO Unit :=
+  ambientGrammarResolver.set (some f)
 
 private def grammar : IO Environment := grammarCache.atomically do
   if let some env ← get then return env
@@ -506,33 +515,71 @@ def triageSyntax (root : Syntax) : Except SyntaxViolation Unit := do
 
 /-- Pre-parser guard against unbalanced/20k-deep token chains before Pratt parsing if needed,
     combined with Lean's `parseHeader` + `parseCommand` + `triageSyntax`. -/
-private def parseSource (src : String) :
+private def parseSource (src : String) (env? : Option Environment := none) :
     IO (Except SyntaxViolation (Environment × Syntax × Array Syntax)) := do
-  let env ← grammar
   let input := mkInputContext src "<object>"
   let crlf := src.contains "\r\n"
   let original := if crlf then src.toFileMap else input.fileMap
   let restore := fun s => if crlf then restoreOriginalSpans input.fileMap original s else s
   let (header, initial, errors) ← parseHeader input
   if errors.hasErrors then return .error (← syntaxError original errors)
+  let env ← match env? with
+    | some e => pure e
+    | none =>
+      let ambImports := header.raw[2].getArgs.filterMap fun imp =>
+        let q := QName.ofName imp[4].getId
+        if LojitaCtx.Ambient.isContextImport q.segments && q.segments.all validPart then
+          some q.toLeanName
+        else
+          none
+      if !ambImports.isEmpty then
+        if let some resolve ← ambientGrammarResolver.get then
+          match ← resolve ambImports with
+          | some e => pure e
+          | none   => grammar
+        else
+          grammar
+      else
+        grammar
+  let mut parseEnv := env
+  let mut openDecls : List OpenDecl := []
   let mut state := initial
   let mut cmds := #[]
   repeat
-    let (cmd, next, log) := parseCommand input { env, options := {} } state {}
+    let (cmd, next, log) := parseCommand input { env := parseEnv, options := {}, openDecls } state {}
     let cmd := restore cmd
     if let .error v := triageSyntax cmd then return .error v
     if log.hasErrors then return .error (← syntaxError original log)
     if cmd.isOfKind ``Lean.Parser.Command.eoi then break
+    if cmd.isOfKind ``Command.open then
+      let body := cmd[1]
+      let scopedNss : List Name :=
+        if body.isOfKind ``Command.openSimple then
+          identifiersIter body[0]
+        else if body.isOfKind ``Command.openScoped then
+          identifiersIter body[1]
+        else if body.isOfKind ``Command.openHiding then
+          [body[0].getId]
+        else
+          []
+      if !scopedNss.isEmpty then
+        let exts ← Lean.scopedEnvExtensionsRef.get
+        for ns in scopedNss do
+          for ext in exts do
+            parseEnv := ext.activateScoped parseEnv ns
+          if body.isOfKind ``Command.openSimple then
+            openDecls := .simple ns [] :: openDecls
     cmds := cmds.push cmd
     state := next
   return .ok (env, restore header.raw, cmds)
 
 /-- Parse and triage a Lean source string on a dedicated 64 MiB worker thread so even extreme
     Pratt-parser operator chains (e.g. 20,000 left-associative `+` tokens) never overflow a small caller stack. -/
-private def sourceSyntax (src : String) : Except SyntaxViolation (Environment × Syntax × Array Syntax) :=
+private def sourceSyntax (src : String) (env? : Option Environment := none) :
+    Except SyntaxViolation (Environment × Syntax × Array Syntax) :=
   let runParse : IO (Except SyntaxViolation (Environment × Syntax × Array Syntax)) := do
     initKernelLimits
-    let t ← IO.asTask (prio := .dedicated) (parseSource src)
+    let t ← IO.asTask (prio := .dedicated) (parseSource src env?)
     match ← IO.wait t with
     | .ok res => return res
     | .error e => return .error ⟨"parserEnvironment", 0, toString e, none⟩
@@ -652,9 +699,10 @@ private def qualifyRefs (env : Environment) (m : LeanMod) (opened : List OpenDec
 
 /-- [DEPRECATED envelope restriction: Stage 2 Slim (c ⇝ ⊥)] Rigid v9 `namespace M ... end M`
     envelope parser; `ifaces`/`qualifyRefs` only serve legacy gluing/interface comparison. -/
-private def parseEnvelope (src : String) (ifaces : List ImportSpec) :
+private def parseEnvelope (src : String) (ifaces : List ImportSpec)
+    (env? : Option Environment := none) :
     Except SyntaxViolation (LeanMod × Array Syntax) := do
-  let (env, hdr, cmds) ← sourceSyntax src
+  let (env, hdr, cmds) ← sourceSyntax src env?
   triageSyntax hdr
   unless hdr[0].getArgs.isEmpty && hdr[1].getArgs.isEmpty do
     throw (violation "unsupportedHeader" hdr "expected ordinary imports")
@@ -663,7 +711,7 @@ private def parseEnvelope (src : String) (ifaces : List ImportSpec) :
     let q := QName.ofName imp[4].getId
     unless allowedImport q do
       throw (violation "forbiddenImport" imp s!"{q}")
-    let assumes := if q.toLeanName.getRoot == `LojitaCtx then [] else interfaces[q]?.getD []
+    let assumes := if LojitaCtx.Ambient.isContextRoot q.toLeanName.getRoot.toString then [] else interfaces[q]?.getD []
     return { imod := q, assumes : ImportSpec }
   let first := cmds[0]?.getD .missing
   let last := cmds.back?.getD .missing
@@ -696,6 +744,10 @@ private def parseEnvelope (src : String) (ifaces : List ImportSpec) :
 
 def readEnvelope (src : String) : Except SyntaxViolation (LeanMod × Array Syntax) :=
   parseEnvelope src []
+
+def readEnvelopeWithEnv (env : Environment) (src : String) :
+    Except SyntaxViolation (LeanMod × Array Syntax) :=
+  parseEnvelope src [] (some env)
 
 def parseLeanMod (src : String) : Except String LeanMod :=
   ((readEnvelope src).map Prod.fst).mapError toString

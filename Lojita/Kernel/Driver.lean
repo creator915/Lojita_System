@@ -1,3 +1,4 @@
+import LojitaCtx.Ambient
 import Lojita.Kernel.ResidentImport
 import Lojita.Kernel.KernelLimits
 import Lojita.Kernel.KernelGuard
@@ -19,15 +20,31 @@ private structure Resident where
   lib          : System.FilePath
   imports      : ImportState
   base         : Environment
+  ambientEnvs  : Std.HashMap (Array Name) Environment := {}
   modules      : Std.HashMap ModuleKey Snapshot := {}
-  parents      : Std.HashMap (Array Nat) Environment := {}
+  parents      : Std.HashMap (Array Name × Array Nat) Environment := {}
   preludeAudit : PreludeAudit := default
 
 private initialize session : IO.Ref (Option Resident) ← IO.mkRef none
 private initialize driverLock : Std.Mutex Unit ← Std.Mutex.new ()
 private initialize nextSnapshotId : IO.Ref Nat ← IO.mkRef 1
 
-private def contextImports : Array Import := #[{ module := `LojitaCtx }]
+private def isAmbientName (n : Name) : Bool :=
+  LojitaCtx.Ambient.isContextRoot n.getRoot.toString
+
+private def contextImports : Array Import :=
+  LojitaCtx.Ambient.preloadModules.toArray.map fun m => { module := m.toName }
+
+private def moduleRelPath (n : Name) (ext : String) : System.FilePath :=
+  let comps := n.components.map fun
+    | .str _ s => s
+    | .num _ i => toString i
+    | .anonymous => ""
+  match comps with
+  | [] => System.FilePath.mk ("." ++ ext)
+  | h :: t =>
+    let base := t.foldl (fun p s => p / s) (System.FilePath.mk h)
+    base.addExtension ext
 
 private partial def collectExportObjs (dir : System.FilePath) (acc : Array String) : IO (Array String) := do
   if !(← dir.pathExists) then return acc
@@ -40,13 +57,58 @@ private partial def collectExportObjs (dir : System.FilePath) (acc : Array Strin
       res := res.push p.toString
   return res
 
-private def buildPkgDepsArchive (lib : System.FilePath) (outArchive : System.FilePath) : IO (Option String) := do
+private def buildPkgDepsArchive (lib : System.FilePath) (neededMods : Array Name)
+    (outArchive : System.FilePath) (ccTimeoutSec : Nat := 30) : IO (Option String) := do
   let pkgsDir := lib / ".." / ".." / ".." / "packages"
   if !(← pkgsDir.pathExists) then return none
+  let cacheDir := lib / ".." / ".." / "pkg-obj-cache"
   let mut acc : Array String := #[]
+  let mut pkgEntries : Array (String × System.FilePath) := #[]
   for entry in ← pkgsDir.readDir do
     let irDir := entry.path / ".lake" / "build" / "ir"
-    acc ← collectExportObjs irDir acc
+    if ← irDir.pathExists then
+      pkgEntries := pkgEntries.push (entry.fileName, irDir)
+      acc ← collectExportObjs irDir acc
+  -- Compile any missing transitive package `.c` files on demand and cache under `.lake/build/pkg-obj-cache`.
+  let mut toCompile : Array (System.FilePath × System.FilePath) := #[]
+  for m in neededMods do
+    let relC := moduleRelPath m "c"
+    let relExport := moduleRelPath m "c.o.export"
+    let relObj := moduleRelPath m "o"
+    for (pkgName, irDir) in pkgEntries do
+      let cFile := irDir / relC
+      if ← cFile.pathExists then
+        let exportObj := irDir / relExport
+        if !(← exportObj.pathExists) then
+          let cachedObj := cacheDir / pkgName / relObj
+          if ← cachedObj.pathExists then
+            acc := acc.push cachedObj.toString
+          else
+            toCompile := toCompile.push (cFile, cachedObj)
+        break
+  if !toCompile.isEmpty then
+    let baseFlags := #[
+      "-O1", "-DLEAN_EXPORTING",
+      "-I", (toolchainRoot / "include").toString,
+      "-ffp-contract=off", "-ffunction-sections", "-fdata-sections"
+    ]
+    for first in [0:toCompile.size:4] do
+      let mut jobs := #[]
+      let batch := toCompile.extract first (min (first + 4) toCompile.size)
+      for (cFile, cachedObj) in batch do
+        if let some parent := cachedObj.parent then
+          IO.FS.createDirAll parent
+        let tmpObj := cachedObj.addExtension s!"{← IO.Process.getPID}.{← IO.monoNanosNow}.tmp"
+        let job ← IO.asTask (prio := .dedicated) do
+          try
+            runCcBounded (baseFlags ++ #["-c", cFile.toString, "-o", tmpObj.toString]) ccTimeoutSec
+            IO.FS.rename tmpObj cachedObj
+          finally
+            if ← tmpObj.pathExists then IO.FS.removeFile tmpObj
+        jobs := jobs.push (cachedObj.toString, job)
+      for (objPath, job) in jobs do
+        IO.ofExcept (← IO.wait job)
+        acc := acc.push objPath
   if acc.isEmpty then return none
   let res ← IO.Process.output { cmd := "ar", args := #["rcs", outArchive.toString] ++ acc }
   unless res.exitCode == 0 do
@@ -82,18 +144,6 @@ private def resident : IO Resident := do
   if let some r ← session.get then return r
   start ".lake/build/lib/lean"
 
-def preload (lib : System.FilePath := ".lake/build/lib/lean") : IO Unit :=
-  driverLock.atomically do
-    initKernelLimits
-    if let some r ← session.get then
-      unless (← IO.FS.realPath lib) == r.lib do
-        throw (IO.userError "resident library path changed")
-    else
-      discard <| start lib
-
-def close : IO Unit := driverLock.atomically do
-  session.set none
-
 private def ioChecked {α : Type} (x : Except String α) : IO α :=
   match x with
   | .ok a    => pure a
@@ -110,34 +160,113 @@ private def coreCtx (env : Environment) (opts : Options := safeElabOptions) : Co
 private def importedImages (deps : Array Snapshot) : Array (Name × ModuleData) :=
   dedupImages (deps.flatMap (·.images))
 
-private def parentEnv (deps : Array Snapshot) : IO Environment := do
+private def extraAmbientOf (base : Environment) (imports : List ImportSpec)
+    (deps : Array Snapshot) : Array Name := Id.run do
+  let mut seen : NameSet := {}
+  let mut out : Array Name := #[]
+  for d in deps do
+    for n in d.extraAmbient do
+      unless seen.contains n do
+        seen := seen.insert n
+        out := out.push n
+  for imp in imports do
+    let n := imp.imod.toLeanName
+    if isAmbientName n && (base.getModuleIdx? n).isNone && !seen.contains n then
+      seen := seen.insert n
+      out := out.push n
+  return out.qsort Name.quickLt
+
+private def ensureAmbientLoaded (mods : Array Name) : IO Resident := do
   let r ← resident
-  if deps.isEmpty then return r.base
+  let missing := mods.filter fun n => !importStateContains r.imports n
+  if missing.isEmpty then return r
+  for n in missing do
+    try
+      discard (findOLean n)
+    catch _ =>
+      throw (IO.userError s!"UNKNOWN_IMPORT: {n}")
+  let newState ← withImportLock <| withImporting do
+    unsafe enableInitializersExecution
+    let imp := missing.map ({ module := · })
+    Prod.snd <$> (importModulesCore imp).run r.imports
+  let r' : Resident := { r with imports := newState }
+  session.set (some r')
+  return r'
+
+private def ambientBaseEnv (extraAmbient : Array Name) : IO Environment := do
+  let r ← resident
+  if extraAmbient.isEmpty then return r.base
+  if let some env := r.ambientEnvs[extraAmbient]? then return env
+  let r ← ensureAmbientLoaded extraAmbient
+  let imports := contextImports ++ extraAmbient.map ({ module := · })
+  let env ← withImportLock <| withImporting do
+    unsafe enableInitializersExecution
+    finalizeImport r.imports imports safeElabOptions (trustLevel := 0)
+      (leakEnv := false) (loadExts := true)
+  session.set <| some { r with ambientEnvs := r.ambientEnvs.insert extraAmbient env }
+  return env
+
+private def installGrammarResolver : IO Unit :=
+  setAmbientGrammarResolver fun ambImports => do
+    try
+      driverLock.atomically do
+        let r ← resident
+        let sorted := (ambImports.filter fun n => (r.base.getModuleIdx? n).isNone).qsort Name.quickLt
+        let mut dedup : Array Name := #[]
+        for n in sorted do
+          if dedup.back? != some n then
+            dedup := dedup.push n
+        let env ← ambientBaseEnv dedup
+        return some env
+    catch _ =>
+      return none
+
+def preload (lib : System.FilePath := ".lake/build/lib/lean") : IO Unit :=
+  driverLock.atomically do
+    initKernelLimits
+    if let some r ← session.get then
+      unless (← IO.FS.realPath lib) == r.lib do
+        throw (IO.userError "resident library path changed")
+    else
+      discard <| start lib
+    installGrammarResolver
+
+def close : IO Unit := driverLock.atomically do
+  session.set none
+
+private def parentEnv (extraAmbient : Array Name) (deps : Array Snapshot) : IO Environment := do
+  if deps.isEmpty then return ← ambientBaseEnv extraAmbient
+  let r ← resident
   let ids := deps.map (·.id)
-  if let some env := r.parents[ids]? then return env
-  let imports := contextImports ++ deps.map (fun d => { module := d.mod.modName.toLeanName })
+  let key := (extraAmbient, ids)
+  if let some env := r.parents[key]? then return env
+  let r ← ensureAmbientLoaded extraAmbient
+  let imports := contextImports ++ extraAmbient.map ({ module := · }) ++
+    deps.map (fun d => { module := d.mod.modName.toLeanName })
   let env ← withImportLock <| withImporting do
     unsafe enableInitializersExecution
     importResidentImages r.imports (importedImages deps) imports safeElabOptions
-  session.set <| some { r with parents := r.parents.insert ids env }
+  session.set <| some { r with parents := r.parents.insert key env }
   return env
 
 private def contextClosure (base : Environment) (imports : List ImportSpec)
     (deps : Array Snapshot) : Except String NameSet := do
   let mut names := deps.foldl (fun acc d => acc ++ d.contextModules) ({} : NameSet)
-  let mut todo := imports.map (·.imod.toLeanName)
+  let mut todo := imports.filterMap fun i =>
+    let n := i.imod.toLeanName
+    if isAmbientName n then some n else none
   repeat
     let n :: rest := todo | break
     todo := rest
-    if n.getRoot != `LojitaCtx || names.contains n then continue
+    if n.getRoot == `Init || names.contains n then continue
     let some idx := base.getModuleIdx? n | throw s!"UNKNOWN_IMPORT: {n}"
     names := names.insert n
     todo := (base.header.moduleData[idx.toNat]!.imports.map (·.module)).toList ++ todo
   return names
 
-/-- Verify that every `LojitaCtx.*` constant referenced by declarations newly elaborated in `m`
+/-- Verify that every ambient-context constant referenced by declarations newly elaborated in `m`
     comes from a module in `m`'s declared `import` closure (`contextModules`), preventing silent
-    leakage through the preloaded resident `r.base` environment. -/
+    leakage through the preloaded resident environment. -/
 private def verifyContextImports (env : Environment) (baseEnv : Environment)
     (constants : Array Name) (contextModules : NameSet) : Except String Unit := do
   let inherited := baseEnv.checked.get.constants
@@ -146,7 +275,7 @@ private def verifyContextImports (env : Environment) (baseEnv : Environment)
     let some info := env.find? n | continue
     for used in info.getUsedConstantsAsSet do
       if let some origin := moduleOf? env used then
-        if origin.getRoot == `LojitaCtx && !contextModules.contains origin then
+        if isAmbientName origin && !contextModules.contains origin then
           throw s!"UNDECLARED_IMPORT: {origin} used by {n}"
 
 private def explicitAxioms (m : LeanMod) (cmds : Array Syntax) : NameSet := Id.run do
@@ -162,18 +291,21 @@ private def elaborate (m : LeanMod) (deps : Array Snapshot) : IO Snapshot := do
   let r ← resident
   let key : ModuleKey := { mod := m, dependencies := deps.map (·.id) }
   if let some snap := r.modules[key]? then return snap
+  let extraAmbient := extraAmbientOf r.base m.imports deps
+  let ambBase ← ambientBaseEnv extraAmbient
   let src := renderLeanMod m
-  let (parsed, cmds) ← ioChecked ((readEnvelope src).mapError toString)
+  let (parsed, cmds) ← ioChecked ((readEnvelopeWithEnv ambBase src).mapError toString)
   unless parsed.modName == m.modName && parsed.imports.map (·.imod) == m.imports.map (·.imod) do
     throw (IO.userError "namespaceEnvelope: inconsistent module metadata")
-  let ctxMods ← ioChecked (contextClosure r.base parsed.imports deps)
-  let base ← parentEnv deps
+  let ctxMods ← ioChecked (contextClosure ambBase parsed.imports deps)
+  let base ← parentEnv extraAmbient deps
   let explicit := explicitAxioms parsed cmds
   let staged := deps.any (fun d => d.axioms.any (!trustedBaseAxioms.contains ·)) || !explicit.isEmpty
   let elabRes ← elabCommandsGuarded (base.setMainModule parsed.modName.toLeanName) src cmds staged
   let env := elabRes.env
   let constants := env.checked.get.constants.foldStage2 (fun a n _ => a.push n) #[]
-  let (axs, preludeAudit) ← ioChecked (auditRoots env constants (some r.base) r.preludeAudit)
+  let r ← resident
+  let (axs, preludeAudit) ← ioChecked (auditRoots env constants (some ambBase) r.preludeAudit)
   if staged then
     for n in constants do
       if isNoncomputable env n && (env.find? n).any (· matches .defnInfo _) then
@@ -194,7 +326,7 @@ private def elaborate (m : LeanMod) (deps : Array Snapshot) : IO Snapshot := do
   let id ← nextSnapshotId.modifyGet fun i => (i, i + 1)
   let snap : Snapshot := {
     id, mod := parsed, env, axioms := axs, declaredAxioms := declared
-    constants, contextModules := ctxMods, images, largeFuelDefs := elabRes.largeFuelDefs
+    constants, contextModules := ctxMods, extraAmbient, images, largeFuelDefs := elabRes.largeFuelDefs
   }
   session.set (some { r with preludeAudit, modules := r.modules.insert key snap })
   return snap
@@ -208,7 +340,7 @@ private partial def visit (mods : NameMap LeanMod) (path : NameSet) (n : Name) :
   let some m := mods.find? n | throw (IO.userError s!"UNKNOWN_IMPORT: {n}")
   let mut deps := #[]
   for i in m.imports do
-    unless i.imod.toLeanName.getRoot == `LojitaCtx do
+    unless isAmbientName i.imod.toLeanName do
       deps := deps.push (← visit mods (path.insert n) i.imod.toLeanName)
   let snap ← elaborate m deps
   modify fun (b, topo) => (b.insert n snap, topo.push snap)
@@ -298,7 +430,7 @@ def compileVerifiedExeWithReport (deps : List LeanMod) (entry : QName)
     for snap in topoSnaps do
       let modName := snap.env.mainModule
       let userDeps := snap.mod.imports.filterMap fun imp =>
-        if imp.imod.toLeanName.getRoot == `LojitaCtx then none
+        if isAmbientName imp.imod.toLeanName then none
         else some imp.imod.toLeanName
       let cPath := dir / s!"module-{snap.id}.c"
       let envForC ← if userDeps.isEmpty then do
@@ -308,12 +440,13 @@ def compileVerifiedExeWithReport (deps : List LeanMod) (entry : QName)
         else do
           -- Upstream user modules exist: import their compiled `ModuleData` (with `.impure` IR)
           let upImgs := dedupImages (userDeps.toArray.flatMap fun dn => (compiledImages.find? dn).getD #[])
-          let imports := contextImports ++ userDeps.toArray.map ({ module := · })
+          let imports := contextImports ++ snap.extraAmbient.map ({ module := · }) ++
+            userDeps.toArray.map ({ module := · })
           let base ← withImportLock <| withImporting do
             unsafe enableInitializersExecution
             importResidentImages r.imports upImgs imports codeGenOptions
           let src := renderLeanMod snap.mod
-          let (_, cmds) ← ioChecked ((readEnvelope src).mapError toString)
+          let (_, cmds) ← ioChecked ((readEnvelopeWithEnv base src).mapError toString)
           let elabRes ← elabCommandsGuarded (base.setMainModule modName) src cmds false codeGenOptions
           let cSrc ← (Compiler.LCNF.emitC modName).toIO' (coreCtx elabRes.env codeGenOptions) { env := elabRes.env }
           IO.FS.writeFile cPath cSrc
@@ -326,7 +459,8 @@ def compileVerifiedExeWithReport (deps : List LeanMod) (entry : QName)
     -- Only the trusted wrapper imports the Linux interpreter.
     let ownerName := owner.env.mainModule
     let ownerImgs := (compiledImages.find? ownerName).getD owner.images
-    let wrapperImports := contextImports ++ #[{ module := ownerName }, { module := `Lojita.Runtime.WorldRunner }]
+    let wrapperImports := contextImports ++ owner.extraAmbient.map ({ module := · }) ++
+      #[{ module := ownerName }, { module := `Lojita.Runtime.WorldRunner }]
     let mainBase ← withImportLock <| withImporting do
       unsafe enableInitializersExecution
       let state ← Prod.snd <$> (importModulesCore #[{ module := `Lojita.Runtime.WorldRunner }]).run r.imports
@@ -344,7 +478,8 @@ def compileVerifiedExeWithReport (deps : List LeanMod) (entry : QName)
     let report := topoSnaps.zipIdx.map fun (s, idx) =>
       (s.env.mainModule, (built[idx]?.map Prod.snd).getD "-O2")
 
-    let pkgLibArgs ← match ← buildPkgDepsArchive r.lib (dir / "libpkgdeps.a") with
+    let neededMods := mainRes.env.header.modules.map (·.module)
+    let pkgLibArgs ← match ← buildPkgDepsArchive r.lib neededMods (dir / "libpkgdeps.a") ccTimeoutSec with
       | some a => pure #[a]
       | none   => pure #[]
     let stage := outBin.addExtension s!"{← IO.Process.getPID}.{← IO.monoNanosNow}.tmp"

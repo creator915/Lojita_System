@@ -3,6 +3,7 @@ import Lean.Compiler.CSimpAttr
 import Lean.Compiler.ExportAttr
 import Lean.Compiler.Old
 import Lean.Meta.Constructions.CtorIdx
+import LojitaCtx.Ambient
 
 namespace Lojita.Kernel
 open Lean
@@ -79,11 +80,12 @@ def auditRoots (env : Environment) (roots : Array Name) (base : Option Environme
       throw s!"UNSAFE_VIOLATION: {n}"
     if [`IO, `EIO, `BaseIO].contains n.getRoot then
       throw s!"EFFECT_VIOLATION: {n}"
-    let isPrelude := (moduleOf? env n).any fun m => m.getRoot == `Init
+    let isTrustedNative := (moduleOf? env n).any fun m =>
+      LojitaCtx.Ambient.isTrustedNativeRoot m.getRoot.toString
     let override := (Compiler.getImplementedBy? env n).any fun impl =>
       !(impl == n.str "_impl" && nativeCtorIdx env impl)
     let hasExport := (Lean.getExportNameFor? env n).isSome
-    if !isPrelude && (isExtern env n || override || hasExport ||
+    if !isTrustedNative && (isExtern env n || override || hasExport ||
         Compiler.hasCSimpAttribute env n || (Compiler.CSimp.ext.getState env).map.contains n) then
       throw s!"NATIVE_OVERRIDE_VIOLATION: {n}"
     if info matches .axiomInfo _ then

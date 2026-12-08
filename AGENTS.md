@@ -4,7 +4,7 @@
 
 ## 1. 根常驻编译器服务（`lojita-kerneld`）强制准则
 
-`lojita-kerneld` 是挂载在 Lojita System 根上的**唯一元层常驻编译器与已验证静态编译服务**，只履行编译器本职：常驻预加载 `Init + Std + LojitaCtx`、防爆分流与公理审计（`SyntaxTriage` / `ElabGuard` / `AxiomGuard` / `CompileGuard`）、单调认知印章账本 `SealLedger`、显式高速闭项求值通道（`GroundEval` / 受控字节码）与内容寻址仓库 `TreeCAS`。
+`lojita-kerneld` 是挂载在 Lojita System 根上的**唯一元层常驻编译器与已验证静态编译服务**，只履行编译器本职：按 [`LojitaCtx/Ambient.lean`](./LojitaCtx/Ambient.lean) 声明的语境配置常驻预加载 `LojitaCtx` 并按需动态加载缓存 `Mathlib.*` / `Batteries.*` / `Std.*` 子模块、防爆分流与公理审计（`SyntaxTriage` / `ElabGuard` / `AxiomGuard` / `CompileGuard`）、单调认知印章账本 `SealLedger`、显式高速闭项求值通道（`GroundEval` / 受控字节码）与内容寻址仓库 `TreeCAS`。
 
 - **物理隔离端点（锁定当前工作区，严禁触碰历史目录）**：
   - 工作区根目录：`/root/Documents/Codex/handoffs/CodeTransport-730010e3/lojita-clean-next`
@@ -35,8 +35,9 @@
      # 5. 显式高性能闭项求值通道（GroundEval / 受控字节码，与内核 TCB 明确分离）
      .lake/build/bin/lojita-kernel-cli eval-fast [--dep dep.lean ...] <main.lean> <Decl.QName>
      ```
-  3. **程序内（`Harness` 及子进程）调用入口**：
-     - 客体层程序（包括 `Harness` 自身与并发 Worker）**只能 `import LojitaCtx.*`**（严禁放开 `import Lean` 或 `import Lojita`）；
+  3. **程序内（`Harness` 及子进程）调用与语境导入规范**：
+     - 客体层程序（包括 `Harness` 自身与并发 Worker）**只能导入 `LojitaCtx.Ambient` 声明的语境子模块**（`LojitaCtx.*`、`Mathlib.<Sub>.*`、`Batteries.<Sub>.*`、`Std.<Sub>.*`；禁止裸 `import Mathlib` 防止 OOM，严禁 `import Lean` / `import Lojita` 或伪造保留命名空间）；
+     - 增减语境根、常驻预热集或受审运行时优化根一律修改声明式语境配置 [`LojitaCtx/Ambient.lean`](./LojitaCtx/Ambient.lean)；
      - 通过 `LojitaCtx.Oracle.PosixFunctor` 的零 `fuel` 冻结 IO 状态机 `runOverUnixOracle` / `ipcCallMachine`（使用 `.netCap` + `.fdIoCap`）连接 `.lojita/kerneld.sock` 验题，使用 `.procCap` 派生子进程。
   4. **元层隔离铁律**：
      - 严禁对元层做在线热替换；

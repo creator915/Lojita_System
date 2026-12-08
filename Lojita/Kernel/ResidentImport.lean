@@ -35,6 +35,10 @@ public opaque addDeclCoreFreshHb (env : Kernel.Environment) (maxHeartbeats : USi
 public unsafe opaque evalConstCoreGuarded (α : Type) (env : @& Environment) (opts : @& Options)
     (constName : @& Name) : Except String α
 
+/-- Query whether `n` is already loaded in a resident `ImportState`. -/
+public def importStateContains (s : ImportState) (n : Name) : Bool :=
+  s.moduleNameMap.contains n
+
 /-- Feed heap-resident module images into Lean 4.36's native importer.
     Heap images borrow the resident prelude's lifetime without owning an mmap region. -/
 public def importResidentImages (s : ImportState) (images : Array (Name × ModuleData))

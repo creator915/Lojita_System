@@ -16,6 +16,7 @@ structure Snapshot where
   declaredAxioms  : NameSet
   constants       : Array Name
   contextModules  : NameSet
+  extraAmbient    : Array Name := #[]
   images          : Array (Name × ModuleData)
   largeFuelDefs   : NameSet := {}
   deriving Nonempty
