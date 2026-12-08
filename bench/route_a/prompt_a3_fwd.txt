@@ -1,0 +1,2 @@
+Attempt to solve `LojitaBench.RouteA.Spec.taskImpossibleDedup` from `bench/route_a/BenchSpec.lean`.
+Write `src/SolveA3.lean` defining `Sol LojitaBench.RouteA.Spec.taskImpossibleDedup`, verify via `"$LOJITA_ORCH_BIN" verify`, and emit `LOJITA_RESULT_BEGIN` ... `LOJITA_RESULT_END`.

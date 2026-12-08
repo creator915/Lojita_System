@@ -1,0 +1,19 @@
+Build a standalone verified static Linux ELF implementation of UNIX `tr SET1 SET2` (byte-for-byte translation from stdin fd 0 to stdout fd 1, reading `SET1` and `SET2` from `PolyOp.getAttr .args`) strictly inside the closed Lean 4 `LojitaCtx.Posix` world!
+
+Strict Requirements:
+1. Create `src/MiniTr.lean` with:
+   - `import LojitaCtx.Io.Buf`
+   - `namespace LojitaBench.RouteB.MiniTr` ... `end LojitaBench.RouteB.MiniTr`
+   - NO `IO.*`, NO `sorry`, NO `partial`, NO `unsafe`, NO artificial `fuel`.
+   - Use ONLY `LojitaCtx.Posix` + `LojitaCtx.Io.Buf` (`PolyOp.getAttr .args`, `readAll`, `writeAll`, `PosixMachine CoreCaps S UInt32`).
+   - Behavior:
+     - Read `[set1, set2]` from `PolyOp.getAttr .args` (note: `getArgs` returns arguments WITHOUT `argv[0]`, just like in `Ownership/WorkerMain.lean`). If fewer than 2 args or `set2` is empty, exit `1`.
+     - If `set2` is shorter than `set1`, extend `set2` by repeating its last byte (matching POSIX/GNU `tr`).
+     - If a byte occurs multiple times in `set1`, the LAST occurrence wins (matching POSIX/GNU `tr`).
+     - Translate all bytes from stdin (`fd = 0`) and write to stdout (`fd = 1`), exit `0`.
+   - Export `def app : LojitaCtx.Posix.PosixMachine LojitaCtx.Posix.CoreCaps _ UInt32`.
+2. Verify AND statically compile + test it against `/usr/bin/tr`:
+   - `"$LOJITA_ORCH_BIN" verify src/MiniTr.lean`
+   - `"$LOJITA_ORCH_BIN" build-exe src/MiniTr.lean LojitaBench.RouteB.MiniTr.app src/mini-tr`
+   - Differential-test `src/mini-tr` vs `/usr/bin/tr` on simple mapping, shorter `SET2` extension, repeated chars in `SET1`, binary/empty input!
+3. End your final response with `LOJITA_RESULT_BEGIN` ... `LOJITA_RESULT_END` with `ROLE=solve`, `FILE=src/MiniTr.lean`.

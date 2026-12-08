@@ -1,5 +1,4 @@
 import LojitaCtx.ColoredPolycategory
-import Mathlib.Logic.Equiv.Sum
 
 /-!
 # 常驻交互服务底世界 `T0` 蓝图（`LojitaCtx.Oracle.Base`）
@@ -15,7 +14,7 @@ import Mathlib.Logic.Equiv.Sum
   `ProChain` / `evalChain` / `evalChainAux`（多步虚箭头链及其切消求值）、
   `VirtualCell`（虚装备有向 2-胞腔 / 抽象解释精化见证）。
 
-## 结构总览（零自造电路类型，双射直接复用 Mathlib `Equiv`）
+## 结构总览（零 Mathlib / 零 `Lean.*` 依赖，内置极简双射 `Bij`）
 1. **四端口交互底世界 `ServiceBase`**（1 层纯单点 `ColoredPolycategory.ofType`）：
    - 底颜色 `ServicePort := { ctrl, srv, req, resp }`；
    - 原子多箭头 `ServiceOp`：`step : (srv, req) → (resp, srv)`（`2 → 2` 交互步）、
@@ -129,15 +128,79 @@ def frameMonoPro (ctx : Boundary.{0, 0} ServicePort) :
 def reindexPro (b₁ b₂ : Boundary.{0, 0} ServicePort) : Proarrow.{0, 0} ServiceTree ServiceTree :=
   .mk PUnit (fun _ => .base (b₁, b₂))
 
-/-- 保持端口颜色的边界同构证书（直接复用 Mathlib `Equiv`）。 -/
+/-- 极简零依赖双射（替代 `Mathlib.Logic.Equiv.Sum`，避免运行期底座污染 `Lean.*` / `Mathlib.*`，
+    同时命名 `Bij` 以避免与用户显式导入的 Mathlib `Equiv` 冲突）。 -/
+structure Bij.{u, v} (α : Sort u) (β : Sort v) where
+  toFun     : α → β
+  invFun    : β → α
+  left_inv  : ∀ a, invFun (toFun a) = a
+  right_inv : ∀ b, toFun (invFun b) = b
+
+instance Bij.instCoeFun.{u, v} {α : Sort u} {β : Sort v} : CoeFun (Bij.{u, v} α β) (fun _ => α → β) where
+  coe e := e.toFun
+
+namespace Bij
+
+def refl.{u} (α : Sort u) : Bij.{u, u} α α where
+  toFun     := id
+  invFun    := id
+  left_inv  := fun _ => rfl
+  right_inv := fun _ => rfl
+
+def symm.{u, v} {α : Sort u} {β : Sort v} (e : Bij.{u, v} α β) : Bij.{v, u} β α where
+  toFun     := e.invFun
+  invFun    := e.toFun
+  left_inv  := e.right_inv
+  right_inv := e.left_inv
+
+def trans.{u, v, w} {α : Sort u} {β : Sort v} {γ : Sort w}
+    (e₁ : Bij.{u, v} α β) (e₂ : Bij.{v, w} β γ) : Bij.{u, w} α γ where
+  toFun     := fun a => e₂.toFun (e₁.toFun a)
+  invFun    := fun c => e₁.invFun (e₂.invFun c)
+  left_inv  := fun a => by rw [e₂.left_inv, e₁.left_inv]
+  right_inv := fun c => by rw [e₁.right_inv, e₂.right_inv]
+
+theorem apply_symm_apply.{u, v} {α : Sort u} {β : Sort v} (e : Bij.{u, v} α β) (b : β) :
+    e (e.symm b) = b :=
+  e.right_inv b
+
+theorem symm_apply_apply.{u, v} {α : Sort u} {β : Sort v} (e : Bij.{u, v} α β) (a : α) :
+    e.symm (e a) = a :=
+  e.left_inv a
+
+theorem injective.{u, v} {α : Sort u} {β : Sort v} (e : Bij.{u, v} α β)
+    {a₁ a₂ : α} (h : e a₁ = e a₂) : a₁ = a₂ := by
+  have h' := congrArg e.invFun h
+  rw [e.left_inv, e.left_inv] at h'
+  exact h'
+
+def sumCongr.{u₁, u₂, v₁, v₂} {α₁ : Type u₁} {α₂ : Type u₂} {β₁ : Type v₁} {β₂ : Type v₂}
+    (e₁ : Bij α₁ β₁) (e₂ : Bij α₂ β₂) :
+    Bij (α₁ ⊕ α₂) (β₁ ⊕ β₂) where
+  toFun
+    | .inl a => .inl (e₁.toFun a)
+    | .inr a => .inr (e₂.toFun a)
+  invFun
+    | .inl b => .inl (e₁.invFun b)
+    | .inr b => .inr (e₂.invFun b)
+  left_inv
+    | .inl a => congrArg Sum.inl (e₁.left_inv a)
+    | .inr a => congrArg Sum.inr (e₂.left_inv a)
+  right_inv
+    | .inl b => congrArg Sum.inl (e₁.right_inv b)
+    | .inr b => congrArg Sum.inr (e₂.right_inv b)
+
+end Bij
+
+/-- 保持端口颜色的边界同构证书（零 Mathlib 依赖，使用 `Bij`）。 -/
 structure PortIso (b₁ b₂ : Boundary.{0, 0} ServicePort) where
-  bij   : b₁.1 ≃ b₂.1
+  bij   : Bij b₁.1 b₂.1
   ports : ∀ i, b₁.2 i = b₂.2 (bij i)
 
 namespace PortIso
 
 def refl (b : Boundary.{0, 0} ServicePort) : PortIso b b where
-  bij   := Equiv.refl b.1
+  bij   := Bij.refl b.1
   ports := fun _ => rfl
 
 def symm {b₁ b₂ : Boundary.{0, 0} ServicePort} (iso : PortIso b₁ b₂) : PortIso b₂ b₁ where
@@ -153,7 +216,7 @@ def trans {b₁ b₂ b₃ : Boundary.{0, 0} ServicePort}
 def parCongr {b₁ b₁' b₂ b₂' : Boundary.{0, 0} ServicePort}
     (iso₁ : PortIso b₁ b₁') (iso₂ : PortIso b₂ b₂') :
     PortIso (parallelBoundary b₁ b₂) (parallelBoundary b₁' b₂') where
-  bij   := Equiv.sumCongr iso₁.bij iso₂.bij
+  bij   := Bij.sumCongr iso₁.bij iso₂.bij
   ports
     | .inl i => iso₁.ports i
     | .inr j => iso₂.ports j
@@ -246,7 +309,7 @@ def projCtrl : ColorMap.{0, 0} ServiceTree BoolTree :=
 
 /-- 单条多箭头守恒 `.ctrl`：输入与输出的 `.ctrl` 端口间存在双射。 -/
 def ArrowConservesCtrl (a : PolyArrow ServiceTree.subColor ServiceTree.subColor) : Prop :=
-  Nonempty (CtrlPorts a.edge.1 ≃ CtrlPorts a.edge.2)
+  Nonempty (Bij (CtrlPorts a.edge.1) (CtrlPorts a.edge.2))
 
 /-- 虚箭头整体守恒 `.ctrl`。 -/
 def ProConservesCtrl : Proarrow.{0, 0} ServiceTree ServiceTree → Prop
@@ -263,7 +326,7 @@ def ctrlConservingImage : Proarrow.{0, 0} ServiceTree ServiceTree → Proarrow.{
           (fun ⟨k, _⟩ => .base (Hyperedge.map isCtrl isCtrl (het k).edge))
 
 private def ctrlParallelEquiv (b₁ b₂ : Boundary.{0, 0} ServicePort) :
-    CtrlPorts (parallelBoundary b₁ b₂) ≃ CtrlPorts b₁ ⊕ CtrlPorts b₂ where
+    Bij (CtrlPorts (parallelBoundary b₁ b₂)) (CtrlPorts b₁ ⊕ CtrlPorts b₂) where
   toFun     | ⟨.inl i, h⟩ => .inl ⟨i, h⟩ | ⟨.inr j, h⟩ => .inr ⟨j, h⟩
   invFun    | .inl ⟨i, h⟩ => ⟨.inl i, h⟩ | .inr ⟨j, h⟩ => ⟨.inr j, h⟩
   left_inv  | ⟨.inl _, _⟩ => rfl | ⟨.inr _, _⟩ => rfl
@@ -279,7 +342,7 @@ private theorem serviceBasePro_conservesCtrl : ProConservesCtrl serviceBasePro :
 
 private theorem companion_id_conservesCtrl :
     ProConservesCtrl (companion (ColorMap.id ServiceTree)) :=
-  fun _ => ⟨Equiv.refl _⟩
+  fun _ => ⟨Bij.refl _⟩
 
 private theorem frameMonoPro_conservesCtrl (ctx : Boundary.{0, 0} ServicePort)
     {P : Proarrow.{0, 0} ServiceTree ServiceTree} (hP : ProConservesCtrl P) :
@@ -289,7 +352,7 @@ private theorem frameMonoPro_conservesCtrl (ctx : Boundary.{0, 0} ServicePort)
       intro k
       rcases hP k with ⟨e⟩
       exact ⟨(ctrlParallelEquiv ctx (het k).edge.1)
-        |>.trans (Equiv.sumCongr (Equiv.refl _) e)
+        |>.trans (Bij.sumCongr (Bij.refl _) e)
         |>.trans (ctrlParallelEquiv ctx (het k).edge.2).symm⟩
 
 private theorem reindexPro_conservesCtrl {b₁ b₂ : Boundary.{0, 0} ServicePort}
@@ -437,7 +500,7 @@ def validChain_sound {ch : ProChain.{0, 0} ServiceTree ServiceTree}
 
 private def ctrlPortsOfBoolEq {b₁ b₂ : Boundary.{0, 0} ServicePort}
     (h : Boundary.map isCtrl b₁ = Boundary.map isCtrl b₂) :
-    CtrlPorts b₁ ≃ CtrlPorts b₂ := by
+    Bij (CtrlPorts b₁) (CtrlPorts b₂) := by
   cases b₁ with | mk I₁ f₁ =>
   cases b₂ with | mk I₂ f₂ =>
   dsimp only [Boundary.map] at h

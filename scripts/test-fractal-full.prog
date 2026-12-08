@@ -1,0 +1,230 @@
+# Full-Feature Lojita System Fractal E2E Test (0% Bash, Pure 11-Tool Psi Surface)
+# Exercises ALL mechanisms in <15 min:
+#   1. Persistent child delegation (psi_wake fresh -> nodes/parser, nodes/agg)
+#   2. Parallel forward vs backward psi_race + Coupled ⊢ [⊥] refutation + group -SIGKILL
+#   3. Permanent refutation short-circuit (BLOCKED on premise BadCoupled)
+#   4. Local seal preservation + assembly via LojitaKernel.Kernel.realizes_vcomp
+#   5. Static Linux ELF compilation (psi_build_exe, ~7MB slim ELF) + live psi_run_exe test
+#   6. Persistent root & child resume (mode=resume) + transportPro V2 migration + V2 ELF
+
+set ROOT .lojita/fractal-full-run/root
+
+rm-tree .lojita/fractal-full-run
+mkdir .lojita/fractal-full-run
+node-init ${ROOT}
+
+echo === [0] Ping resident lojita-kerneld ===
+ping
+
+echo === [1] Write Read-Only SystemSpec (V1) & SystemSpecV2 ===
+write-file ${ROOT}/spec/SystemSpec.lean END_SPEC1
+import LojitaCtx.Posix.Types
+import LojitaKernel.Kernel
+
+namespace FractalBench.SystemSpec
+open LojitaCtx.Posix LojitaKernel.Kernel
+
+def natToAscii (n : Nat) : Bytes :=
+  let rec go (k : Nat) (acc : Bytes) : Bytes :=
+    if h : k < 10 then UInt8.ofNat (48 + k) :: acc
+    else go (k / 10) (UInt8.ofNat (48 + k % 10) :: acc)
+  termination_by k
+  go n []
+
+def intToAscii : Int → Bytes
+  | .ofNat n   => natToAscii n
+  | .negSucc n => 45 :: natToAscii (n + 1)
+
+def ValidKey (k : Bytes) : Prop :=
+  k ≠ [] ∧ k.head? ≠ some 35 ∧ (61 ∉ k) ∧ (10 ∉ k) ∧ (13 ∉ k)
+
+def taskParser : Task.{0} :=
+  ⟨Bytes → Option (Bytes × Int),
+   fun _ => True,
+   fun parse =>
+     parse [] = none ∧
+     (∀ rest, parse (35 :: rest) = none) ∧
+     (∀ k v, ValidKey k → parse (k ++ [61] ++ intToAscii v) = some (k, v))⟩
+
+def taskBadCoupled : Task.{0} :=
+  Coupled (I := Bool)
+    (fun b =>
+      if b then ⟨List Int → Int, fun _ => True, fun f => f [] = 0 ∧ ∀ x xs, f (x :: xs) = x + f xs⟩
+      else ⟨List Int → Int, fun _ => True, fun g => g [] = 1⟩)
+    ⟨List Int → Int, fun _ => True, fun h => h [] = 0 ∧ h [] = 1⟩
+    (fun cs => cs true)
+
+def sumVals (xs : List (Bytes × Int)) : Int :=
+  (xs.map Prod.snd).foldl (· + ·) 0
+
+def AggSpec (xs : List (Bytes × Int)) (res : Nat × Int × Option Int) : Prop :=
+  res.1 = xs.length ∧
+  res.2.1 = sumVals xs ∧
+  match res.2.2 with
+  | none => xs = []
+  | some m => (∃ p ∈ xs, p.2 = m) ∧ (∀ p ∈ xs, p.2 ≤ m)
+
+def taskAggValid : Task.{0} :=
+  ⟨List (Bytes × Int) → (Nat × Int × Option Int),
+   fun _ => True,
+   fun agg => ∀ xs, AggSpec xs (agg xs)⟩
+
+def splitLines (bs : Bytes) : List Bytes :=
+  let rec go (rem cur : Bytes) (acc : List Bytes) : List Bytes :=
+    match rem with
+    | [] => (cur.reverse :: acc).reverse
+    | 10 :: rest => go rest [] (cur.reverse :: acc)
+    | 13 :: rest => go rest cur acc
+    | b :: rest => go rest (b :: cur) acc
+  go bs [] []
+
+def taskPipelineV1 : Task.{0} :=
+  ⟨Bytes → (Nat × Int × Option Int),
+   fun _ => True,
+   fun run =>
+     ∃ (parse : Bytes → Option (Bytes × Int)) (agg : List (Bytes × Int) → Nat × Int × Option Int),
+       taskParser.Spec parse ∧ taskAggValid.Spec agg ∧
+       ∀ raw, run raw = agg ((splitLines raw).filterMap parse)⟩
+
+end FractalBench.SystemSpec
+END_SPEC1
+
+write-file ${ROOT}/spec/SystemSpecV2.lean END_SPEC2
+import LojitaCtx.Posix.Types
+import LojitaKernel.Kernel
+import FractalBench.SystemSpec
+
+namespace FractalBench.SystemSpecV2
+open LojitaCtx.Posix LojitaKernel.Kernel FractalBench.SystemSpec
+
+def isPublicEntry (p : Bytes × Int) : Bool :=
+  p.1.head? != some 95 -- filter out '_' internal keys
+
+def taskAggV2 : Task.{0} :=
+  ⟨List (Bytes × Int) → (Nat × Int × Option Int),
+   fun _ => True,
+   fun agg => ∀ xs, AggSpec (xs.filter isPublicEntry) (agg xs)⟩
+
+end FractalBench.SystemSpecV2
+END_SPEC2
+
+verify --dep LojitaKernel/Kernel.lean ${ROOT}/spec/SystemSpec.lean
+verify --dep LojitaKernel/Kernel.lean --dep ${ROOT}/spec/SystemSpec.lean ${ROOT}/spec/SystemSpecV2.lean
+
+echo === [2] Stage 1: Root Persistent Node (Fractal Wake + Race/Refute + ELF Build + Live Run) ===
+write-file ${ROOT}/spec/prompt_stage1.txt END_PROMPT1
+Build and verify the `LojitaLogAgg` streaming KV log aggregator using Lojita System's FULL fractal workflow (100% pure Psi MCP tools, zero shell).
+
+Read `spec/SystemSpec.lean` first using `psi_read_file`.
+Note: Do NOT import `Mathlib.*` or `Lean.*` in these runtime modules so that `psi_build_exe` produces a fast ~7MB slim static ELF in ~2 seconds! (Use only `Init`, `LojitaCtx.*`, `LojitaKernel.Kernel`, and local modules.)
+
+You MUST complete ALL 5 steps in order:
+
+### Step 1: Fractal Persistent Child Node 1 (`nodes/parser`)
+Call `psi_wake` with:
+- `node_rel`: `"nodes/parser"`
+- `task_key`: `"ParserV1"`
+- `mode`: `"fresh"`
+- `deps`: `["LojitaKernel/Kernel.lean", "spec/SystemSpec.lean"]`
+- `prompt`: Instruct the child node to create `src/Parser.lean` (`namespace FractalBench.Parser`) implementing a total computable parser (no `Mathlib.*`, no `sorry`, no `partial`) and proving `def solParser : LojitaKernel.Kernel.Sol FractalBench.SystemSpec.taskParser` + `def seqParser : LojitaKernel.Kernel.SeqPro.{0} := LojitaKernel.Kernel.solvePro _ solParser`. The parser must handle optional `-` sign and decimal digits (e.g. `a=10`, `b=-3`, `_tmp=99`), return `none` on empty/comment (`#...`)/malformed lines (e.g. `invalid` with no `=` or non-digit value), and pass `psi_verify` before returning `FILE=src/Parser.lean`.
+
+### Step 2: Parallel Forward vs. Backward `psi_race` on `taskBadCoupled` + Short-Circuit Proof
+Call `psi_race` with:
+- `task_key`: `"BadCoupled"`
+- `deps`: `["LojitaKernel/Kernel.lean", "spec/SystemSpec.lean"]`
+- `timeout_ms`: `240000`
+- `branches`: TWO concurrent empty branches (`kind: "empty"`):
+  1. `name`: `"fwd_solve"`, `role`: `"solve"`, `prompt`: Ask it to try constructing `Sol FractalBench.SystemSpec.taskBadCoupled` in `src/TryBad.lean` and verify via `psi_verify` (it will get stuck or be preempted).
+  2. `name`: `"bwd_refute"`, `role`: `"refute"`, `witness`: `"FractalBench.RefuteBad.refuteBadCoupled"`, `spec_type`: `"LojitaKernel.Kernel.Sol FractalBench.SystemSpec.taskBadCoupled"`, `prompt`: Ask it to write `src/RefuteBad.lean` (`namespace FractalBench.RefuteBad`) proving `theorem refuteBadCoupled : LojitaKernel.Kernel.Sol FractalBench.SystemSpec.taskBadCoupled → False`, self-verify via `psi_verify_refute`, and return `ROLE=refute`, `FILE=src/RefuteBad.lean`, `WITNESS=FractalBench.RefuteBad.refuteBadCoupled`.
+Confirm `psi_race` returns `WON_REFUTED`!
+Then immediately verify the permanent refutation short-circuit by calling `psi_wake` with `node_rel="nodes/dead_check"`, `task_key="DownstreamDead"`, `premises=["BadCoupled"]`, `prompt="should never run"` and confirm it returns `BLOCKED refuted_key=BadCoupled`!
+
+### Step 3: Fractal Persistent Child Node 2 (`nodes/agg`) — Preserving `nodes/parser`
+Call `psi_wake` with:
+- `node_rel`: `"nodes/agg"`
+- `task_key`: `"AggV1"`
+- `mode`: `"fresh"`
+- `deps`: `["LojitaKernel/Kernel.lean", "spec/SystemSpec.lean"]`
+- `prompt`: Instruct the child node to create `src/Agg.lean` (`namespace FractalBench.Agg`) implementing a single-pass `O(n)` aggregator (no `Mathlib.*`) and proving `def solAgg : LojitaKernel.Kernel.Sol FractalBench.SystemSpec.taskAggValid` + `def seqAgg : LojitaKernel.Kernel.SeqPro.{0} := LojitaKernel.Kernel.solvePro _ solAgg`. Must pass `psi_verify` and return `FILE=src/Agg.lean`.
+
+### Step 4: Assemble Pipeline (`src/Pipeline.lean`) + Static ELF (`src/LogAggMain.lean`)
+1. Inspect `nodes/parser/src/Parser.lean` and `nodes/agg/src/Agg.lean` with `psi_read_file`.
+2. Write `src/Pipeline.lean` (`namespace FractalBench.Pipeline`) importing `LojitaKernel.Kernel`, `FractalBench.SystemSpec`, `FractalBench.Parser`, `FractalBench.Agg`:
+   - Define `def runV1 (raw : LojitaCtx.Posix.Bytes) : Nat × Int × Option Int := FractalBench.Agg.solAgg.1 ((FractalBench.SystemSpec.splitLines raw).filterMap FractalBench.Parser.solParser.1)`
+   - Prove `def solPipelineV1 : LojitaKernel.Kernel.Sol FractalBench.SystemSpec.taskPipelineV1`
+   - Assemble a `LojitaKernel.Kernel.realizes_vcomp` theorem combining `seqParser` and a `transportPro` into `taskPipelineV1`.
+   - Verify with `psi_verify`.
+3. Read `LojitaCtx/Io/Buf.lean` or `LojitaOrch/BenchRunnerMain.lean` briefly if needed for `PosixMachine CoreCaps _ UInt32` idioms (`readAll`, `writeAll`, `hIo : .fdIoCap ∈ CoreCaps := .head _`).
+4. Write `src/LogAggMain.lean` (`namespace FractalBench.LogAggMain`) defining `def app : LojitaCtx.Posix.PosixMachine LojitaCtx.Posix.CoreCaps _ UInt32`:
+   - Reads all bytes from stdin (`fd = 0`) using `LojitaCtx.Io.readAll`,
+   - Runs `FractalBench.Pipeline.runV1`,
+   - Writes `COUNT=<c> SUM=<s> MAX=<m|NONE>\n` to stdout (`fd = 1`) using `LojitaCtx.Io.writeAll`, returning exit code `0`.
+5. Compile `bin/logagg` via `psi_build_exe`:
+   - `file`: `"src/LogAggMain.lean"`, `entry`: `"FractalBench.LogAggMain.app"`, `out_rel`: `"bin/logagg"`
+   - `deps`: `["LojitaKernel/Kernel.lean", "spec/SystemSpec.lean", "nodes/parser/src/Parser.lean", "nodes/agg/src/Agg.lean", "src/Pipeline.lean"]`.
+
+### Step 5: Live ELF Functional & Performance Verification (`psi_run_exe`)
+Call `psi_run_exe` on `exe_rel="bin/logagg"` with:
+- `stdin`: `"# header comment\na=10\nb=-3\ninvalid_line\n_tmp=99\nc=25\n"`
+Verify `EXIT=0` and `STDOUT` contains `COUNT=4 SUM=131 MAX=99`!
+Also check `psi_ledger_show`.
+
+End your response with:
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+FILE=src/LogAggMain.lean
+DEP=nodes/parser/src/Parser.lean
+DEP=nodes/agg/src/Agg.lean
+DEP=src/Pipeline.lean
+WITNESS=
+LOJITA_RESULT_END
+```
+END_PROMPT1
+
+wake --mode fresh --backend codex --timeout 600000 --dep LojitaKernel/Kernel.lean --dep ${ROOT}/spec/SystemSpec.lean --expect-rc 0 --expect-substr "WON_SOLVED" ${ROOT} PipelineV1 ${ROOT}/spec/prompt_stage1.txt
+
+echo === [3] Stage 2: Persistent Root Resume -> Child Resume (nodes/agg) -> transportPro -> V2 ELF ===
+write-file ${ROOT}/spec/prompt_stage2.txt END_PROMPT2
+Requirement V2 Evolution (Persistent Session Resume + `transportPro`):
+
+Read `spec/SystemSpecV2.lean` via `psi_read_file`. Notice `taskAggV2` requires filtering out internal keys starting with `_` (`isPublicEntry`) before aggregating.
+
+You MUST complete ALL 3 steps:
+1. **Resume Persistent Child Node `nodes/agg`** (`psi_wake` with `node_rel="nodes/agg"`, `task_key="AggV2"`, `mode="resume"`, `deps=["LojitaKernel/Kernel.lean", "spec/SystemSpec.lean", "spec/SystemSpecV2.lean", "nodes/agg/src/Agg.lean"]`):
+   - Instruct the resumed `nodes/agg` child to write `src/AggV2.lean` (`namespace FractalBench.AggV2`) importing `FractalBench.Agg` and `FractalBench.SystemSpecV2`, connecting `taskAggValid` → `taskAggV2` via **`LojitaKernel.Kernel.transportPro`**, defining `def solAggV2 : LojitaKernel.Kernel.Sol FractalBench.SystemSpecV2.taskAggV2` by transporting `FractalBench.Agg.solAgg` (reusing the verified Stage 1 aggregator!), verifying with `psi_verify`, and returning `FILE=src/AggV2.lean`.
+2. **Write `src/LogAggV2Main.lean`** (`namespace FractalBench.LogAggV2Main`):
+   - Reuse Stage 1 `FractalBench.Parser.solParser` untouched + `FractalBench.AggV2.solAggV2` to define `def app : LojitaCtx.Posix.PosixMachine LojitaCtx.Posix.CoreCaps _ UInt32` outputting `COUNT=<c> SUM=<s> MAX=<m|NONE>\n`.
+   - Compile `bin/logagg_v2` via `psi_build_exe`!
+3. **Live V2 ELF Verification (`psi_run_exe`)**:
+   - Run `psi_run_exe` on `exe_rel="bin/logagg_v2"` with the SAME stdin `"# header comment\na=10\nb=-3\ninvalid_line\n_tmp=99\nc=25\n"` and verify `EXIT=0` and `STDOUT` is `COUNT=3 SUM=32 MAX=25` (`_tmp=99` filtered out!).
+
+End your response with:
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+FILE=src/LogAggV2Main.lean
+DEP=spec/SystemSpecV2.lean
+DEP=nodes/parser/src/Parser.lean
+DEP=nodes/agg/src/Agg.lean
+DEP=nodes/agg/src/AggV2.lean
+WITNESS=
+LOJITA_RESULT_END
+```
+END_PROMPT2
+
+wake --mode resume --backend codex --timeout 420000 --dep LojitaKernel/Kernel.lean --dep ${ROOT}/spec/SystemSpec.lean --expect-rc 0 --expect-substr "WON_SOLVED" ${ROOT} PipelineV2 ${ROOT}/spec/prompt_stage2.txt
+
+echo === [4] Final Verification & Ledger Audit ===
+assert-exists ${ROOT}/bin/logagg
+assert-exists ${ROOT}/bin/logagg_v2
+assert-dir-empty ${ROOT}/.node/tmp
+echo --- root ledger ---
+ledger-show ${ROOT}
+echo --- nodes/parser ledger ---
+ledger-show ${ROOT}/nodes/parser
+echo --- nodes/agg ledger ---
+ledger-show ${ROOT}/nodes/agg
+echo === FULL FRACTAL E2E TEST PASSED (100% PURE PROG + PURE 11-TOOL PSI) ===

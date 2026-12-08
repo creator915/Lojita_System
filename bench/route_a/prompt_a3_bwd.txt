@@ -1,0 +1,11 @@
+Refute `LojitaBench.RouteA.Spec.taskImpossibleDedup` from `bench/route_a/BenchSpec.lean` (prove it has no solution in Lean 4!).
+
+Requirements:
+1. Create `src/RefuteA3.lean` with:
+   - `import LojitaKernel.Kernel`
+   - `import LojitaBench.RouteA.Spec`
+   - `namespace LojitaBench.RouteA.RefuteA3` ... `end LojitaBench.RouteA.RefuteA3`
+   - Prove `theorem refuteA3 : LojitaKernel.Kernel.Sol LojitaBench.RouteA.Spec.taskImpossibleDedup → False` (zero `sorry`, zero axioms).
+2. Verify it using:
+   `"$LOJITA_ORCH_BIN" verify-refute --dep "$LOJITA_WORKSPACE/LojitaKernel/Kernel.lean" --dep "$LOJITA_WORKSPACE/bench/route_a/BenchSpec.lean" --spec "LojitaKernel.Kernel.Sol LojitaBench.RouteA.Spec.taskImpossibleDedup" src/RefuteA3.lean LojitaBench.RouteA.RefuteA3.refuteA3`
+3. End your final response with `LOJITA_RESULT_BEGIN` ... `LOJITA_RESULT_END` with `ROLE=refute`, `FILE=src/RefuteA3.lean`, `WITNESS=LojitaBench.RouteA.RefuteA3.refuteA3`.

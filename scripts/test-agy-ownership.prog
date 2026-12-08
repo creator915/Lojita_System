@@ -1,0 +1,169 @@
+# Pure Prog + Ownership E2E test for agy v0.2.0 (0% bash, 0% python!)
+set SANDBOX .lojita/agy-own-test
+rm-tree ${SANDBOX}
+mkdir ${SANDBOX}
+
+echo === [1] Ping lojita-kerneld & check upgraded static ELFs ===
+ping
+assert-exists .lojita/lojita-prog-runner
+assert-exists .lojita/lojita-agy-hook
+assert-exists .lojita/lojita-agy-mcp
+
+echo === [2] Write pure Ownership Lean 4 E2E verifier ===
+write-file ${SANDBOX}/TestAgyOwnership.lean END_TEST_LEAN
+import LojitaCtx.Io.Buf
+import LojitaCtx.Oracle.PosixFunctor
+import Ownership.PosixFunctor
+import LojitaOrch.Spec
+import LojitaOrch.PosixFunctor
+
+namespace Gen.TestAgyOwnership
+open LojitaCtx.Posix LojitaCtx.Io LojitaCtx.Oracle
+open Ownership.PosixFunctor LojitaOrch.Spec LojitaOrch.PosixFunctor
+
+private def containsSub (needle : Bytes) : Bytes → Bool
+  | [] => needle.isEmpty
+  | xs@(_ :: tl) => if hasPrefix needle xs then true else containsSub needle tl
+
+private def runWithStdinMachine (prog : Bytes) (argv : List Bytes) (stdinBytes : Bytes) :=
+  let spawnAct : FreeSys CoreCaps (Except Bytes (Fd × Fd × Fd)) := do
+    let spIn ← FreeSys.call (PolyOp.acquire (.socketPair false false true)).toSys hNet
+    let spOut ← FreeSys.call (PolyOp.acquire (.socketPair false false true)).toSys hNet
+    match spIn, spOut with
+    | .ok (inP, inC), .ok (outP, outC) =>
+      let spec : SpawnSpec := {
+        program := prog
+        argv := prog :: argv
+        envOverride := none
+        cwd := none
+        fdMap := [(inC, 0), (outC, 1), (outC, 2)]
+        newProcessGroup := false
+      }
+      let chRes ← FreeSys.call (PolyOp.acquire (.spawnChild spec)).toSys hProc
+      let _ ← FreeSys.call (PolyOp.release (.fd inC)).toSys hIo
+      let _ ← FreeSys.call (PolyOp.release (.fd outC)).toSys hIo
+      match chRes with
+      | .ok cfd => return .ok (cfd, inP, outP)
+      | _ =>
+        let _ ← FreeSys.call (PolyOp.release (.fd inP)).toSys hIo
+        let _ ← FreeSys.call (PolyOp.release (.fd outP)).toSys hIo
+        return .error (asciiBytes "SPAWN_FAILED")
+    | _, _ => return .error (asciiBytes "SOCKETPAIR_FAILED")
+  (PosixMachine.ofFree spawnAct).bind fun sRes =>
+    PosixMachine.doneOr (A := Except Bytes (Nat × Bytes)) <|
+      match sRes with
+      | .error e => .inl (.error e)
+      | .ok (cfd, inP, outP) =>
+        .inr <|
+          (writeAll hIo { fd := inP, remaining := stdinBytes }).bind fun _ =>
+            (PosixMachine.ofFree (A := Unit) do
+              let _ ← FreeSys.call (PolyOp.release (.fd inP)).toSys hIo
+              return ()
+            ).bind fun () =>
+              (readAll hIo { fd := outP }).bind fun (rRes, _) =>
+                PosixMachine.ofFree (A := Except Bytes (Nat × Bytes)) do
+                  let reapRes ← FreeSys.call (PolyOp.observe (.childReap cfd false)).toSys hProc
+                  let _ ← FreeSys.call (PolyOp.release (.fd cfd)).toSys hIo
+                  let _ ← FreeSys.call (PolyOp.release (.fd outP)).toSys hIo
+                  let rc := match reapRes with
+                    | .ok (some cr) => match cr.status with | .exited c => c | .signaled s => 128 + s
+                    | _ => 1
+                  let out := match rRes with | .ok bs => bs | _ => []
+                  return .ok (rc, out)
+
+private def hookCaseMachine (cmdJson : String) (wantSub : String) :=
+  let payload := asciiBytes ("{\"toolCall\":{\"id\":\"t1\",\"name\":\"run_command\",\"args\":{\"CommandLine\":" ++ cmdJson ++ "}},\"hookEventName\":\"PreToolUse\"}")
+  (runWithStdinMachine (asciiBytes ".lojita/lojita-agy-hook") [] payload).bind fun r =>
+    PosixMachine.doneOr (A := Bool) <|
+      match r with
+      | .ok (0, out) =>
+        let ok := containsSub (asciiBytes wantSub) out
+        let line := asciiBytes (if ok then "[HOOK_OK] " else "[HOOK_FAIL] ") ++ asciiBytes cmdJson ++ asciiBytes " -> " ++ out
+        .inr ((writeStdoutMachine line).map fun () => ok)
+      | _ => .inl false
+
+private def inlineOwnGitCode : String :=
+  "import LojitaCtx.Io.Buf\\n" ++
+  "import LojitaOrch.Spec\\n" ++
+  "import LojitaOrch.PosixFunctor\\n" ++
+  "namespace Gen.InlineGitProbe\\n" ++
+  "open LojitaCtx.Posix LojitaCtx.Io LojitaOrch.Spec LojitaOrch.PosixFunctor\\n" ++
+  "def app :=\\n" ++
+  "  let act : FreeSys CoreCaps (Except Bytes (Fd × Fd)) := do\\n" ++
+  "    let sp ← FreeSys.call (PolyOp.acquire (.socketPair false false true)).toSys hNet\\n" ++
+  "    match sp with\\n" ++
+  "    | .ok (p, c) =>\\n" ++
+  "      let n ← FreeSys.call (PolyOp.acquire (.openFile none (asciiBytes \\\"/dev/null\\\") { access := .readOnly, cloexec := true } 0)).toSys hFs\\n" ++
+  "      match n with\\n" ++
+  "      | .ok nf =>\\n" ++
+  "        let ch ← FreeSys.call (PolyOp.acquire (.spawnChild { program := asciiBytes \\\"/usr/bin/git\\\", argv := [asciiBytes \\\"git\\\", asciiBytes \\\"rev-parse\\\", asciiBytes \\\"--abbrev-ref\\\", asciiBytes \\\"HEAD\\\"], fdMap := [(nf, 0), (c, 1), (c, 2)], newProcessGroup := true })).toSys hProc\\n" ++
+  "        let _ ← FreeSys.call (PolyOp.release (.fd nf)).toSys hIo\\n" ++
+  "        let _ ← FreeSys.call (PolyOp.release (.fd c)).toSys hIo\\n" ++
+  "        match ch with\\n" ++
+  "        | .ok cfd => return .ok (cfd, p)\\n" ++
+  "        | _ => return .error (asciiBytes \\\"ERR\\\")\\n" ++
+  "      | _ => return .error (asciiBytes \\\"ERR\\\")\\n" ++
+  "    | _ => return .error (asciiBytes \\\"ERR\\\")\\n" ++
+  "  (PosixMachine.ofFree act).bind fun r =>\\n" ++
+  "    eitherMachine <| match r with\\n" ++
+  "    | .error e => .inl ((writeStderrMachine e).map fun () => (1 : UInt32))\\n" ++
+  "    | .ok (cfd, p) => .inr <| (readAll hIo { fd := p }).bind fun (rr, _) =>\\n" ++
+  "      let out := match rr with | .ok bs => bs | _ => []\\n" ++
+  "      (writeStdoutMachine (asciiBytes \\\"GIT_BRANCH=\\\" ++ out)).bind fun () =>\\n" ++
+  "        PosixMachine.ofFree (A := UInt32) do\\n" ++
+  "          let _ ← FreeSys.call (PolyOp.observe (.childReap cfd false)).toSys hProc\\n" ++
+  "          let _ ← FreeSys.call (PolyOp.release (.fd cfd)).toSys hIo\\n" ++
+  "          let _ ← FreeSys.call (PolyOp.release (.fd p)).toSys hIo\\n" ++
+  "          return 0\\n" ++
+  "end Gen.InlineGitProbe\\n"
+
+def app :=
+  (hookCaseMachine "\"bash -c echo\"" "\"decision\":\"deny\"").bind fun h1 =>
+  (hookCaseMachine "\"lake build\"" "\"decision\":\"deny\"").bind fun h2 =>
+  (hookCaseMachine "\".lojita/bad.sh\"" "\"decision\":\"deny\"").bind fun h3 =>
+  (hookCaseMachine "\".lojita/own-worker-bin\"" "\"decision\":\"allow\"").bind fun h4 =>
+  (hookCaseMachine "\".lojita/my-ownership-elf arg1\"" "\"decision\":\"allow\"").bind fun h5 =>
+    let mcpInput := asciiBytes (
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-03-26\"}}\n" ++
+      "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{}}\n" ++
+      "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"ownership_run\",\"arguments\":{\"code\":\"" ++ inlineOwnGitCode ++ "\",\"deps_preset\":\"orch\",\"keep_bin\":\".lojita/agy-own-test/git-probe-elf\"}}}\n" ++
+      "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"exe_run\",\"arguments\":{\"bin_path\":\".lojita/agy-own-test/git-probe-elf\"}}}\n" ++
+      "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"exe_run\",\"arguments\":{\"bin_path\":\"/bin/bash\",\"args\":[\"-c\",\"echo nope\"]}}}\n"
+    )
+    (runWithStdinMachine (asciiBytes ".lojita/lojita-agy-mcp") [] mcpInput).bind fun mRes =>
+      PosixMachine.doneOr (A := UInt32) <|
+        match mRes with
+        | .ok (0, out) =>
+          let okTools := containsSub (asciiBytes "\"name\":\"ownership_run\"") out &&
+                         containsSub (asciiBytes "\"name\":\"exe_run\"") out &&
+                         containsSub (asciiBytes "\"name\":\"kerneld_verify_seal\"") out
+          let okGit := containsSub (asciiBytes "GIT_BRANCH=refactor/canonical-slim") out
+          let okDenyBash := containsSub (asciiBytes "EXE_RUN_DENIED") out
+          let allOk := h1 && h2 && h3 && h4 && h5 && okTools && okGit && okDenyBash
+          let msg := asciiBytes "[MCP_OUT_LEN=" ++ natBytes out.length ++
+                     asciiBytes " tools=" ++ asciiBytes (toString okTools) ++
+                     asciiBytes " git_via_ownership=" ++ asciiBytes (toString okGit) ++
+                     asciiBytes " deny_bash=" ++ asciiBytes (toString okDenyBash) ++
+                     asciiBytes "]\n" ++ (if allOk then [] else out.drop 7000)
+          .inr ((writeStdoutMachine msg).map fun () => if allOk then (0 : UInt32) else (1 : UInt32))
+        | _ => .inl (2 : UInt32)
+
+end Gen.TestAgyOwnership
+END_TEST_LEAN
+
+echo === [3] Build & Run Ownership verifier via lojita-kerneld + run-exe ===
+set D1 Ownership/Base.lean
+set D2 Ownership/Spec.lean
+set D3 Ownership/Prog.lean
+set D4 Ownership/ModelFunctor.lean
+set D5 Ownership/PosixLaws.lean
+set D6 Ownership/PosixFunctor.lean
+set D7 LojitaOrch/Spec.lean
+set D8 LojitaOrch/PosixFunctor.lean
+
+build-exe --dep ${D1} --dep ${D2} --dep ${D3} --dep ${D4} --dep ${D5} --dep ${D6} --dep ${D7} --dep ${D8} ${SANDBOX}/TestAgyOwnership.lean Gen.TestAgyOwnership.app ${SANDBOX}/test-agy-own-bin
+run-exe --expect-rc 0 --expect-substr "git_via_ownership=true" --expect-substr "deny_bash=true" ${SANDBOX}/test-agy-own-bin
+
+echo === [4] Cleanup ===
+rm-tree ${SANDBOX}
+echo === ALL OWNERSHIP AGY E2E TESTS PASSED (0% BASH) ===

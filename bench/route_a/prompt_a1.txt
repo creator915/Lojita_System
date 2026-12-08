@@ -1,0 +1,11 @@
+Solve task `LojitaBench.RouteA.Spec.taskDedupSorted` from `bench/route_a/BenchSpec.lean`.
+
+Requirements:
+1. Create `src/SolveA1.lean` with:
+   - `import LojitaKernel.Kernel`
+   - `import LojitaBench.RouteA.Spec`
+   - `namespace LojitaBench.RouteA.SolveA1` ... `end LojitaBench.RouteA.SolveA1`
+   - Define `def solA1 : LojitaKernel.Kernel.Sol LojitaBench.RouteA.Spec.taskDedupSorted` (a computable total implementation + zero-sorry proof) and `def seqA1 : LojitaKernel.Kernel.SeqPro.{0} := LojitaKernel.Kernel.solvePro _ solA1`.
+2. Verify it using:
+   `"$LOJITA_ORCH_BIN" verify --dep "$LOJITA_WORKSPACE/LojitaKernel/Kernel.lean" --dep "$LOJITA_WORKSPACE/bench/route_a/BenchSpec.lean" src/SolveA1.lean`
+3. End your final response with the mandatory `LOJITA_RESULT_BEGIN` ... `LOJITA_RESULT_END` block pointing to `FILE=src/SolveA1.lean` and `ROLE=solve`.

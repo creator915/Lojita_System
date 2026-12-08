@@ -1,0 +1,191 @@
+# Pure Prog E2E verification script (replaces scripts/test-orch-e2e.sh with 0% bash!)
+set SANDBOX .lojita/prog-e2e-sandbox
+set MARKER lojita_prog_e2e_grandchild_${PID}
+
+rm-tree ${SANDBOX}
+mkdir ${SANDBOX}/prompts
+mkdir ${SANDBOX}/branches
+
+echo === [0] Ping resident lojita-kerneld & check static ELF ===
+ping
+assert-exists .lojita/lojita-orch
+
+echo === [1] Shared Spec Module (using LojitaKernel.Kernel) ===
+write-file ${SANDBOX}/TaskSpec.lean END_SPEC
+import LojitaKernel.Kernel
+
+namespace OrchE2E.TaskSpec
+open LojitaCtx.ColoredPolycategory LojitaKernel.Kernel
+
+def taskP0 : Task.{0} :=
+  ⟨Nat → Nat, fun _ => True, fun f => ∀ n, f n = n + 1⟩
+
+def taskP0V2 : Task.{0} :=
+  ⟨Nat → Nat, fun _ => True, fun f => ∀ n, f n = n + 2⟩
+
+def taskP1Good : Task.{0} :=
+  ⟨Nat → Nat, fun _ => True, fun f => ∀ n, f n = 2 * n⟩
+
+def taskCoupledBad : Task.{0} :=
+  Coupled (I := Bool)
+    (fun b => if b then ⟨Nat, fun _ => True, fun x => x = 0⟩
+              else ⟨Nat, fun _ => True, fun x => x = 1⟩)
+    ⟨Nat, fun _ => True, fun y => y = 0 ∧ y = 1⟩
+    (fun cs => cs true)
+
+end OrchE2E.TaskSpec
+END_SPEC
+
+verify --dep LojitaKernel/Kernel.lean ${SANDBOX}/TaskSpec.lean
+
+echo === [2] Gate Check: Fake Refutation MUST Be Rejected ===
+write-file ${SANDBOX}/FakeRefute.lean END_FAKE
+namespace OrchE2E.FakeRefute
+theorem notARefute : 1 = 1 := rfl
+end OrchE2E.FakeRefute
+END_FAKE
+
+verify-refute --expect-fail ${SANDBOX}/FakeRefute.lean OrchE2E.FakeRefute.notARefute
+echo OK: Fake refutation rejected by Lean kernel gate.
+
+echo === [3] Scenario A1: Persistent Node A Solves P0 ===
+node-init ${SANDBOX}/root
+node-init ${SANDBOX}/nodeA
+
+write-file ${SANDBOX}/prompts/solve_p0.txt END_P0
+SESSION_OUT ses-nodeA-v1
+WRITE_FILE src/SolveP0.lean
+import LojitaKernel.Kernel
+import OrchE2E.TaskSpec
+
+namespace OrchE2E.SolveP0
+open LojitaKernel.Kernel OrchE2E.TaskSpec
+
+def solP0 : Sol taskP0 := ⟨fun n => n + 1, trivial, fun _ => rfl⟩
+def seqP0 : SeqPro.{0} := solvePro taskP0 solP0
+
+end OrchE2E.SolveP0
+EOF_FILE
+END_P0
+
+wake --mode fresh --backend mock --dep LojitaKernel/Kernel.lean --dep ${SANDBOX}/TaskSpec.lean --expect-rc 0 --expect-substr "WON_SOLVED branch=wake mod=OrchE2E.SolveP0" --expect-substr "session=ses-nodeA-v1" ${SANDBOX}/nodeA P0 ${SANDBOX}/prompts/solve_p0.txt
+
+echo === [4] Scenario A2: Parallel Forward vs Backward Race + Group SIGKILL ===
+write-file ${SANDBOX}/prompts/slow_forward.txt END_SLOW
+SPAWN_GRANDCHILD ${MARKER}
+SLEEP 30
+WRITE_FILE src/NeverReached.lean
+namespace OrchE2E.NeverReached
+theorem ok : 1 = 1 := rfl
+end OrchE2E.NeverReached
+EOF_FILE
+END_SLOW
+
+write-file ${SANDBOX}/prompts/fast_refute.txt END_FAST
+ROLE refute
+WITNESS OrchE2E.RefuteBad.refuteCoupledBad
+WRITE_FILE src/RefuteBad.lean
+import LojitaKernel.Kernel
+import OrchE2E.TaskSpec
+
+namespace OrchE2E.RefuteBad
+open LojitaKernel.Kernel OrchE2E.TaskSpec
+
+theorem refuteCoupledBad : Sol taskCoupledBad → False := by
+  intro ⟨_, _, _, hBad⟩
+  exact Nat.zero_ne_one (hBad.1.symm.trans hBad.2)
+
+end OrchE2E.RefuteBad
+EOF_FILE
+END_FAST
+
+write-file ${SANDBOX}/branches/fwd.conf END_FWD
+name=fwd_solve
+role=solve
+kind=empty
+backend=mock
+prompt=${SANDBOX}/prompts/slow_forward.txt
+END_FWD
+
+write-file ${SANDBOX}/branches/bwd.conf END_BWD
+name=bwd_refute
+role=refute
+kind=empty
+backend=mock
+prompt=${SANDBOX}/prompts/fast_refute.txt
+witness=OrchE2E.RefuteBad.refuteCoupledBad
+spec=LojitaKernel.Kernel.Sol OrchE2E.TaskSpec.taskCoupledBad
+END_BWD
+
+race --timeout 10000 --dep LojitaKernel/Kernel.lean --dep ${SANDBOX}/TaskSpec.lean --expect-rc 2 --expect-substr "WON_REFUTED branch=bwd_refute mod=OrchE2E.RefuteBad" ${SANDBOX}/root CoupledBad ${SANDBOX}/branches/fwd.conf ${SANDBOX}/branches/bwd.conf
+
+assert-no-proc ${MARKER}
+echo OK: Grandchild process group cleanly reaped (0 orphans via /proc scan).
+
+assert-dir-empty ${SANDBOX}/root/.node/tmp
+echo OK: Temp empty-node dirs cleaned (count=0 via dirEntries).
+
+echo === [5] Scenario A3: Refutation Short-Circuit (0 Backend Spawns) ===
+wake --backend mock --expect-rc 3 --expect-substr "BLOCKED refuted_key=CoupledBad" ${SANDBOX}/root CoupledBad ${SANDBOX}/prompts/slow_forward.txt
+wake --backend mock --premise CoupledBad --expect-rc 3 --expect-substr "BLOCKED refuted_key=CoupledBad" ${SANDBOX}/root DownstreamQ ${SANDBOX}/prompts/slow_forward.txt
+
+echo === [6] Scenario A4: Preserve Node A Seal & Merge Valid P1 via realizes_vcomp ===
+write-file ${SANDBOX}/MergeValid.lean END_MERGE
+import LojitaKernel.Kernel
+import OrchE2E.TaskSpec
+import OrchE2E.SolveP0
+
+namespace OrchE2E.MergeValid
+open LojitaCtx.ColoredPolycategory LojitaKernel.Kernel OrchE2E.TaskSpec OrchE2E.SolveP0
+
+def solP1 : Sol taskP1Good := ⟨fun n => 2 * n, trivial, fun _ => rfl⟩
+
+def taskCombined : Task.{0} :=
+  ⟨Nat → Nat, fun _ => True, fun f => ∀ n, f n = 2 * (n + 1)⟩
+
+def composeP0P1 : SeqPro.{0} :=
+  transportPro taskP0 taskCombined (fun f n => solP1.1 (f n))
+    (fun _ _ => trivial)
+    (fun f _ hf n => by dsimp only; rw [hf n, solP1.2.2 (n + 1)])
+
+theorem combined_realizes :
+    Realizes (vcompProf seqP0 composeP0P1) Boundary.empty (Boundary.unit taskCombined)
+      (fun _ _ => .up ⟨fun n => solP1.1 (solP0.1 n), trivial, fun n => by dsimp only; rw [solP0.2.2 n, solP1.2.2 (n + 1)]⟩) :=
+  realizes_vcomp (realizes_seqPro _ _ _) (realizes_seqPro _ _ _)
+
+end OrchE2E.MergeValid
+END_MERGE
+
+ledger-put-solved --dep LojitaKernel/Kernel.lean --dep ${SANDBOX}/TaskSpec.lean --dep ${SANDBOX}/nodeA/src/SolveP0.lean ${SANDBOX}/root CombinedQ ${SANDBOX}/MergeValid.lean
+
+echo === [7] Scenario B: Persistent Node A Resume + transportPro ===
+write-file ${SANDBOX}/prompts/transport_p0.txt END_TRANS
+REQUIRE_RESUME ses-nodeA-v1
+SESSION_OUT ses-nodeA-v2
+WRITE_FILE src/TransportP0.lean
+import LojitaKernel.Kernel
+import OrchE2E.TaskSpec
+import OrchE2E.SolveP0
+
+namespace OrchE2E.TransportP0
+open LojitaKernel.Kernel OrchE2E.TaskSpec OrchE2E.SolveP0
+
+def migrateP0ToV2 : SeqPro.{0} :=
+  transportPro taskP0 taskP0V2 (fun f n => f n + 1)
+    (fun _ _ => trivial)
+    (fun f _ hf n => by dsimp only; rw [hf n])
+
+end OrchE2E.TransportP0
+EOF_FILE
+END_TRANS
+
+wake --mode resume --backend mock --dep LojitaKernel/Kernel.lean --dep ${SANDBOX}/TaskSpec.lean --dep ${SANDBOX}/nodeA/src/SolveP0.lean --expect-rc 0 --expect-substr "WON_SOLVED branch=wake mod=OrchE2E.TransportP0" --expect-substr "session=ses-nodeA-v2" ${SANDBOX}/nodeA P0_v2 ${SANDBOX}/prompts/transport_p0.txt
+
+echo === [8] Ledger Inspection & Cleanup ===
+echo --- root ledger ---
+ledger-show ${SANDBOX}/root
+echo --- nodeA ledger ---
+ledger-show ${SANDBOX}/nodeA
+
+rm-tree ${SANDBOX}
+echo === ALL PURE PROG E2E SCENARIOS PASSED (0% BASH) ===

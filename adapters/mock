@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Decoupled mock backend adapter for fast E2E verification of LojitaOrch gates,
+# process-group SIGKILL cleanup, refutation short-circuit, and persistent resume.
+
+PROMPT_FILE="${LOJITA_PROMPT_FILE:?LOJITA_PROMPT_FILE required}"
+ROLE="${LOJITA_ROLE:-solve}"
+SESSION_OUT="mock-ses-$$"
+TARGET_FILE=""
+WITNESS="${LOJITA_WITNESS:-}"
+EXTRA_DEPS=()
+SPAWN_ORPHAN_MARKER=""
+
+write_receipt() {
+  local status="$1"
+  local msg="${2:-}"
+  {
+    printf 'STATUS=%s\n' "$status"
+    printf 'ROLE=%s\n' "$ROLE"
+    printf 'SESSION=%s\n' "$SESSION_OUT"
+    if [ -n "$TARGET_FILE" ]; then
+      printf 'FILE=%s\n' "$TARGET_FILE"
+    fi
+    if [ -n "$WITNESS" ]; then
+      printf 'WITNESS=%s\n' "$WITNESS"
+    fi
+    for d in "${EXTRA_DEPS[@]}"; do
+      printf 'DEP=%s\n' "$d"
+    done
+    if [ -n "$msg" ]; then
+      printf 'MSG=%s\n' "$msg"
+    fi
+  } >&3
+}
+
+in_file=0
+cur_file=""
+while IFS= read -r line || [ -n "$line" ]; do
+  if [ "$in_file" -eq 1 ]; then
+    if [ "$line" = "EOF_FILE" ]; then
+      in_file=0
+      cur_file=""
+    else
+      printf '%s\n' "$line" >> "$cur_file"
+    fi
+    continue
+  fi
+
+  case "$line" in
+    SLEEP\ *)
+      sec="${line#SLEEP }"
+      sleep "$sec"
+      ;;
+    SPAWN_GRANDCHILD\ *)
+      marker="${line#SPAWN_GRANDCHILD }"
+      SPAWN_ORPHAN_MARKER="$marker"
+      # Spawn a grandchild process in the same process group to prove -SIGKILL reaps it!
+      bash -c "exec -a '$marker' sleep 60" &
+      ;;
+    REQUIRE_RESUME\ *)
+      expected="${line#REQUIRE_RESUME }"
+      if [ "${LOJITA_MODE:-}" != "resume" ] || [ "${LOJITA_SESSION_REF:-}" != "$expected" ]; then
+        write_receipt "ERR" "RESUME_MISMATCH got mode=${LOJITA_MODE:-} ref=${LOJITA_SESSION_REF:-} expected=${expected}"
+        exit 0
+      fi
+      ;;
+    SESSION_OUT\ *)
+      SESSION_OUT="${line#SESSION_OUT }"
+      ;;
+    ROLE\ *)
+      ROLE="${line#ROLE }"
+      ;;
+    WITNESS\ *)
+      WITNESS="${line#WITNESS }"
+      ;;
+    DEP\ *)
+      EXTRA_DEPS+=("${line#DEP }")
+      ;;
+    WRITE_FILE\ *)
+      rel="${line#WRITE_FILE }"
+      TARGET_FILE="$rel"
+      mkdir -p "$(dirname "$rel")"
+      : > "$rel"
+      cur_file="$rel"
+      in_file=1
+      ;;
+    FAIL\ *)
+      write_receipt "ERR" "${line#FAIL }"
+      exit 0
+      ;;
+  esac
+done < "$PROMPT_FILE"
+
+write_receipt "OK"

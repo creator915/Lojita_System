@@ -1,0 +1,11 @@
+Solve task `LojitaBench.RouteA.Spec.taskBalancedParens` from `bench/route_a/BenchSpec.lean`.
+
+Requirements:
+1. Create `src/SolveA2.lean` with:
+   - `import LojitaKernel.Kernel`
+   - `import LojitaBench.RouteA.Spec`
+   - `namespace LojitaBench.RouteA.SolveA2` ... `end LojitaBench.RouteA.SolveA2`
+   - Define `def solA2 : LojitaKernel.Kernel.Sol LojitaBench.RouteA.Spec.taskBalancedParens` (computable total function + zero-sorry proof of `f s = true ↔ Balanced s`).
+2. Verify it using:
+   `"$LOJITA_ORCH_BIN" verify --dep "$LOJITA_WORKSPACE/LojitaKernel/Kernel.lean" --dep "$LOJITA_WORKSPACE/bench/route_a/BenchSpec.lean" src/SolveA2.lean`
+3. End your final response with `LOJITA_RESULT_BEGIN` ... `LOJITA_RESULT_END` with `FILE=src/SolveA2.lean`, `ROLE=solve`.

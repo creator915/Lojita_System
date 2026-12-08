@@ -1,0 +1,17 @@
+Build a standalone verified static Linux ELF implementation of UNIX `uniq` (default mode: read stdin fd 0, collapse adjacent duplicate lines, write to stdout fd 1, exit 0) strictly inside the closed Lean 4 `LojitaCtx.Posix` world!
+
+Strict Requirements:
+1. Create `src/MiniUniq.lean` with:
+   - `import LojitaCtx.Io.Buf`
+   - `namespace LojitaBench.RouteB.MiniUniq` ... `end LojitaBench.RouteB.MiniUniq`
+   - NO `IO.*`, NO `sorry`, NO `partial`, NO `unsafe`, NO artificial `fuel`.
+   - Use ONLY `LojitaCtx.Posix` + `LojitaCtx.Io.Buf` (`readAll` / `readLines` / `writeAll`, `PosixMachine CoreCaps S UInt32`).
+   - Exact GNU `uniq` behavior on stdin -> stdout:
+     - Empty input -> empty output.
+     - Split input into lines preserving whether the last line has a trailing `\n` (`10 : UInt8`); adjacent lines are compared by their content excluding trailing `\n`, and when a non-duplicate line is emitted, emit it with a trailing `\n` (just like GNU `uniq`, which ensures a trailing `\n` on every emitted line — verify against `/usr/bin/uniq`!).
+   - Export `def app : LojitaCtx.Posix.PosixMachine LojitaCtx.Posix.CoreCaps _ UInt32`.
+2. Verify AND statically compile + test it against `/usr/bin/uniq`:
+   - `"$LOJITA_ORCH_BIN" verify src/MiniUniq.lean`
+   - `"$LOJITA_ORCH_BIN" build-exe src/MiniUniq.lean LojitaBench.RouteB.MiniUniq.app src/mini-uniq`
+   - Differential-test `src/mini-uniq` vs `/usr/bin/uniq` on empty input, single line, duplicate adjacent lines, non-adjacent duplicates, and missing trailing newline!
+3. End your final response with `LOJITA_RESULT_BEGIN` ... `LOJITA_RESULT_END` with `ROLE=solve`, `FILE=src/MiniUniq.lean`.

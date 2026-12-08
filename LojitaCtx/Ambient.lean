@@ -19,26 +19,26 @@ namespace LojitaCtx.Ambient
     Modules under these roots are treated as ambient context (resolved from prebuilt `.olean`s
     on demand) rather than object-layer source modules. -/
 def contextRoots : List String :=
-  ["LojitaCtx", "Mathlib", "Batteries", "Std"]
+  ["LojitaCtx", "Mathlib", "Lean", "Batteries", "Std"]
 
 /-- Roots reserved for the ambient context and its transitive toolchain/Mathlib dependencies,
-    preventing object-layer modules from declaring `namespace Mathlib.*`, `namespace Batteries.*`,
-    etc. -/
+    preventing object-layer modules from declaring `namespace Mathlib.*`, `namespace Lean.*`,
+    `namespace Batteries.*`, etc. -/
 def reservedContextRoots : List String :=
-  ["LojitaCtx", "Mathlib", "Batteries", "Std", "Aesop", "Qq", "Plausible", "ProofWidgets", "ImportGraph"]
+  ["LojitaCtx", "Mathlib", "Lean", "Batteries", "Std", "Aesop", "Qq", "Plausible", "ProofWidgets", "ImportGraph"]
 
 /-- Ambient modules eagerly preloaded on `lojita-kerneld` startup.
     All other submodules under `contextRoots` are loaded lazily on first import and cached. -/
 def preloadModules : List String :=
   ["LojitaCtx"]
 
-/-- Ambient standard/math library roots whose internal `@[csimp]` / `@[implemented_by]`
+/-- Ambient standard/math/compiler library roots whose internal `@[csimp]` / `@[implemented_by]`
     optimizations are trusted as part of the Lean/Mathlib runtime.
     Object-layer modules and `LojitaCtx` itself remain under strict zero-override auditing,
     and `sorryAx` / `unsafe` / `partial` / `IO` / non-standard axioms remain strictly banned
     everywhere. -/
 def trustedNativeRoots : List String :=
-  ["Init", "Std", "Batteries", "Mathlib"]
+  ["Init", "Std", "Batteries", "Mathlib", "Lean"]
 
 def isContextRoot (root : String) : Bool :=
   contextRoots.contains root
@@ -49,11 +49,10 @@ def isReservedContextRoot (root : String) : Bool :=
 def isTrustedNativeRoot (root : String) : Bool :=
   trustedNativeRoots.contains root
 
-/-- Ambient context imports require a concrete submodule (`Root.Sub...`), preventing
-    accidental monolithic imports such as bare `import Mathlib`. -/
+/-- Allow ambient context imports under `contextRoots` (both concrete submodules and root modules). -/
 def isContextImport (segments : List String) : Bool :=
   match segments with
-  | root :: _ :: _ => isContextRoot root
+  | root :: _ => isContextRoot root
   | _ => false
 
 end LojitaCtx.Ambient

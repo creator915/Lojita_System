@@ -1,0 +1,155 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Decoupled Codex CLI adapter for LojitaOrch.
+# Translates the uniform LOJITA_* adapter contract into official `codex exec` / `codex exec resume`,
+# extracts session/thread ID and structured receipt, and writes the receipt to fd 3.
+
+NODE_DIR="${LOJITA_NODE_DIR:-$PWD}"
+WORKSPACE="${LOJITA_WORKSPACE:-$PWD}"
+PROMPT_FILE="${LOJITA_PROMPT_FILE:?LOJITA_PROMPT_FILE required}"
+MODE="${LOJITA_MODE:-fresh}"
+ROLE="${LOJITA_ROLE:-solve}"
+SESSION_REF="${LOJITA_SESSION_REF:-}"
+MODEL="${LOJITA_MODEL:-}"
+SANDBOX_MODE="${LOJITA_CODEX_SANDBOX:-danger-full-access}"
+
+TMP_PROMPT="${NODE_DIR}/.node/adapter_prompt.txt"
+JSONL_LOG="${NODE_DIR}/.node/codex_events.jsonl"
+LAST_MSG="${NODE_DIR}/.node/codex_last_msg.txt"
+
+mkdir -p "${NODE_DIR}/.node"
+: > "$JSONL_LOG"
+: > "$LAST_MSG"
+
+{
+  if [ -f "${WORKSPACE}/SKILL.md" ]; then
+    cat "${WORKSPACE}/SKILL.md"
+    printf '\n---\n'
+  fi
+  printf '## Runtime Context (Injected by LojitaOrch)\n'
+  printf -- '- LOJITA_WORKSPACE: %s\n' "$WORKSPACE"
+  printf -- '- LOJITA_NODE_DIR: %s\n' "$NODE_DIR"
+  printf -- '- LOJITA_ORCH_BIN: %s\n' "${LOJITA_ORCH_BIN:-}"
+  printf -- '- LOJITA_KERNEL_SOCK: %s\n' "${LOJITA_KERNEL_SOCK:-}"
+  printf -- '- LOJITA_ROLE: %s\n' "$ROLE"
+  printf -- '- LOJITA_TASK_KEY: %s\n' "${LOJITA_TASK_KEY:-}"
+  printf -- '- LOJITA_DEPS: %s\n' "${LOJITA_DEPS:-}"
+  printf -- '- LOJITA_WITNESS: %s\n' "${LOJITA_WITNESS:-}"
+  printf -- '- LOJITA_SPEC_TYPE: %s\n' "${LOJITA_SPEC_TYPE:-}"
+  printf '\n## Task Prompt\n'
+  cat "$PROMPT_FILE"
+} > "$TMP_PROMPT"
+
+MODEL_ARGS=()
+if [ -n "$MODEL" ]; then
+  MODEL_ARGS=(-m "$MODEL")
+fi
+
+set +e
+if [ "$MODE" = "resume" ] && [ -n "$SESSION_REF" ]; then
+  if [ "$SANDBOX_MODE" = "danger-full-access" ]; then
+    codex exec resume \
+      --skip-git-repo-check \
+      --dangerously-bypass-approvals-and-sandbox \
+      --json \
+      -o "$LAST_MSG" \
+      "${MODEL_ARGS[@]}" \
+      "$SESSION_REF" \
+      - < "$TMP_PROMPT" > "$JSONL_LOG"
+  else
+    codex exec resume \
+      --skip-git-repo-check \
+      --json \
+      -o "$LAST_MSG" \
+      "${MODEL_ARGS[@]}" \
+      "$SESSION_REF" \
+      - < "$TMP_PROMPT" > "$JSONL_LOG"
+  fi
+else
+  codex exec \
+    --skip-git-repo-check \
+    -C "$NODE_DIR" \
+    --add-dir "$WORKSPACE" \
+    -s "$SANDBOX_MODE" \
+    --json \
+    -o "$LAST_MSG" \
+    "${MODEL_ARGS[@]}" \
+    - < "$TMP_PROMPT" > "$JSONL_LOG"
+fi
+CODEX_RC=$?
+set -e
+
+python3 - "$JSONL_LOG" "$LAST_MSG" "$CODEX_RC" "$ROLE" "$SESSION_REF" "${LOJITA_WITNESS:-}" >&3 <<'PY'
+import json, re, sys
+
+jsonl_path, last_msg_path, rc_str, default_role, prev_session, default_witness = sys.argv[1:7]
+rc = int(rc_str)
+
+session_id = prev_session
+last_err = ""
+try:
+    with open(jsonl_path, "r", encoding="utf-8", errors="replace") as f:
+        for line in f:
+            line = line.strip()
+            if not line or not line.startswith("{"):
+                continue
+            try:
+                ev = json.loads(line)
+            except Exception:
+                continue
+            for key in ("thread_id", "session_id"):
+                if isinstance(ev.get(key), str) and ev[key]:
+                    session_id = ev[key]
+            if ev.get("type") in ("error", "turn.failed"):
+                msg = ev.get("message") or (ev.get("error") or {}).get("message") or ""
+                if msg:
+                    last_err = str(msg).replace("\n", " ")[:240]
+except FileNotFoundError:
+    pass
+
+text = ""
+try:
+    with open(last_msg_path, "r", encoding="utf-8", errors="replace") as f:
+        text = f.read()
+except FileNotFoundError:
+    pass
+
+m = re.search(r"LOJITA_RESULT_BEGIN\s*(.*?)\s*LOJITA_RESULT_END", text, re.S)
+kv = {}
+deps = []
+if m:
+    for raw in m.group(1).splitlines():
+        raw = raw.strip()
+        if "=" not in raw:
+            continue
+        k, v = raw.split("=", 1)
+        k, v = k.strip().upper(), v.strip()
+        if k == "DEP" and v:
+            deps.append(v)
+        elif k:
+            kv[k] = v
+
+status = kv.get("STATUS", "OK" if (rc == 0 and kv.get("FILE")) else "ERR")
+if rc != 0 and status == "OK" and not kv.get("FILE"):
+    status = "ERR"
+role = kv.get("ROLE", default_role)
+file_path = kv.get("FILE", "")
+witness = kv.get("WITNESS", default_witness)
+msg = kv.get("MSG", last_err if status != "OK" else "")
+if status != "OK" and not msg:
+    msg = f"CODEX_EXIT_{rc}"
+
+print(f"STATUS={status}")
+print(f"ROLE={role}")
+if session_id:
+    print(f"SESSION={session_id}")
+if file_path:
+    print(f"FILE={file_path}")
+if witness:
+    print(f"WITNESS={witness}")
+for d in deps:
+    print(f"DEP={d}")
+if msg:
+    print(f"MSG={msg}")
+PY

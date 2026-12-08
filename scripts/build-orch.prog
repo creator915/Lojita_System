@@ -1,0 +1,48 @@
+# Pure Prog batch build & staging script (zero bash!)
+echo === [Prog Build] Stage adapters & build static ELFs ===
+ping
+mkdir .lojita/adapters
+copy-exec adapters/mock .lojita/adapters/mock
+
+set D1 Ownership/Base.lean
+set D2 Ownership/Spec.lean
+set D3 Ownership/Prog.lean
+set D4 Ownership/ModelFunctor.lean
+set D5 Ownership/PosixLaws.lean
+set D6 Ownership/PosixFunctor.lean
+set D7 LojitaOrch/Spec.lean
+set D8 LojitaOrch/PosixFunctor.lean
+
+rm-tree .lojita/lojita-prog-runner.new
+rm-tree .lojita/lojita-agy-hook.new
+rm-tree .lojita/lojita-agy-mcp.new
+
+build-exe --dep ${D1} --dep ${D2} --dep ${D3} --dep ${D4} --dep ${D5} --dep ${D6} --dep ${D7} --dep ${D8} LojitaOrch/ProgRunnerMain.lean LojitaOrch.ProgRunnerMain.app .lojita/lojita-prog-runner.new
+build-exe --dep ${D1} --dep ${D2} --dep ${D3} --dep ${D4} --dep ${D5} --dep ${D6} --dep ${D7} --dep ${D8} LojitaOrch/Main.lean LojitaOrch.Main.app .lojita/lojita-orch
+build-exe --dep ${D1} --dep ${D2} --dep ${D3} --dep ${D4} --dep ${D5} --dep ${D6} --dep ${D7} --dep ${D8} LojitaOrch/PsiMcpMain.lean LojitaOrch.PsiMcpMain.app .lojita/lojita-mcp-psi
+build-exe --dep ${D1} --dep ${D2} --dep ${D3} --dep ${D4} --dep ${D5} --dep ${D6} --dep ${D7} --dep ${D8} LojitaOrch/CodexAdapterMain.lean LojitaOrch.CodexAdapterMain.app .lojita/adapters/codex
+build-exe --dep ${D1} --dep ${D2} --dep ${D3} --dep ${D4} --dep ${D5} --dep ${D6} --dep ${D7} --dep ${D8} LojitaOrch/BenchRunnerMain.lean LojitaOrch.BenchRunnerMain.app .lojita/lojita-bench-runner
+build-exe --dep ${D1} --dep ${D2} --dep ${D3} --dep ${D4} --dep ${D5} --dep ${D6} --dep ${D7} --dep ${D8} LojitaOrch/AgyHookMain.lean LojitaOrch.AgyHookMain.app .lojita/lojita-agy-hook.new
+build-exe --dep ${D1} --dep ${D2} --dep ${D3} --dep ${D4} --dep ${D5} --dep ${D6} --dep ${D7} --dep ${D8} LojitaOrch/AgyMcpMain.lean LojitaOrch.AgyMcpMain.app .lojita/lojita-agy-mcp.new
+
+rm-tree .lojita/lojita-prog-runner
+copy-exec .lojita/lojita-prog-runner.new .lojita/lojita-prog-runner
+rm-tree .lojita/lojita-prog-runner.new
+
+rm-tree .lojita/lojita-agy-hook
+copy-exec .lojita/lojita-agy-hook.new .lojita/lojita-agy-hook
+rm-tree .lojita/lojita-agy-hook.new
+
+rm-tree .lojita/lojita-agy-mcp
+copy-exec .lojita/lojita-agy-mcp.new .lojita/lojita-agy-mcp
+rm-tree .lojita/lojita-agy-mcp.new
+
+assert-exists .lojita/adapters/mock
+assert-exists .lojita/lojita-prog-runner
+assert-exists .lojita/lojita-orch
+assert-exists .lojita/lojita-mcp-psi
+assert-exists .lojita/adapters/codex
+assert-exists .lojita/lojita-bench-runner
+assert-exists .lojita/lojita-agy-hook
+assert-exists .lojita/lojita-agy-mcp
+echo === [Prog Build] ALL STATIC ELFS BUILT & VERIFIED ===

@@ -247,13 +247,13 @@ def ownFramePro (ctx : Boundary.{0, 0} QuadColor) :
 def ownReindexPro (b₁ b₂ : Boundary.{0, 0} QuadColor) : Proarrow.{0, 0} OwnBaseTree OwnBaseTree :=
   .mk PUnit (fun _ => .base (b₁, b₂))
 
-/-- 保持端口颜色的边界同构证书（直接复用 Mathlib `Equiv`）。 -/
+/-- 保持端口颜色的边界同构证书（零 Mathlib 依赖，复用 `LojitaCtx.Oracle.Bij`）。 -/
 structure OwnPortIso (b₁ b₂ : Boundary.{0, 0} QuadColor) where
-  bij   : Equiv b₁.1 b₂.1
+  bij   : Bij b₁.1 b₂.1
   ports : ∀ i, b₁.2 i = b₂.2 (bij i)
 
 def OwnPortIso.refl (b : Boundary.{0, 0} QuadColor) : OwnPortIso b b where
-  bij   := Equiv.refl b.1
+  bij   := Bij.refl b.1
   ports := fun _ => rfl
 
 def OwnPortIso.symm {b₁ b₂ : Boundary.{0, 0} QuadColor} (iso : OwnPortIso b₁ b₂) : OwnPortIso b₂ b₁ where
@@ -269,7 +269,7 @@ def OwnPortIso.trans {b₁ b₂ b₃ : Boundary.{0, 0} QuadColor}
 def OwnPortIso.parCongr {b₁ b₁' b₂ b₂' : Boundary.{0, 0} QuadColor}
     (iso₁ : OwnPortIso b₁ b₁') (iso₂ : OwnPortIso b₂ b₂') :
     OwnPortIso (parallelBoundary b₁ b₂) (parallelBoundary b₁' b₂') where
-  bij   := Equiv.sumCongr iso₁.bij iso₂.bij
+  bij   := Bij.sumCongr iso₁.bij iso₂.bij
   ports
     | .inl i => iso₁.ports i
     | .inr j => iso₂.ports j

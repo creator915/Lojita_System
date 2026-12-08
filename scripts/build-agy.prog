@@ -1,0 +1,37 @@
+# Pure Prog build script for Antigravity (agy) ProgRunner, Hook & MCP Server static ELFs (via lojita-kerneld, 0% bash!)
+echo === [Prog Build] Building agy ProgRunner, Hook & MCP Server static ELFs via lojita-kerneld ===
+ping
+
+set D1 Ownership/Base.lean
+set D2 Ownership/Spec.lean
+set D3 Ownership/Prog.lean
+set D4 Ownership/ModelFunctor.lean
+set D5 Ownership/PosixLaws.lean
+set D6 Ownership/PosixFunctor.lean
+set D7 LojitaOrch/Spec.lean
+set D8 LojitaOrch/PosixFunctor.lean
+
+rm-tree .lojita/lojita-prog-runner.new
+rm-tree .lojita/lojita-agy-hook.new
+rm-tree .lojita/lojita-agy-mcp.new
+
+build-exe --dep ${D1} --dep ${D2} --dep ${D3} --dep ${D4} --dep ${D5} --dep ${D6} --dep ${D7} --dep ${D8} LojitaOrch/ProgRunnerMain.lean LojitaOrch.ProgRunnerMain.app .lojita/lojita-prog-runner.new
+build-exe --dep ${D1} --dep ${D2} --dep ${D3} --dep ${D4} --dep ${D5} --dep ${D6} --dep ${D7} --dep ${D8} LojitaOrch/AgyHookMain.lean LojitaOrch.AgyHookMain.app .lojita/lojita-agy-hook.new
+build-exe --dep ${D1} --dep ${D2} --dep ${D3} --dep ${D4} --dep ${D5} --dep ${D6} --dep ${D7} --dep ${D8} LojitaOrch/AgyMcpMain.lean LojitaOrch.AgyMcpMain.app .lojita/lojita-agy-mcp.new
+
+rm-tree .lojita/lojita-prog-runner
+copy-exec .lojita/lojita-prog-runner.new .lojita/lojita-prog-runner
+rm-tree .lojita/lojita-prog-runner.new
+
+rm-tree .lojita/lojita-agy-hook
+copy-exec .lojita/lojita-agy-hook.new .lojita/lojita-agy-hook
+rm-tree .lojita/lojita-agy-hook.new
+
+rm-tree .lojita/lojita-agy-mcp
+copy-exec .lojita/lojita-agy-mcp.new .lojita/lojita-agy-mcp
+rm-tree .lojita/lojita-agy-mcp.new
+
+assert-exists .lojita/lojita-prog-runner
+assert-exists .lojita/lojita-agy-hook
+assert-exists .lojita/lojita-agy-mcp
+echo === [Prog Build] AGY STATIC ELFS BUILT & VERIFIED ===

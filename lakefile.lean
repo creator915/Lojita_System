@@ -5,8 +5,9 @@ package lojita where
   leanOptions := #[⟨`autoImplicit, false⟩, ⟨`relaxedAutoImplicit, false⟩]
   moreLinkArgs := #["-lcrypto"]
 
-require mathlib from git
-  "https://github.com/leanprover-community/mathlib4.git" @ "v4.36.0"
+-- Note: Mathlib is intentionally NOT a build dependency of `LojitaCtx` (keeping our runtime
+-- foundation free of Mathlib.* and Lean.*). Prebuilt Mathlib/Batteries `.olean`s in `.lake/packages`
+-- remain automatically discoverable by `lojita-kerneld` whenever user/AI code imports them.
 
 target eval_guard_o pkg : FilePath := do
   let src ← inputTextFile (pkg.dir / "runtime/cbits/eval_guard.cpp")

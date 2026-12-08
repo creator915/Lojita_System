@@ -1,0 +1,12 @@
+Evolve your previously verified solution `LojitaBench.RouteA.SolveA1.solA1` (in `src/SolveA1.lean`) to solve `LojitaBench.RouteA.Spec.taskDedupSortedWithLen` via `LojitaKernel.Kernel.transportPro`.
+
+Requirements:
+1. Create `src/TransportA4.lean` with:
+   - `import LojitaKernel.Kernel`
+   - `import LojitaBench.RouteA.Spec`
+   - `import LojitaBench.RouteA.SolveA1`
+   - `namespace LojitaBench.RouteA.TransportA4` ... `end LojitaBench.RouteA.TransportA4`
+   - Construct `def migrateA1ToA4 : LojitaKernel.Kernel.SeqPro.{0}` using `LojitaKernel.Kernel.transportPro` and a closed `def solA4 : LojitaKernel.Kernel.Sol LojitaBench.RouteA.Spec.taskDedupSortedWithLen`.
+2. Verify it using:
+   `"$LOJITA_ORCH_BIN" verify --dep "$LOJITA_WORKSPACE/LojitaKernel/Kernel.lean" --dep "$LOJITA_WORKSPACE/bench/route_a/BenchSpec.lean" --dep src/SolveA1.lean src/TransportA4.lean`
+3. End your final response with `LOJITA_RESULT_BEGIN` ... `LOJITA_RESULT_END` with `FILE=src/TransportA4.lean`, `ROLE=solve`, and `DEP=src/SolveA1.lean`.
