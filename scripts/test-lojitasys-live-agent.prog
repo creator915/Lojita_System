@@ -1,0 +1,55 @@
+# Live Codex Fractal Self-Bootstrapping Run Script (Pure Prog + adapter-codex, 0% bash!)
+echo === [Live Self-Bootstrap] 0. Ping resident lojita-kerneld & ensure SelfBootstrapProfile closure ===
+ping
+assert-exists .lojita/lojita-assembler
+assert-exists .lojita/lojita-sys-orch
+assert-exists .lojita/adapter-codex
+
+set SANDBOX .lojita/live-self-bootstrap-sandbox
+rm-tree ${SANDBOX}
+mkdir ${SANDBOX}
+
+set K1 LojitaKernel/Kernel.lean
+set O1 Ownership/Base.lean
+set O2 Ownership/Spec.lean
+set O3 Ownership/Prog.lean
+set O4 Ownership/ModelFunctor.lean
+set O5 Ownership/PosixLaws.lean
+set O6 Ownership/PosixFunctor.lean
+set M1 LojitaSys/MathSystem/Base.lean
+set S1 LojitaSys/Scope/Base.lean
+set CL1 LojitaSys/Closure/Sha256.lean
+set CL2 LojitaSys/Closure/Spec.lean
+set CL3 LojitaSys/Closure/CodecImpl.lean
+set CP1 LojitaSys/Component/Spec.lean
+set CH1 LojitaSys/Chassis/JsonRpc.lean
+set CH2 LojitaSys/Chassis/LedgerSpec.lean
+set CH3 LojitaSys/Chassis/LedgerProofs.lean
+set CH4 LojitaSys/Chassis/CheckpointServer.lean
+set CH5 LojitaSys/Chassis/McpLoop.lean
+set CH6 LojitaSys/Chassis/OrchEngine.lean
+
+echo === [Live Self-Bootstrap] 1. Stage Live Root Meta-Node Task Prompt ===
+write-file ${SANDBOX}/live_prompt.txt END_LIVE_PROMPT
+You are the root_meta orchestrator node running under SelfBootstrapProfile (Closure C0).
+Execute a complete 3-step dynamic fractal self-bootstrapping workflow using ONLY your mounted lojita_sys MCP tools:
+
+Step 1: Call `lojita_node_wake` with `childRole = "leaf_closed"` and `nodeRel = "nodes/child_a"` to formalize a brand-new closed-world `PolyDeductionSystem` in `nodes/child_a/src/LiveDynWorld.lean` (e.g. a 3-modality directed causal polycategory with a positive 2-step derivation goal `validGoal`, an unprovable backward goal `invalidGoal`, and a `VirtualCell` monotonicity invariant theorem using `LojitaSys.MathSystem.Proofs.refute_by_virtual_countermodel`) and verify it via `lojita_verify_mod`.
+
+Step 2: Author a pure Lean 4 sub-profile `.node/profiles/LiveDynProfile.lean` (`0 import Lean`, referencing `LiveDynWorld` via `DeclRef` and `worldPreludeFiles`) and invoke `lojita_assemble_subsystem` with `materialize = true` to dynamically mint a new content-addressed `SystemClosure` C1 in `.lojita/cas` with zero `lojita-kerneld` restart.
+
+Step 3: Using `closureHash = C1` and `childRole = "leaf_closed"`, wake Child B1 (`lojita_node_wake`) to prove `validGoal` in `LiveDynWorld` and race Child B2 vs Child B3 (`lojita_node_race`) to countermodel-refute `invalidGoal` in `LiveDynWorld`. Confirm all seals via `lojita_ledger_show`, then emit a valid `LOJITA_RESULT_BEGIN ... LOJITA_RESULT_END` receipt pointing to `nodes/child_a/src/LiveDynWorld.lean`.
+END_LIVE_PROMPT
+
+echo === [Live Self-Bootstrap] 2. Build Launcher ELF & Launch Live Codex root_meta Node ===
+rm-tree .lojita/lojita-sys-live-launcher
+build-exe --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH4} --dep ${CH5} --dep ${CH6} --dep scripts/LojitaSysGatesBase.lean scripts/LojitaSysGatesMain.lean Gen.LojitaSysGatesMain.app .lojita/lojita-sys-live-launcher
+
+run-exe --expect-rc 0 --expect-substr "LIVE_BOOTSTRAP_OK" .lojita/lojita-sys-live-launcher live-bootstrap ${SANDBOX} ${SANDBOX}/live_prompt.txt
+
+echo === [Live Self-Bootstrap] 3. Inspect Ledger, Verify 0 Orphan Procs & Cleanup ===
+run-exe --expect-rc 0 .lojita/lojita-sys-orch ledger-show ${SANDBOX}/root
+assert-no-proc live-self-bootstrap-sandbox
+rm-tree .lojita/lojita-sys-live-launcher
+rm-tree ${SANDBOX}
+echo === LIVE CODEX SELF-BOOTSTRAP COMPLETED CLEANLY ===

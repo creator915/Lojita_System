@@ -1,0 +1,66 @@
+# Pure Prog End-to-End Acceptance Gate Suites A, B, C, D for Composable Lojita System (0% bash!)
+echo === [LojitaSys Gates] 0. Ping resident lojita-kerneld & check core ELFs ===
+ping
+assert-exists .lojita/build-assembler
+assert-exists .lojita/lojita-assembler
+assert-exists .lojita/lojita-sys-orch
+assert-exists .lojita/adapter-codex
+assert-exists .lojita/adapter-mock
+
+set K1 LojitaKernel/Kernel.lean
+set O1 Ownership/Base.lean
+set O2 Ownership/Spec.lean
+set O3 Ownership/Prog.lean
+set O4 Ownership/ModelFunctor.lean
+set O5 Ownership/PosixLaws.lean
+set O6 Ownership/PosixFunctor.lean
+set M1 LojitaSys/MathSystem/Base.lean
+set S1 LojitaSys/Scope/Base.lean
+set CL1 LojitaSys/Closure/Sha256.lean
+set CL2 LojitaSys/Closure/Spec.lean
+set CL3 LojitaSys/Closure/CodecImpl.lean
+set CP1 LojitaSys/Component/Spec.lean
+set CH1 LojitaSys/Chassis/JsonRpc.lean
+set CH2 LojitaSys/Chassis/LedgerSpec.lean
+set CH3 LojitaSys/Chassis/LedgerProofs.lean
+set CH4 LojitaSys/Chassis/CheckpointServer.lean
+set CH5 LojitaSys/Chassis/McpLoop.lean
+set CH6 LojitaSys/Chassis/OrchEngine.lean
+set LO1 LojitaOrch/Spec.lean
+set LO2 LojitaOrch/PosixFunctor.lean
+
+echo === [LojitaSys Gates] 1. Purity & Blueprint Architecture Audit (LojitaSys/**) ===
+rm-tree .lojita/verifier-audit.new
+build-exe --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${LO1} --dep ${LO2} scripts/VerifierAuditMain.lean Gen.VerifierAudit.app .lojita/verifier-audit.new
+rm-tree .lojita/verifier-audit
+copy-exec .lojita/verifier-audit.new .lojita/verifier-audit
+rm-tree .lojita/verifier-audit.new
+
+run-exe --expect-rc 0 --expect-substr "fails=0" .lojita/verifier-audit audit-tree LojitaSys
+run-exe --expect-rc 0 .lojita/verifier-audit git-diff --stat
+
+echo === [LojitaSys Gates] 2. Build Pure Ownership Gate Suite Driver ELF ===
+rm-tree .lojita/lojita-sys-gates
+build-exe --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH4} --dep ${CH5} --dep ${CH6} --dep scripts/LojitaSysGatesBase.lean scripts/LojitaSysGatesMain.lean Gen.LojitaSysGatesMain.app .lojita/lojita-sys-gates
+
+echo === [LojitaSys Gates] 3. Verify All 3 Reference Closures & Slim ELF Sizes (<15 MB) ===
+run-exe --expect-rc 0 --expect-substr "STAT_CLOSURES_PASS" .lojita/lojita-sys-gates stat-closures
+
+echo === [LojitaSys Gates] 4. Gate Suite A: Relativistic Scope & Language-Sandbox Red-Team ===
+run-exe --expect-rc 0 --expect-substr "SUITE_A_PASS" .lojita/lojita-sys-gates suite-a
+
+echo === [LojitaSys Gates] 5. Gate Suite B: Categorical MathSystems & Countermodel Refutation Racing ===
+run-exe --expect-rc 0 --expect-substr "SUITE_B_PASS" .lojita/lojita-sys-gates suite-b
+
+echo === [LojitaSys Gates] 6. Gate Suite C: NixOS Content-Addressed Idempotence & Zero-Rebuild Cache Hit ===
+run-exe --expect-rc 0 --expect-substr "SUITE_C_PASS" .lojita/lojita-sys-gates suite-c
+
+echo === [LojitaSys Gates] 7. Gate Suite D: Dynamic Runtime Fractal Self-Bootstrapping ===
+run-exe --expect-rc 0 --expect-substr "SUITE_D_PASS" .lojita/lojita-sys-gates suite-d
+
+echo === [LojitaSys Gates] 8. Hygiene Audit (0 Orphan Procs & 0 Leftover Temp Dirs) ===
+assert-no-proc gate-suite-sandbox
+rm-tree .lojita/gate-suite-sandbox
+rm-tree .lojita/lojita-sys-gates
+rm-tree .lojita/verifier-audit
+echo === ALL LOJITASYS ACCEPTANCE GATE SUITES (A, B, C, D) PASSED (EXIT=0, 0% BASH) ===
