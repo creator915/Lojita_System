@@ -1,0 +1,12 @@
+Implemented and verified `Fblog.Json.parse`. It consumes one complete JSON value, validates escapes and surrogate pairs, and returns sorted object keys with the last duplicate value retained.
+
+All 11 supplied number renderings matched. Another 120 parser checks and 1,737 numeric differential cases passed. No binary was built.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Fblog/Json.lean
+WITNESS=Fblog.Json.parse
+DEP=src/Fblog/Types.lean
+LOJITA_RESULT_END

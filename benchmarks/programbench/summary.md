@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **26**
+- Completed records: **27**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -30,3 +30,4 @@
 | `oppiliappan__eva.41ae245` | T1 | DONE | 98.5% (949/963) | 1829s / 113s |  |
 | `sharkdp__hexyl.2e26437` | T1 | DONE | 98.5% (960/974) | 1468s / 60s |  |
 | `sstadick__hck.b66c751` | T1 | DONE | 99.2% (877/884) | 3060s / 69s |  |
+| `brocode__fblog.3b54330` | T1 | DONE | 99.3% (1120/1127) | 1625s / 82s |  |

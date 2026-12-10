@@ -1,0 +1,10 @@
+Implemented and verified `Fblog.Cli.parse` and `Fblog.Cli.merge`. All 35 closed checks passed, including exact help, version, and error output; option ordering; implied flags; and configuration merging. No binary was built.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Fblog/Cli.lean
+WITNESS=Fblog.Cli.parse
+DEP=src/Fblog/Types.lean
+LOJITA_RESULT_END

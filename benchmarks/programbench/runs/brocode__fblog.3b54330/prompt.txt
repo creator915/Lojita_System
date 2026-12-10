@@ -1,0 +1,99 @@
+# ProgramBench Cleanroom Task: `brocode__fblog.3b54330`
+
+Build a complete, from-scratch cleanroom implementation of `brocode__fblog.3b54330` in **pure Lean 4 `Ownership` / `LojitaCtx.Posix.PolyOp`** (`PosixMachine CoreCaps _ UInt32`), verified via `lojita_verify_mod` and compiled into a standalone static Linux ELF via `lojita_seal_deliverable` (staged at `.node/testbed/executable` with its `.seal`).
+
+## Cleanroom Reference Material (Read-Only)
+- `spec/docs/logo/`
+- `spec/docs/README.md`
+- `spec/docs/sample_numbered.json.log`
+- `spec/docs/sample.json.log`
+- `spec/docs/sample.invalid_string.json`
+- `spec/docs/sample_elastic.log`
+- `spec/docs/LICENSE`
+- `spec/docs/sample_nested.json.log`
+- `spec/docs/demo.png`
+- `spec/docs/default_config.toml`
+- `spec/docs/sample.json.array.log`
+- `spec/docs/res/`
+- `spec/docs/sample_context.log`
+- **Execute-only black-box oracle (`lojita_probe_ref_oracle`)**: Wraps the compiled reference binary. Treat it strictly as a black-box behavioral oracle — probe it liberally across flags, stdin/files, edge cases, malformed inputs, stdout, stderr, and exit codes to discover exact behavior.
+
+## Reference CLI `--help` Snapshot (from black-box oracle)
+```text
+json log viewer
+
+Usage: executable [OPTIONS] [INPUT]
+
+Arguments:
+  [INPUT]  Sets the input file to use, otherwise assumes stdin [default: -]
+
+Options:
+  -a, --additional-value <additional-value>
+          adds additional values
+      --config-file <config-file>
+          configuration file to load
+  -m, --message-key <message-key>
+          Adds an additional key to detect the message in the log entry. The first matching key will be assigned to `fblog_message`.
+      --print-lua
+          Prints lua init expressions. Used for fblog debugging.
+  -t, --time-key <time-key>
+          Adds an additional key to detect the time in the log entry. The first matching key will be assigned to `fblog_timestamp`.
+  -l, --level-key <level-key>
+          Adds an additional key to detect the level in the log entry. The first matching key will be assigned to `fblog_level`.
+      --map-level <from=to>
+          Rewrite the log level from one value to another.
+  -d, --dump-all
+          dumps all values
+  -x, --excluded-value <excluded-value>
+          Excludes values (--dump-all is enabled implicitly)
+  -p, --with-prefix
+          consider all text before opening curly brace as prefix
+  -f, --filter <filter>
+          lua expression to filter log entries. `message ~= nil and string.find(message, "text.*") ~= nil`
+      --no-implicit-filter-return-statement
+          if you pass a filter expression 'return' is automatically prepended. Pass this switch to disable the implicit return.
+      --main-line-format <main-line-format>
+          Formats the main fblog output. All log values can be used. fblog provides sanitized variables starting with `fblog_`.
+      --additional-value-format <additional-value-format>
+          Formats the additional value fblog output.
+  -s, --substitute
+          Enable substitution of placeholders in the log messages with their corresponding values from the context.
+  -c, --context-key <context-key>
+          Use this key as the source of substitutions for the message. Value can either be an array ({1}) or an object ({key}).
+  -F, --placeholder-format <placeholder-format>
+          The format that should be used for substituting values in the message, where the key is the literal word `key`. Example: [[key]] or ${key}.
+  -h, --help
+          Print help
+  -V, --version
+          Print version
+
+```
+
+## Engineering & Architectural Requirements
+1. **100% Pure Lean 4 `Ownership` / Frozen POSIX IO** (zero `sorry`, zero `partial`, zero `unsafe`, zero `IO.*`, zero shell):
+   - Inspect `LojitaCtx/Posix/PolyOp.lean`, `LojitaCtx/Io/Buf.lean`, `LojitaCtx/Io/FsLib.lean`, and `Ownership/PosixFunctor.lean` via `lojita_read_file` as needed.
+   - **Important `lojita-kerneld` Lean 4 tip**: On nested/mutually recursive AST inductive types, attach `deriving Inhabited` and do NOT attach `deriving BEq` (Lean's auto-derived `BEq` on nested inductives emits `._unsafe_rec`, which `lojita-kerneld` rejects as `UNSAFE_VIOLATION`). Write explicit structural equality functions instead.
+   - Keep all deliverable modules under `src/` free of `Mathlib.*` so `lojita_seal_deliverable` links a slim (`~7-9 MB`) static Linux ELF quickly.
+   - Put all modules in a clean namespace under `src/<Pkg>/...` (for example `src/App/Types.lean`, ..., `src/App/Main.lean` exporting `def app := ... : PosixMachine CoreCaps _ UInt32`).
+   - **Do NOT create `src/Main.lean`**: the submission packager generates `src/Main.lean` wrapping your `<Pkg>.Main.app` automatically.
+
+2. **Parallel Fractal Decomposition & Milestone Checkpoints**:
+   - Once shared core types verify, use `lojita_node_spawn` + `lojita_node_wait` / `lojita_node_poll` to fan out independent modules concurrently across `nodes/<submod>` (`leaf_closed` or `leaf_workbench`).
+   - Push periodic progress milestones via `lojita_report_checkpoint` whenever a major module verifies or a differential test milestone passes.
+
+3. **Build Early, Seal, & Differentially Verify**:
+   - Build and seal `.node/testbed/executable` via `lojita_seal_deliverable(mainFile="src/<Pkg>/Main.lean", entry="<Pkg>.Main.app", outRel="executable", deps=[...])`.
+   - Run thorough differential tests comparing `lojita_test_sealed_exe` against `lojita_probe_ref_oracle` on normal, boundary, error, and flag-combination cases until stdout, stderr, and exit codes match faithfully.
+
+4. **Mandatory Final Output Receipt**:
+   - List every local `src/...` dependency module in topological order as `DEP=...`, and set `FILE=src/<Pkg>/Main.lean`:
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/<Pkg>/Main.lean
+WITNESS=
+DEP=src/<Pkg>/Types.lean
+LOJITA_RESULT_END
+```

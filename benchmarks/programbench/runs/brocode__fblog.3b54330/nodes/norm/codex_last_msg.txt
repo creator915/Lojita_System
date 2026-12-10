@@ -1,0 +1,14 @@
+Implemented and verified `Fblog.Normalize.context` and `Fblog.Normalize.extras`. Closed evaluations matched the supplied normalization and extras examples. No binary was built.
+
+Two details remain inferred rather than confirmed by the probes: custom `-F` syntax and the exact seconds-to-milliseconds cutoff, implemented as `4102444800` exclusive.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Fblog/Normalize.lean
+WITNESS=Fblog.Normalize.context
+DEP=src/Fblog/Types.lean
+LOJITA_RESULT_END
+```

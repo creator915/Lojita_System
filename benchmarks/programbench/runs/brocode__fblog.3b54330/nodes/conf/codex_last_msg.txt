@@ -1,0 +1,12 @@
+Implemented and verified `Fblog.Config.parse` in `src/Fblog/Config.lean`. It applies all eight documented fields to built-in defaults, ignores unknown keys, and returns `none` for malformed TOML or recognized fields with the wrong type.
+
+Closed tests passed for the supplied default config, overrides, empty lists, and table, dotted-key, and inline forms of `level_map`. No binary was built.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Fblog/Config.lean
+WITNESS=Fblog.Config.parse
+DEP=src/Fblog/Types.lean
+LOJITA_RESULT_END

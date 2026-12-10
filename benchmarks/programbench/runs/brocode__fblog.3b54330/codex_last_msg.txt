@@ -1,0 +1,34 @@
+Built and kernel-verified `Fblog.Main.app`. The sealed static ELF is staged at `.node/testbed/executable` with its `.seal`.
+
+All 237 differential tests matched the reference on stdout, stderr, and exit status after normalizing process IDs. Lua filtering uses a bounded pure-Lean interpreter; the tests do not establish full Lua compatibility.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Fblog/Main.lean
+WITNESS=
+DEP=src/Fblog/Types.lean
+DEP=src/Fblog/Completion.lean
+DEP=src/Fblog/Cli.lean
+DEP=src/Fblog/Config.lean
+DEP=src/Fblog/ConfigError.lean
+DEP=src/Fblog/Json.lean
+DEP=src/Fblog/Normalize.lean
+DEP=src/Fblog/Render.lean
+DEP=src/Fblog/Line.lean
+DEP=src/Fblog/Validate.lean
+DEP=src/Fblog/Runtime.lean
+DEP=src/Fblog/App.lean
+DEP=src/Fblog/LuaNum.lean
+DEP=src/Fblog/LuaPat.lean
+DEP=src/Fblog/LuaLex.lean
+DEP=src/Fblog/LuaSyntax.lean
+DEP=src/Fblog/LuaVM.lean
+DEP=src/Fblog/LuaString.lean
+DEP=src/Fblog/LuaLib.lean
+DEP=src/Fblog/LuaEval.lean
+DEP=src/Fblog/Filter.lean
+LOJITA_RESULT_END
+```

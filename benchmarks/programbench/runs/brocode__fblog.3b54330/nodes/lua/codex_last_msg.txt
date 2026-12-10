@@ -1,0 +1,20 @@
+Implemented and verified `Fblog.Filter.applyFilter`. All 26 reference cases matched exactly on stdout, stderr, and keep status. Another 31 checks passed for Lua patterns, expressions, and `noImplicit` statements.
+
+Evaluation is pure and bounded: it does not launch Lua, perform external I/O, or require a compiled binary.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Fblog/Filter.lean
+WITNESS=Fblog.Filter.applyFilter
+DEP=src/Fblog/Types.lean
+DEP=src/Fblog/LuaNum.lean
+DEP=src/Fblog/LuaPat.lean
+DEP=src/Fblog/LuaLex.lean
+DEP=src/Fblog/LuaSyntax.lean
+DEP=src/Fblog/LuaVM.lean
+DEP=src/Fblog/LuaString.lean
+DEP=src/Fblog/LuaLib.lean
+DEP=src/Fblog/LuaEval.lean
+LOJITA_RESULT_END

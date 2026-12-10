@@ -1,0 +1,12 @@
+Implemented and verified `Fblog.Render.render` in `src/Fblog/Render.lean`. The regression suite reported no mismatches for the supplied defaults, ANSI styles, helpers, and error locations. The two observed Rust panics return positioned `Except.error` values with the panic text.
+
+`Fblog.Render.validate` is available for syntax checking. No binary was built.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Fblog/Render.lean
+WITNESS=Fblog.Render.render
+DEP=src/Fblog/Types.lean
+LOJITA_RESULT_END
