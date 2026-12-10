@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **34**
+- Completed records: **35**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -38,3 +38,4 @@
 | `nachoparker__dutree.44e877d` | T1 | FAILED | 0.0% (0/0) | 2042s / 0s | CANNOT_DETERMINE_MAIN_MOD |
 | `yoav-lavi__melody.f4af9b4` | T1 | FAILED | 0.0% (0/0) | 2088s / 0s | CANNOT_DETERMINE_MAIN_MOD |
 | `altdesktop__i3-style.f93821b` | T1 | FAILED | 0.0% (0/0) | 2121s / 0s | CANNOT_DETERMINE_MAIN_MOD |
+| `nikoladucak__caps-log.2cf2d1e` | T1 | FAILED | 0.0% (0/0) | 1404s / 1800s | EVAL_NO_JSON_RC_124 |

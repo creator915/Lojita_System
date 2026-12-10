@@ -1,10 +1,11 @@
-Implemented and kernel-verified all seven `CapsLog.Term` APIs. All 17 in-memory checks passed, covering terminal restoration, resize without idle redraw, escape decoding, pipe EOF, password input without echo or over-read, and local-date rollover. The live oracle was not run.
+Implemented and kernel-verified `readKey` and `readPassword` in `src/CapsLog/Terminal.lean`. Key reads block initially and use an 80 ms timeout for fragments. Password reads preserve the next pipe input, enforce a 4096-byte cap, and report termios restoration failures.
+
+All 25 simulated trace-check groups passed. The final checkpoint was accepted.
 
 LOJITA_RESULT_BEGIN
 STATUS=OK
 ROLE=solve
-NODE_ROLE=leaf_closed
-FILE=src/CapsLog/Term.lean
-WITNESS=CapsLog.Term.rawMode
-DEP=src/CapsLog/Zone.lean
+NODE_ROLE=leaf_workbench
+FILE=src/CapsLog/Terminal.lean
+WITNESS=CapsLog.Terminal.readKey
 LOJITA_RESULT_END

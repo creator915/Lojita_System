@@ -1,0 +1,12 @@
+Implemented `helpText`, `parseArgs`, and `parseIni` in `src/CapsLog/Options.lean`. The parsers preserve `~` and leave conflict validation to the parent.
+
+All three modules were kernel-verified and checkpointed. `CapsLog.OptionsChecks.allPass` returned `true`, covering exact help output, option precedence, event aggregation, dotted theme keys, git settings, and malformed inputs.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/CapsLog/Options.lean
+WITNESS=CapsLog.Options.parseIni
+DEP=src/CapsLog/Types.lean
+LOJITA_RESULT_END

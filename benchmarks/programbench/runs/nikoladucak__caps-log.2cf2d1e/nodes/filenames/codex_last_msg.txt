@@ -1,8 +1,0 @@
-LOJITA_RESULT_BEGIN
-STATUS=OK
-ROLE=solve
-NODE_ROLE=leaf_closed
-FILE=src/CapsLog/Filenames.lean
-WITNESS=CapsLog.Filenames.formatDate
-DEP=src/CapsLog/Types.lean
-LOJITA_RESULT_END

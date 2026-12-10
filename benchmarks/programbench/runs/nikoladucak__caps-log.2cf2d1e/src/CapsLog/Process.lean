@@ -1,337 +1,511 @@
 import CapsLog.Types
-import CapsLog.Runtime
+import LojitaCtx.Posix.Errno
 import LojitaCtx.Posix.Types
 import LojitaCtx.Posix.ExtTypes
-import LojitaCtx.Posix.Errno
 import LojitaCtx.Posix.Syscall
+import LojitaCtx.Posix.Program
 import LojitaCtx.Posix.PolyOp
 namespace CapsLog.Process
-open CapsLog.Types CapsLog.Runtime LojitaCtx.Posix
 
-private def cString (s : String) : Bool := !s.contains (Char.ofNat 0)
+open LojitaCtx.Posix
 
-private def finishWord (started : Bool) (rev : List Char) (words : List String) : List String :=
-  if started then String.ofList rev.reverse :: words else words
+private abbrev Sys := FreeSys CoreCaps
+private abbrev Act := ExceptT String Sys
+private abbrev Env := List (Bytes × Bytes)
+private def b (s : String) : Bytes := s.toUTF8.data.toList
+private def hIo : .fdIoCap ∈ CoreCaps := .head _
+private def hFs : .fsPathCap ∈ CoreCaps := .tail _ (.head _)
+private def hNet : .netCap ∈ CoreCaps := .tail _ (.tail _ (.tail _ (.head _)))
+private def hProc : .procCap ∈ CoreCaps :=
+  .tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _))))))
 
--- A word splitter, not a shell. Single quotes are literal. Backslash quotes
--- the next unquoted character; in double quotes it escapes " and backslash.
-private def splitWords (quote : Option Char) (escape started : Bool)
-    (rev : List Char) (words : List String) : List Char → Except String (List String)
-  | [] =>
-    if escape || quote.isSome then .error "Invalid quoting in EDITOR"
-    else .ok (finishWord started rev words).reverse
-  | c :: cs =>
-    if escape then
-      let tail := if quote == some '"' && c != '"' && c != '\\' then '\\' :: rev else rev
-      splitWords quote false true (c :: tail) words cs
-    else if quote == some c then splitWords none false true rev words cs
-    else if c == '\\' && quote != some '\'' then splitWords quote true true rev words cs
-    else if quote.isSome then splitWords quote false true (c :: rev) words cs
-    else if c == '\'' || c == '"' then splitWords (some c) false true rev words cs
-    else if c.isWhitespace then splitWords none false false [] (finishWord started rev words) cs
-    else splitWords none false true (c :: rev) words cs
+private def fromE (r : Except String α) : Act α := ExceptT.mk (FreeSys.pure r)
 
-def parseEditor (s : String) : Except String (String × List String) := do
-  unless cString s do throw "Invalid EDITOR"
-  match ← splitWords none false false [] [] s.toList with
-  | [] => return ("vi", [])
-  | p :: args =>
-    if p.isEmpty then throw "Empty editor program"
-    return (p, args)
-
-private def candidates (env : Env) (program : String) : List String :=
-  if program.contains '/' then [program]
-  else ((getEnv env "PATH" "/usr/bin:/bin").splitOn ":").map (fun d => joinPath d program)
-
-private def probe {α : Type} (label : String) (r : Ret α) : Job (Option α) := letI := workMonad; do
+private def checkRet (what : String) (r : Ret α) : Except String α :=
   match r with
-  | .err .ENOENT | .err .ENOTDIR | .err .EACCES => return none
-  | _ => return some (← insist label r)
+  | .ok x => .ok x
+  | .err e => .error (what ++ ": errno " ++ toString e.code)
+  | .wouldBlock _ => .error (what ++ ": unexpectedly would block")
 
-private def resolve (label : String) (env : Env) (program : String) : Job String := letI := workMonad; do
-  for p in candidates env program do
-    unless cString p do throw "Invalid executable path"
-    let stat? ← probe label (← request (.getAttr (.stat (.atPath none (bytes p) true))) hFs)
-    if let some { kind := .regular, .. } := stat? then
-      if (← probe label (← request (.getAttr (.access none (bytes p) 1 true)) hFs)).isSome then
-        return p
-  throw (label ++ ": executable not found or not executable")
+private def checked (what : String) (s : Sys (Ret α)) : Act α :=
+  ExceptT.mk (checkRet what <$> s)
 
-private def stdio : List (Fd × Fd) := [(0,0), (1,1), (2,2)]
+-- Keep the primary diagnostic and still report a cleanup failure.
+private def finishing (body : Act α) (cleanup : Act Unit) : Act α := ExceptT.mk do
+  let r ← body.run
+  let c ← cleanup.run
+  return match r, c with
+    | .error e, .error f => .error (e ++ "; cleanup: " ++ f)
+    | .ok _, .error f => .error f
+    | _, .ok () => r
 
-private def start (label program : String) (args : List String) (env : Env)
-    (fds : List (Fd × Fd)) : Job Fd := letI := workMonad; do
-  unless cString program && args.all cString &&
-      env.all (fun (k,v) => !k.isEmpty && !k.contains '=' && cString k && cString v) do
-    throw (label ++ ": invalid process arguments")
+private def closeFd (fd : Fd) : Act Unit :=
+  checked "close" <| FreeSys.call (PolyOp.release (.fd fd)).toSys hIo
+
+-- A blocking wait is used (no spin/poll on normal execution). The retry
+-- allowance keeps this an actual finite FreeSys even on persistent EINTR.
+private def retryIntr (s : Sys (Ret α)) : Nat → Sys (Ret α)
+  | 0 => s
+  | n+1 => do
+    match ← s with
+    | .err .EINTR => retryIntr s n
+    | r => return r
+
+private def reap (label : String) (fd : Fd) (retries : Nat) : Act ExitStatus := do
+  let r ← checked (label ++ ": wait") (retryIntr
+    (FreeSys.call (PolyOp.observe (.childReap fd false)).toSys hProc) retries)
+  match r with
+  | some ch => return ch.status
+  | none => throw (label ++ ": no status from blocking wait")
+
+-- Kill only our child, never the foreground process group. Always try wait
+-- even if the child raced the signal and has already exited.
+private def cancel (label : String) (fd : Fd) : Act Unit :=
+  finishing (checked (label ++ ": cancel") <|
+    FreeSys.call (PolyOp.mutate (.signalChild fd 9 false)).toSys hProc)
+    (do let _ ← reap label fd 8; pure ())
+
+-- Transfer an optional parent's copy of an fd to a child. Release that copy
+-- on BOTH success and failure, before waiting/reading (essential for EOF).
+private def launch (label : String) (spec : SpawnSpec) (giveUp : Option Fd) : Act Fd := do
+  let r ← liftM (FreeSys.call (PolyOp.acquire (.spawnChild spec)).toSys hProc)
+  let releaseCopy : Act Unit := match giveUp with
+    | none => pure ()
+    | some fd => closeFd fd
+  match r with
+  | .ok child =>
+    try
+      releaseCopy
+      return child
+    catch msg =>
+      finishing (throw msg) (finishing (cancel label child) (closeFd child))
+  | _ => finishing (fromE (checkRet (label ++ ": spawn") r)) releaseCopy
+
+private def during (label : String) (child : Fd) (work : Act α) : Act (α × Nat) :=
+  finishing (do
+    let (x, st) ← try
+        let x ← work
+        let st ← reap label child 8
+        pure (x, st)
+      catch msg => finishing (throw msg) (cancel label child)
+    match st with
+    | .exited n => return (x, n)
+    | .signaled n => throw (label ++ ": signal " ++ toString n))
+    (closeFd child)
+
+private def runChild (label : String) (spec : SpawnSpec) (giveUp : Option Fd := none) : Act Nat := do
+  let child ← launch label spec giveUp
+  let (_, rc) ← during label child (pure ())
+  return rc
+
+private def success (label : String) (rc : Nat) : Act Unit := do
+  unless rc == 0 do throw (label ++ ": exit " ++ toString rc)
+
+private def terminal : List (Fd × Fd) := [(0, 0), (1, 1), (2, 2)]
+
+private def getEnv (env : Env) (name : String) : Option Bytes :=
+  (env.find? (fun e => e.1 == b name)).map Prod.snd
+
+private def validEnv (env : Env) : Bool :=
+  env.all fun (k, v) => !k.isEmpty && !k.contains 0 && !k.contains 61 && !v.contains 0
+
+private def ws (c : UInt8) : Bool := c == 32 || (c >= 9 && c <= 13)
+
+-- Quotes group bytes; adjacent quoted/unquoted pieces make one word.
+-- A backslash quotes one byte except inside single quotes. No expansions.
+private def wordsAux : Bytes → UInt8 → Bool → Bool → Bytes → List Bytes → Except String (List Bytes)
+  | [], q, esc, active, rev, acc =>
+    if esc || q != 0 then .error "EDITOR: unfinished quote or escape"
+    else .ok ((if active then rev.reverse :: acc else acc).reverse)
+  | c :: cs, q, esc, active, rev, acc =>
+    if c == 0 then .error "EDITOR: NUL byte"
+    else if esc then wordsAux cs q false true (c :: rev) acc
+    else if c == 92 && q != 39 then wordsAux cs q true true rev acc
+    else if q != 0 then
+      if c == q then wordsAux cs 0 false true rev acc
+      else wordsAux cs q false true (c :: rev) acc
+    else if c == 34 || c == 39 then wordsAux cs c false true rev acc
+    else if ws c then wordsAux cs 0 false false [] (if active then rev.reverse :: acc else acc)
+    else wordsAux cs 0 false true (c :: rev) acc
+
+private def splitBytes (sep : UInt8) : Bytes → Bytes → List Bytes
+  | [], rev => [rev.reverse]
+  | c :: cs, rev =>
+    if c == sep then rev.reverse :: splitBytes sep cs [] else splitBytes sep cs (c :: rev)
+
+private def findExe (name : Bytes) : List Bytes → Act Bytes
+  | [] => throw "EDITOR: executable not found in PATH"
+  | dir :: rest => do
+    let p := (if dir.isEmpty then [46] else dir) ++ [47] ++ name
+    let st ← liftM (FreeSys.call (PolyOp.getAttr (.stat (.atPath none p true))).toSys hFs)
+    if let .ok { kind := .regular, .. } := st then
+      let r ← liftM (FreeSys.call (PolyOp.getAttr (.access none p 1 true)).toSys hFs)
+      if let .ok () := r then return p
+    findExe name rest
+
+/-- Start the configured editor directly, attached to the caller's terminal.
+    The caller is responsible for restoring its terminal modes. -/
+def edit (env : List (Bytes × Bytes)) (file : String) : FreeSys CoreCaps (Except String Unit) := ExceptT.run do
+  unless validEnv env do throw "editor: invalid environment"
+  if file.isEmpty || (b file).contains 0 then throw "editor: invalid file"
+  let raw := (getEnv env "EDITOR").getD []
+  let args ← fromE <| wordsAux (if raw.all ws then b "vi" else raw) 0 false false [] []
+  let cmd :: flags := args | throw "EDITOR: missing command"
+  if cmd.isEmpty then throw "EDITOR: empty command"
+  let exe ← if cmd.contains 47 then pure cmd else
+    findExe cmd (splitBytes 58 ((getEnv env "PATH").getD (b "/usr/bin:/bin")) [])
+  let operand := if file.startsWith "-" || file.startsWith "+" then "./" ++ file else file
   let spec : SpawnSpec := {
-    program := bytes program
-    argv := args.map bytes
-    envOverride := some (env.map fun (k,v) => (bytes k, bytes v))
-    fdMap := fds
-    newProcessGroup := false }
-  insist label (← request (.acquire (.spawnChild spec)) hProc)
+    program := exe
+    argv := cmd :: (flags ++ [b operand])
+    envOverride := some env
+    fdMap := terminal
+    newProcessGroup := false
+  }
+  success "editor" (← runChild "editor" spec)
 
-private def waitReadable (label : String) (fd : Fd) : Job Unit := letI := workMonad; do
-  match ← request (.await (.poll [{ fd, events := 1 }] none false)) hIo with
-  | .err .EINTR | .wouldBlock _ => pure ()
-  | r => discard <| insist label r
+-- A provider child gets one end of a close-on-exec channel. The consumer
+-- takes ownership of the other end (including if its own spawn fails).
+private def channel (label : String) (make : Sys (Ret (Fd × Fd)))
+    (provider : Fd → SpawnSpec) (consume : Fd → Act α) : Act α := do
+  let (ours, theirs) ← checked (label ++ ": channel") make
+  let child ← try launch label (provider theirs) (some theirs)
+    catch msg => finishing (throw msg) (closeFd ours)
+  let (v, rc) ← during label child (consume ours)
+  success label rc
+  return v
 
-private def reap (label : String) (child : Fd) : Job Nat := letI := workMonad; do
-  loopJob () fun _ => do
-    match ← request (.observe (.childReap child false)) hProc with
-    | .err .EINTR => return .inl ()
-    | .wouldBlock _ => waitReadable label child; return .inl ()
-    | r =>
-      match ← insist label r with
-      | some { status := .exited n, .. } => return .inr n
-      | some { status := .signaled n, .. } => throw (label ++ ": terminated by signal " ++ toString n)
-      | none => throw (label ++ ": missing exit status")
+private def readChunk (fd count : Nat) : Sys (Ret ByteArray) :=
+  FreeSys.call (PolyOp.observe (.stream fd count none)).toSys hIo
 
-private def run (label program : String) (args : List String) (env : Env)
-    (fds : List (Fd × Fd)) : Job Nat := letI := workMonad; do
-  let child ← start label program args env fds
-  finallyJob (reap label child) (closeFd child)
+private def readSmall (fd : Fd) : Nat → Nat → Bytes → Act Bytes
+  | 0, _, _ => throw "child output limit exceeded"
+  | fuel+1, room, rev => do
+    let data ← checked "read child stdout" (retryIntr (readChunk fd (min 4096 (room + 1))) 8)
+    if data.isEmpty then return rev.reverse
+    if room < data.size then throw "child output limit exceeded"
+    readSmall fd fuel (room - data.size) (data.data.toList.reverse ++ rev)
 
-private def requireOK (label : String) (code : Nat) : Job Unit := letI := workMonad; do
-  if code != 0 then throw (label ++ ": exited with status " ++ toString code)
+private def capture (label : String) (s : SpawnSpec) (limit : Nat := 8192) : Act Bytes :=
+  channel label (FreeSys.call (PolyOp.acquire (.pipe false true)).toSys hIo)
+    (fun wr => { s with fdMap := [(0, 0), (wr, 1), (2, 2)] })
+    (fun rd => finishing (readSmall rd (limit + 1) limit []) (closeFd rd))
 
-def editFile (env : Env) (path : String) : Job Unit := letI := workMonad; do
-  if path.isEmpty || !cString path then throw "Invalid entry path"
-  let (p, args) ← checkE (parseEditor (getEnv env "EDITOR"))
-  let exe ← resolve "Editor" env p
-  -- Keep option-like relative filenames unambiguous even for editors without --.
-  let file := if path.startsWith "-" || path.startsWith "+" then "./" ++ path else path
-  requireOK "Editor" (← run "Editor" exe (p :: args ++ [file]) env stdio)
+private def controlFree (s : String) : Bool :=
+  s.toList.all fun c => c.toNat >= 32 && c.toNat != 127
 
-private def absoluteUTF8 (bs : Bytes) : Except String String := do
-  let some p := String.fromUTF8? bs.toByteArray | throw "Unsupported filesystem path encoding"
-  unless p.startsWith "/" && cString p do throw "Expected an absolute filesystem path"
-  return p
+-- No lossy decoding, whitespace trimming, or picking the first of many URLs.
+private def oneLine (what : String) (out : Bytes) : Act String := do
+  let 10 :: rev := out.reverse | throw (what ++ ": expected a line")
+  let some s := String.fromUTF8? rev.reverse.toByteArray | throw (what ++ ": invalid UTF-8")
+  unless !s.isEmpty && controlFree s do throw (what ++ ": expected a single nonempty line")
+  return s
 
-private def fromCwd (p : String) : Job String := letI := workMonad; do
-  if p.startsWith "/" then return p
-  let cwd ← insist "Current directory" (← request (.getAttr .cwd) hFs)
-  return joinPath (← checkE (absoluteUTF8 cwd)) p
+private def toolSpec (env : Env) (cwd : Option Bytes) (exe : String) (args : List String) : SpawnSpec := {
+  program := b exe
+  argv := b exe :: args.map b
+  envOverride := some env
+  cwd := cwd
+  fdMap := terminal
+  newProcessGroup := false
+}
 
--- Interpret user-supplied relative paths in the caller's cwd, not in Git's
--- later -C directory. Do not cancel '..' lexically across symlinks.
-private def absolutePath (env : Env) (path : String) : Job String := letI := workMonad; do
-  if path.isEmpty || !cString path then throw "Invalid configured path"
-  let home := getEnv env "HOME"
-  if (path == "~" || path.startsWith "~/") && (!home.startsWith "/" || !cString home) then
-    throw "Cannot expand home directory"
-  fromCwd (expandHome home path)
-
-private def physicalDir (env : Env) (path : String) : Job String := letI := workMonad; do
-  let p ← absolutePath env path
-  let d : Fd ← insist "Open configured directory" (← request
-    (.acquire (.openFile none (bytes p) { directory := true, cloexec := true } 0)) hFs)
-  finallyJob (do
-    let actual ← insist "Resolve directory" (← request
-      (.getAttr (.readlink none (bytes ("/proc/self/fd/" ++ toString d)))) hFs)
-    checkE (absoluteUTF8 actual)) (closeFd d)
-
--- Both inputs must be physical directory paths. Equality is intentional: a
--- dedicated journal work tree may store its entries at the repository root.
-def logSubtree? (root dir : String) : Option String := Id.run do
-  if !root.startsWith "/" then return none
-  if dir == root then return some "."
-  let base := joinPath root ""
-  unless dir.startsWith base do return none
-  let rel := (dir.drop base.length).toString
-  if (rel.splitOn "/").any (fun x => x.isEmpty || x == ".." || x == "." || x.toLower == ".git") then
-    return none
-  return some rel
-
-private def withNull {α : Type} (f : Fd → Job α) : Job α := letI := workMonad; do
-  let fd ← insist "Open null device" (← request (.acquire (.openFile none (bytes "/dev/null")
-    { access := .readWrite, cloexec := true } 0)) hFs)
-  finallyJob (f fd) (closeFd fd)
-
-private def sshMode := "CAPS_LOG_SSH_HELPER"
-private def sshKey := "CAPS_LOG_SSH_KEY"
-private def sshPub := "CAPS_LOG_SSH_PUBKEY"
-private def sshClient := "CAPS_LOG_SSH_CLIENT"
-private def helperVar (k : String) : Bool := k == sshMode || k == sshKey || k == sshPub || k == sshClient
-
--- The only helper invocation produced by Git with GIT_SSH_VARIANT=ssh has
--- optional transport flags, a host and one remote service command. No shell,
--- extra local command, interactive session or re-tokenizing the remote argv.
-private def serviceArgs : List String → Bool
-  | ["--", host, cmd] | [host, cmd] =>
-    !host.isEmpty && !host.startsWith "-" &&
-      (cmd.startsWith "git-upload-pack " || cmd.startsWith "git-receive-pack ")
-  | "-4" :: xs | "-6" :: xs | "-o" :: "SendEnv=GIT_PROTOCOL" :: xs => serviceArgs xs
-  | "-p" :: n :: xs => !n.isEmpty && n.toList.all Char.isDigit && serviceArgs xs
-  | _ => false
-
--- Call before normal CLI parsing. In normal mode not even PATH is probed.
-def sshHelper? (env : Env) (args : List String) : Job (Option UInt32) := letI := workMonad; do
-  if getEnv env sshMode != "1" then return none
-  let key := getEnv env sshKey
-  let pubKey := getEnv env sshPub
-  unless getEnv env "GIT_SSH_VARIANT" == "ssh" && serviceArgs args do
-    throw "Invalid Git SSH helper invocation"
-  unless key.startsWith "/" && pubKey.startsWith "/" do throw "Git SSH key paths are required"
-  let clean := env.filter fun (k,_) => !helperVar k &&
-    !(["GIT_SSH", "GIT_SSH_VARIANT", "GIT_SSH_COMMAND"].contains k)
-  let exe := getEnv env sshClient
-  unless exe.startsWith "/" && exe.endsWith "/ssh" do throw "Invalid Git SSH client path"
-  -- OpenSSH can use the public identity with an agent as well as the private
-  -- file directly. Both paths are single argv elements, never command text.
-  withNull fun fd => do
-    let code ← run "SSH" exe
-      (["ssh", "-T", "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
-        "-o", "ClearAllForwardings=yes", "-o", "PermitLocalCommand=no", "-i", key, "-i", pubKey] ++ args)
-      clean [(0,0), (1,1), (fd,2)]
-    return some (UInt32.ofNat code)
-
-private def gitBaseEnv (env : Env) : Env :=
-  let identity := ["GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_AUTHOR_DATE",
-    "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "GIT_COMMITTER_DATE"]
-  -- In particular, don't inherit GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE,
-  -- GIT_CONFIG_PARAMETERS, GIT_SSH_COMMAND, pathspec overrides or trace flags.
-  [("GIT_TERMINAL_PROMPT", "0"), ("GIT_NO_LAZY_FETCH", "1")] ++
-    env.filter fun (k,_) => !helperVar k && (!k.startsWith "GIT_" || identity.contains k)
-
--- Fail before starting transport if an identity is missing. OpenSSH can
--- otherwise warn and fall back to its default identity list.
-private def checkIdentity (p : String) : Job Unit := letI := workMonad; do
-  let st : StatObs ← insist "Git SSH identity" (← request (.getAttr (.stat (.atPath none (bytes p) true))) hFs)
-  match st.kind with
-  | .regular => discard <| insist "Git SSH identity" (← request (.getAttr (.access none (bytes p) 4 true)) hFs)
-  | _ => throw "Git SSH identity is not a regular file"
-
-private def transportEnv (env : Env) (cfg : GitConfig) : Job Env := letI := workMonad; do
-  if cfg.key.isEmpty || cfg.pubKey.isEmpty then throw "Git SSH key paths are required"
-  -- Resolve relative PATH entries before Git changes directory to the work tree.
-  let client ← fromCwd (← resolve "SSH" env "ssh")
-  let key ← absolutePath env cfg.key
-  let pubKey ← absolutePath env cfg.pubKey
-  checkIdentity key
-  checkIdentity pubKey
-  let exe ← checkE (absoluteUTF8 (← insist "Locate Git SSH helper"
-    (← request (.getAttr (.readlink none (bytes "/proc/self/exe"))) hFs)))
-  -- Only the documented SSH transport: no local, URL-helper or shell transport.
-  -- GIT_SSH names a literal executable rather than an interpolated command.
-  return [("GIT_ALLOW_PROTOCOL", "ssh"), ("GIT_SSH_VARIANT", "ssh"),
-    ("GIT_SSH", exe), (sshMode,"1"), (sshClient,client), (sshKey,key), (sshPub,pubKey)] ++ gitBaseEnv env
+-- Do not inherit repository/index redirection, command, transport, pathspec
+-- or dynamic-loader overrides. Keep the caller's Git identity, home and agent.
+private def childEnv (env : Env) : Env :=
+  let keep := ["HOME", "USER", "LOGNAME", "XDG_CONFIG_HOME", "TERM", "TZ", "SSH_AUTH_SOCK",
+    "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"].map b
+  [(b "PATH", b "/usr/bin:/bin"), (b "LC_ALL", b "C"), (b "GIT_TERMINAL_PROMPT", b "0"),
+   (b "GIT_OPTIONAL_LOCKS", b "0"), (b "GIT_ALLOW_PROTOCOL", b "fd")] ++ env.filter (fun e => keep.contains e.1)
 
 private structure Repo where
-  gitExe : String
+  env : Env
   root : String
-  rel : String
+  journal : List String
   remote : String
-  ref : String
-  localEnv : Env
-  transport : Env
-  sink : Fd
+  branch : String
+  key : String
+  pubKey : String
 
-private def gitArgv (cwd : String) (args : List String) : List String :=
-  ["git", "--no-pager", "--literal-pathspecs", "-C", cwd,
-    "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
-    "-c", "maintenance.auto=false", "-c", "gc.auto=0", "-c", "submodule.recurse=false"] ++ args
+private def Repo.pathspec (r : Repo) : String :=
+  if r.journal.isEmpty then "." else String.intercalate "/" r.journal
 
-private def gitCode (r : Repo) (args : List String) (network := false) : Job Nat := letI := workMonad; do
-  run "Git" r.gitExe (gitArgv r.root args) (if network then r.transport else r.localEnv)
-    [(r.sink,0), (r.sink,1), (r.sink,2)]
+private def Repo.headRef (r : Repo) : String := "refs/heads/" ++ r.branch
 
-private def gitOK (r : Repo) (label : String) (args : List String) (network := false) : Job Unit :=
-  letI := workMonad; do requireOK label (← gitCode r args network)
+private def gitSpec (r : Repo) (args : List String) : SpawnSpec :=
+  toolSpec r.env (some (b r.root)) "/usr/bin/git" <|
+    ["--no-pager", "--literal-pathspecs", "-c", "core.hooksPath=/dev/null",
+     "-c", "core.fsmonitor=false", "-c", "submodule.recurse=false",
+     "-c", "maintenance.auto=false", "-c", "gc.auto=0"] ++ args
 
--- Compare exact bytes (including Git's final LF); never trim, decode with a
--- replacement character, or echo subprocess output. Drain even on mismatch.
-private def readEquals (fd : Fd) (expected : Bytes) : Job Bool := letI := workMonad; do
-  loopJob (some expected) fun remain => do
-    match ← request (.observe (.stream fd 4096 none)) hIo with
-    | .err .EINTR => return .inl remain
-    | .wouldBlock _ => waitReadable "Read Git response" fd; return .inl remain
-    | r =>
-      let chunk : ByteArray ← insist "Read Git response" r
-      if chunk.size == 0 then return .inr (remain == some [])
-      return .inl (remain.bind fun xs =>
-        if chunk.data.toList.isPrefixOf xs then some (xs.drop chunk.size) else none)
+private def gitRC (r : Repo) (args : List String) : Act Nat :=
+  runChild ("git " ++ args.headD "") (gitSpec r args)
 
-private def gitExpect (r : Repo) (cwd : String) (args : List String)
-    (line msg : String) : Job Unit := letI := workMonad; do
-  let (rd, wr) ← insist "Create Git response pipe" (← request (.acquire (.pipe false true)) hIo)
-  let started ← attempt (start "Git" r.gitExe (gitArgv cwd args) r.localEnv
-    [(r.sink,0), (wr,1), (r.sink,2)])
-  match started with
-  | .error e => finallyJob (throw e) (finallyJob (closeFd wr) (closeFd rd))
-  | .ok child =>
-    finallyJob (do
-      -- Drop the parent's writer before reading; release the reader before
-      -- waiting even if reading fails. Don't give up ownership of the child.
-      let result ← attempt (finallyJob (do
-        closeFd wr
-        readEquals rd (bytes (line ++ "\n"))) (closeFd rd))
-      requireOK msg (← reap "Git" child)
-      unless ← checkE result do throw msg) (closeFd child)
+private def git (r : Repo) (args : List String) : Act Unit := do
+  success ("git " ++ args.headD "") (← gitRC r args)
 
-private def checkTop (r : Repo) (dir : String) : Job Unit := letI := workMonad; do
-  gitExpect r dir ["rev-parse", "--show-toplevel"] r.root
-    "Log directory is not in the configured Git work tree"
+private def query (r : Repo) (args : List String) : Act String := do
+  let what := "git " ++ args.headD ""
+  oneLine what (← capture what (gitSpec r args))
 
-private def checkUnset (r : Repo) (name msg : String) : Job Unit := letI := workMonad; do
-  match ← gitCode r ["config", "--get", name] with
+private def alphaNum (c : Char) : Bool :=
+  ('A' <= c && c <= 'Z') || ('a' <= c && c <= 'z') || ('0' <= c && c <= '9')
+
+private def idChar (c : Char) : Bool := alphaNum c || c == '_' || c == '-' || c == '.'
+
+private def refPart (p : String) : Bool :=
+  !p.isEmpty && p.toList.all idChar && !p.startsWith "." && !p.endsWith "." &&
+  !p.endsWith ".lock" && (p.splitOn "..").length == 1
+
+private def remoteOK (s : String) : Bool := refPart s && !s.startsWith "-"
+private def branchOK (s : String) : Bool :=
+  !s.startsWith "-" && s != "HEAD" && !s.startsWith "refs/" && (s.splitOn "/").all refPart
+
+-- Both relative config paths refer to the caller's cwd, just as for ordinary
+-- journal I/O. Never rebase a relative journal onto a different directory.
+private def components (cwd s : String) : Except String (List String) := do
+  if s.isEmpty || !controlFree s || s.startsWith "~" then throw "invalid or unexpanded config path"
+  let abs := if s.startsWith "/" then s else cwd ++ "/" ++ s
+  let xs := abs.splitOn "/"
+  if xs.contains ".." then throw "parent components in config path"
+  return xs.filter (fun x => !x.isEmpty && x != ".")
+
+private def absolute (parts : List String) : String := "/" ++ String.intercalate "/" parts
+private def underDir (dir base : String) : String := if dir == "/" then dir ++ base else dir ++ "/" ++ base
+
+private def statAt (path : String) :=
+  FreeSys.call (PolyOp.getAttr (.stat (.atPath none (b path) false))).toSys hFs
+
+-- lstat each component, not just the last one. A missing journal suffix is
+-- valid before the pull and when staging deletion of the last journal file.
+private def directories (mayBeMissing : Bool) (dir : String) : List String → Act Unit
+  | [] => pure ()
+  | p :: ps => do
+    let next := underDir dir p
+    match ← liftM (statAt next) with
+    | .ok {kind := .directory, ..} => directories mayBeMissing next ps
+    | .err .ENOENT => unless mayBeMissing do throw "required directory is missing"
+    | .ok _ => throw "config path traverses a symlink or non-directory"
+    | r => discard (fromE (checkRet "inspect directory" r))
+
+private def keyPath (parts : List String) (secret : Bool) : Act String := do
+  let _ :: parents := parts.reverse | throw "empty SSH key path"
+  directories false "/" parents.reverse
+  let path := absolute parts
+  if path.toList.any (fun c => c == '%' || c == '$') then throw "SSH key path contains interpolation"
+  let st ← checked "inspect SSH key" (statAt path)
+  unless st.kind == .regular do throw "SSH key must be a regular non-symlink file"
+  if secret && st.nlink != 1 then throw "private SSH key must not have hard links"
+  return path
+
+private def prepare (env : Env) (root logDir remote branch key pubKey : String) : Act Repo := do
+  unless validEnv env do throw "git: invalid environment"
+  unless remoteOK remote && branchOK branch do throw "git: invalid remote or short branch name"
+  let cwd ← if [root, logDir, key, pubKey].all (fun p => p.startsWith "/") then pure "/" else do
+    let raw ← checked "getcwd" (FreeSys.call (PolyOp.getAttr .cwd).toSys hFs)
+    let some s := String.fromUTF8? raw.toByteArray | throw "cwd is not UTF-8"
+    unless s.startsWith "/" && controlFree s do throw "invalid cwd"
+    pure s
+  let rp ← fromE (components cwd root)
+  let lp ← fromE (components cwd logDir)
+  let kp ← fromE (components cwd key)
+  let pp ← fromE (components cwd pubKey)
+  unless !rp.isEmpty && rp.isPrefixOf lp do throw "journal must be within a non-root repository"
+  let rel := lp.drop rp.length
+  if lp.any (fun p => p.toLower == ".git") then throw "journal in Git metadata"
+  if lp.isPrefixOf kp || lp.isPrefixOf pp || kp == pp then
+    throw "SSH keys must be distinct and outside the journal"
+  directories false "/" rp
+  directories true (absolute rp) rel
+  let priv ← keyPath kp true
+  let pub ← keyPath pp false
+  return ⟨childEnv env, absolute rp, rel, remote, branch, priv, pub⟩
+
+-- Decode ordinary SSH URLs and scp-style Git URLs. Never interpret an
+-- arbitrary URL as an ssh argument (or as a Git external remote helper).
+private structure Peer where
+  host : String
+  user : Option String
+  port : Option Nat
+  path : String
+  deriving Repr, BEq
+
+private def hostWord (s : String) : Bool :=
+  !s.isEmpty && !s.startsWith "-" && !s.startsWith "." && s.toList.all idChar
+
+private def parsePeer (authority path : String) (uri : Bool) : Except String Peer := do
+  let (user, hostPort) ← match authority.splitOn "@" with
+    | [h] => pure (none, h)
+    | [u, h] => if hostWord u then pure (some u, h) else throw "invalid SSH user"
+    | _ => throw "invalid SSH authority"
+  let (host, port) ← match hostPort.splitOn ":" with
+    | [h] => pure (h, none)
+    | [h, p] => do
+      unless uri && !p.isEmpty && p.toList.all Char.isDigit do throw "invalid SSH port"
+      let some n := p.toNat? | throw "invalid SSH port"
+      unless n > 0 && n <= 65535 do throw "invalid SSH port"
+      pure (h, some n)
+    | _ => throw "unsupported SSH host syntax"
+  unless hostWord host do throw "invalid SSH host"
+  let plain := if path.startsWith "/~/" then (path.drop 3).toString
+    else if path.startsWith "~/" then (path.drop 2).toString else path
+  let parts := (plain.splitOn "/").filter (fun p => !p.isEmpty)
+  unless !parts.isEmpty && !plain.startsWith "-" &&
+      parts.all (fun p => p != "." && p != ".." && p.toList.all idChar) do
+    throw "unsupported SSH repository path"
+  return ⟨host, user, port, (if plain.startsWith "/" then "/" else "") ++ String.intercalate "/" parts⟩
+
+private def sshPeer (url : String) : Except String Peer := do
+  if url.startsWith "ssh://" then
+    let hp :: rest := ((url.drop 6).toString.splitOn "/") | throw "missing SSH authority"
+    parsePeer hp ("/" ++ String.intercalate "/" rest) true
+  else
+    if (url.splitOn "://").length != 1 then throw "remote is not SSH"
+    let [hp, p] := url.splitOn ":" | throw "remote is not a supported SSH URL"
+    parsePeer hp p false
+
+-- ssh-keygen's fingerprint, not the filename/comment. The separately
+-- configured public key is an identity, not necessarily an SSH certificate.
+private def fingerprint (r : Repo) (path : String) : Act String := do
+  let cmd := toolSpec r.env none "/usr/bin/ssh-keygen" ["-l", "-E", "sha256", "-f", path]
+  let line ← oneLine "ssh-keygen" (← capture "ssh-keygen" cmd)
+  let _ :: fp :: _ := (line.splitOn " ").filter (fun s => !s.isEmpty)
+    | throw "missing SSH fingerprint"
+  unless fp.startsWith "SHA256:" && fp.length > 7 do throw "invalid SSH fingerprint"
+  return fp
+
+private def transportPeer (r : Repo) (push : Bool) : Act Peer := do
+  let opts := if push then ["--push"] else []
+  let url ← query r (["remote", "get-url"] ++ opts ++ ["--all", "--", r.remote])
+  let peer ← fromE (sshPeer url)
+  let expected ← fingerprint r r.pubKey
+  unless (← fingerprint r r.key) == expected do throw "SSH key pair does not match"
+  return peer
+
+private def sshSpec (r : Repo) (p : Peer) (push : Bool) (fd : Fd) : SpawnSpec :=
+  let port := match p.port with | some n => ["-p", toString n] | none => []
+  let user := match p.user with | some u => ["-l", u] | none => []
+  let service := if push then "git-receive-pack" else "git-upload-pack"
+  -- The SSH protocol carries a remote command. Its service is fixed and the
+  -- quoted operand contains only path-validated ASCII (including no quote).
+  let args := ["-F", "/dev/null", "-T", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes",
+    "-oIdentitiesOnly=yes", "-oPreferredAuthentications=publickey", "-oClearAllForwardings=yes",
+    "-i", r.key, "-i", r.pubKey] ++ port ++ user ++ ["--", p.host, service, "'" ++ p.path ++ "'"]
+  { (toolSpec r.env none "/usr/bin/ssh" args) with fdMap := [(fd, 0), (fd, 1), (2, 2)] }
+
+-- git-remote-fd bridges an already-connected descriptor. This allows REAL
+-- argv for ssh -i; GIT_SSH_COMMAND/core.sshCommand with options use a shell.
+-- No temporary agent, wrapper, private key copy or repository config edit.
+private def transfer (r : Repo) (p : Peer) (push : Bool) : Act Unit :=
+  channel "ssh" (FreeSys.call (PolyOp.acquire (.socketPair false false true)).toSys hNet)
+    (sshSpec r p push) fun sock => do
+      let slot := if sock == 3 then 4 else 3
+      let conn := "fd::" ++ toString slot
+      let args := if push then
+        ["push", "--no-follow-tags", "--recurse-submodules=no", "--", conn, r.headRef ++ ":" ++ r.headRef]
+      else
+        ["fetch", "--no-tags", "--no-prune", "--no-recurse-submodules", "--", conn, r.headRef]
+      let spec := { (gitSpec r args) with fdMap := terminal ++ [(sock, slot)] }
+      let label := if push then "git push" else "git fetch"
+      success label (← runChild label spec (some sock))
+
+private def checkBranch (r : Repo) : Act Unit := do
+  unless (← query r ["symbolic-ref", "--quiet", "HEAD"]) == r.headRef do
+    throw "not on the configured journal branch"
+
+private def idleRepo (r : Repo) : Act Unit := do
+  unless (← query r ["rev-parse", "--show-toplevel"]) == r.root do
+    throw "repoRoot is not the top of the working tree"
+  checkBranch r
+  let dir ← query r ["rev-parse", "--absolute-git-dir"]
+  for mark in ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "REBASE_HEAD",
+      "rebase-merge", "rebase-apply", "sequencer", "BISECT_LOG", "index.lock"] do
+    match ← liftM (statAt (underDir dir mark)) with
+    | .err .ENOENT => pure ()
+    | .ok _ => throw ("repository operation in progress: " ++ mark)
+    | other => discard (fromE (checkRet "inspect repository state" other))
+  unless (← capture "git ls-files" (gitSpec r ["ls-files", "--unmerged", "-z"]) 65536).isEmpty do
+    throw "unmerged index entries"
+
+private def statusBytes (r : Repo) (paths : List String) : Act Bytes :=
+  capture "git status" (gitSpec r (["status", "--porcelain=v1", "-z", "--no-renames",
+    "--untracked-files=normal", "--ignore-submodules=none", "--"] ++ paths)) 65536
+
+private def openRepo (r : Repo) : Act Unit := do
+  idleRepo r
+  unless (← statusBytes r []).isEmpty do
+    throw "working tree is not clean; refusing to pull"
+  let p ← transportPeer r false
+  -- Pull in two steps: don't touch the checkout until both ends of the
+  -- transfer succeeded. No init, checkout, rebase, stash, force or reset.
+  transfer r p false
+  checkBranch r
+  git r ["merge", "--ff-only", "--no-autostash", "--no-overwrite-ignore", "--no-edit", "FETCH_HEAD"]
+  directories true r.root r.journal
+
+private def statusXY (out : Bytes) : Except String (Bool × Bool) := do
+  -- --no-renames -z: each entry is exactly XY SP <opaque path bytes> NUL.
+  -- In particular neither newlines nor unusual encodings split a filename.
+  let rec scan : List Bytes → Bool → Bool → Except String (Bool × Bool)
+    | [[]], x, y => .ok (x, y)
+    | (a :: c :: 32 :: _ :: _) :: rest, x, y => do
+      if a == 63 && c == 63 then scan rest x true
+      else
+        unless ([32, 65, 68, 77, 84] : Bytes).contains a &&
+            ([32, 65, 68, 77, 84] : Bytes).contains c && !(a == c && (a == 65 || a == 68)) do
+          throw "unsupported or conflicting journal status"
+        scan rest (x || a != 32) (y || c != 32)
+    | _, _, _ => .error "malformed journal status"
+  scan (splitBytes 0 out []) false false
+
+private def closeRepo (r : Repo) : Act Unit := do
+  idleRepo r
+  let path := r.pathspec
+  let (staged, unstaged) ← fromE (statusXY (← statusBytes r [path]))
+  unless staged || unstaged do return ()
+  if staged && unstaged then throw "mixed staged/unstaged journal changes; index left untouched"
+  -- Resolve and validate the PUSH target and keypair before touching index
+  -- or HEAD. A separate pushurl is not assumed to equal the fetch URL.
+  let p ← transportPeer r true
+  if unstaged then git r ["add", "--all", "--", path]
+  match ← gitRC r ["diff", "--cached", "--quiet", "--no-ext-diff", "--no-textconv", "--", path] with
+  | 0 => return ()
   | 1 => pure ()
-  | 0 => throw msg
-  | n => requireOK "Read Git configuration" n
+  | n => throw ("git diff: exit " ++ toString n)
+  -- --only excludes even pre-existing staged changes outside the journal.
+  git r ["commit", "--only", "-m", "Update journal", "--", path]
+  try
+    checkBranch r
+    transfer r p true
+  catch msg => throw ("journal committed locally; push not confirmed: " ++ msg)
 
-private def withRepo {α : Type} (env : Env) (cfg : Config) (f : Repo → Job α) : Job α :=
-  letI := workMonad; do
-    let g := cfg.git
-    if g.remote.isEmpty || !cString g.remote || g.remote.startsWith "-" || g.remote == "." ||
-        g.remote.contains '=' then throw "Invalid Git remote name"
-    if g.branch.isEmpty || !cString g.branch || g.branch.startsWith "-" then throw "Invalid Git branch"
-    let root ← physicalDir env g.root
-    let dir ← physicalDir env cfg.dir
-    let some rel := logSubtree? root dir | throw "Log directory is outside the configured Git work tree"
-    let exe ← resolve "Git" env "git"
-    let transport ← transportEnv env g
-    withNull fun fd => do
-      let r : Repo := {
-        root, rel, transport, gitExe := exe, remote := g.remote, ref := "refs/heads/" ++ g.branch
-        localEnv := ("GIT_ALLOW_PROTOCOL", "") :: gitBaseEnv env
-        sink := fd }
-      checkTop r root
-      if dir != root then checkTop r dir
-      gitOK r "Invalid Git branch" ["check-ref-format", r.ref]
-      gitExpect r root ["symbolic-ref", "--quiet", "HEAD"] r.ref "Check out the configured Git branch"
-      -- A missing named remote must not fall back to interpreting the name as
-      -- a URL or path. Reject transports that bypass the argv-only SSH helper.
-      gitOK r "No URL configured for Git remote" ["config", "--get", "remote." ++ r.remote ++ ".url", "."]
-      gitOK r "Unknown Git remote" ["remote", "get-url", "--", r.remote]
-      checkUnset r "core.sshCommand" "Cannot sync with a custom Git SSH command"
-      checkUnset r ("remote." ++ r.remote ++ ".vcs") "Unsupported Git remote helper"
-      f r
+private def syncGit (closing enabled : Bool) (env : Env)
+    (root logDir remote branch key pubKey : String) : Sys (Except String Unit) :=
+  if !enabled then .pure (.ok ()) else ExceptT.run do
+    let r ← prepare env root logDir remote branch key pubKey
+    if closing then closeRepo r else openRepo r
 
-def pull (env : Env) (cfg : Config) : Job Unit := letI := workMonad; do
-  unless cfg.git.enabled do return ()
-  withRepo env cfg fun r => do
-    gitOK r "Git pull" ["pull", "--ff-only", "--no-rebase", "--no-autostash",
-      "--no-recurse-submodules", "--no-tags", "--", r.remote, r.ref] true
-    -- A fast-forward may itself have replaced the log directory by a symlink.
-    let dir ← physicalDir env cfg.dir
-    if (logSubtree? r.root dir).isNone then throw "Log directory left the configured Git work tree"
-    checkTop r dir
+/-- Sync a clean working tree on the configured branch by fast-forward only.
+    Paths relative to cwd (and any tildes already expanded by the caller)
+    must designate real, non-symlink directory components. The worktree and
+    local Git configuration are trusted; the caller serializes journal use. -/
+def gitOpen (c : CapsLog.Types.Config) (env : List (Bytes × Bytes)) :
+    FreeSys CoreCaps (Except String Unit) :=
+  syncGit false c.gitEnabled env c.repoRoot c.logDir c.remoteName c.branchName c.sshKey c.sshPubKey
 
-def push (env : Env) (cfg : Config) : Job Unit := letI := workMonad; do
-  unless cfg.git.enabled do return ()
-  withRepo env cfg fun r => do
-    gitOK r "Stage log entries" ["add", "-A", "--", r.rel]
-    match ← gitCode r ["diff", "--cached", "--quiet", "--no-ext-diff", "--no-textconv",
-        "--ignore-submodules=none", "--", r.rel] with
-    | 0 => pure ()
-    | 1 =>
-      -- --only keeps any pre-staged changes outside this path out of the commit.
-      gitOK r "Commit log entries" ["commit", "--only", "--no-gpg-sign", "-m",
-        "Update Captain's Log", "--", r.rel]
-    | n => requireOK "Inspect staged log entries" n
-    -- Push even with a clean log (e.g. retrying an earlier failed push).
-    gitOK r "Git push" ["-c", "remote." ++ r.remote ++ ".mirror=false", "push", "--no-force", "--no-follow-tags", "--no-signed",
-      "--recurse-submodules=no", "--", r.remote, r.ref ++ ":" ++ r.ref] true
+/-- Commit the literal journal subtree and push just the configured branch.
+    When logDir equals repoRoot the whole worktree is designated as journal.
+    On push failure the local commit is preserved for manual retry. -/
+def gitClose (c : CapsLog.Types.Config) (env : List (Bytes × Bytes)) :
+    FreeSys CoreCaps (Except String Unit) :=
+  syncGit true c.gitEnabled env c.repoRoot c.logDir c.remoteName c.branchName c.sshKey c.sshPubKey
+
+theorem gitOpen_disabled (c : CapsLog.Types.Config) (env : List (Bytes × Bytes))
+    (off : c.gitEnabled = false) : gitOpen c env = FreeSys.pure (.ok ()) := by
+  simp [gitOpen, syncGit, off]
+
+theorem gitClose_disabled (c : CapsLog.Types.Config) (env : List (Bytes × Bytes))
+    (off : c.gitEnabled = false) : gitClose c env = FreeSys.pure (.ok ()) := by
+  simp [gitClose, syncGit, off]
 
 end CapsLog.Process
