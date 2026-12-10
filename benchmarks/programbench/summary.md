@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **25**
+- Completed records: **26**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -29,3 +29,4 @@
 | `sirwart__ripsecrets.34c9e03` | T1 | DONE | 99.1% (929/937) | 1854s / 68s |  |
 | `oppiliappan__eva.41ae245` | T1 | DONE | 98.5% (949/963) | 1829s / 113s |  |
 | `sharkdp__hexyl.2e26437` | T1 | DONE | 98.5% (960/974) | 1468s / 60s |  |
+| `sstadick__hck.b66c751` | T1 | DONE | 99.2% (877/884) | 3060s / 69s |  |

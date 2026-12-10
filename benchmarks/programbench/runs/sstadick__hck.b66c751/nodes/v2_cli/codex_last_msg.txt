@@ -1,0 +1,14 @@
+Verified `Hck.Cli.parseWith validate args`. It validates raw `-F` and `-E` values even in literal mode and wraps validator errors in the code-2 CLI diagnostic. `parse` remains `parseWith (fun _ => none)`.
+
+The parser now accepts hyphen-leading output paths and matches the supplied usage, numeric-range, and error-precedence cases. All 61 targeted checks passed, and 2,800 comparisons found no changes on the tested prior behavior, including help and version.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Hck/Cli.lean
+WITNESS=Hck.Cli.parseWith
+DEP=src/Hck/Types.lean
+LOJITA_RESULT_END
+```

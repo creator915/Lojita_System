@@ -1,0 +1,11 @@
+Implemented and verified `Hck.Inflate.gunzip` in `src/Hck/Inflate.lean`, with only `LojitaCtx.Posix.Types` imported. It decodes stored, fixed, and dynamic DEFLATE blocks, supports overlapping backreferences and concatenated gzip/BGZF members, and validates header CRC, payload CRC32, and ISIZE.
+
+All 40 format and error cases passed, plus four larger closed tests covering the full 32 KiB distance window and a 1,057,027-byte overlapping expansion.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Hck/Inflate.lean
+WITNESS=Hck.Inflate.gunzip
+LOJITA_RESULT_END

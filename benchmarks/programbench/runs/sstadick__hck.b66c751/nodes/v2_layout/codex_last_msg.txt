@@ -1,0 +1,14 @@
+Implemented and verified all five `Hck.Layout` functions. Closed tests passed: 26 named cases and 1,778 comparisons against an independent literal-split model.
+
+The unterminated-record check uses the delimiter’s **raw byte length**, consistent with the observed `-LId\t` result. It exempts `--crlf` and a solo header. An empty literal delimiter leaves the row intact.
+
+Two assumptions remain for parent differential testing: `-Ld` decodes escapes like `-D`, and explicit `-D` takes precedence over `-LI`.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Hck/Layout.lean
+DEP=src/Hck/Types.lean
+WITNESS=Hck.Layout.records
+LOJITA_RESULT_END

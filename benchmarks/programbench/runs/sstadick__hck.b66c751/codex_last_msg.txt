@@ -1,0 +1,30 @@
+Built and kernel-verified `Hck.Main.app`. The sealed static executable is staged at `.node/testbed/executable`.
+
+The binary matched the oracle on 2,299 field-selection comparisons and 386 CLI and record-boundary regressions. Multi-block compression passed round-trip tests; compressed bytes were not checked for byte-for-byte identity.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Hck/Main.lean
+WITNESS=
+DEP=src/Hck/Types.lean
+DEP=src/Hck/Unicode.lean
+DEP=src/Hck/RegexAst.lean
+DEP=src/Hck/RegexReader.lean
+DEP=src/Hck/RegexParser.lean
+DEP=src/Hck/RegexCode.lean
+DEP=src/Hck/Regex.lean
+DEP=src/Hck/Cli.lean
+DEP=src/Hck/Layout.lean
+DEP=src/Hck/Select.lean
+DEP=src/Hck/Cut.lean
+DEP=src/Hck/Runtime.lean
+DEP=src/Hck/Bgzf.lean
+DEP=src/Hck/Blocks.lean
+DEP=src/Hck/Streams.lean
+DEP=src/Hck/Inflate.lean
+DEP=src/Hck/Codec.lean
+LOJITA_RESULT_END
+```

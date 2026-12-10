@@ -1,0 +1,20 @@
+Implemented and verified `Hck.Regex.compile`, `split`, and `isMatch` in `src/Hck/Regex.lean`. Closed tests passed for ordered alternation, greedy and lazy repetition, empty matches, raw bytes, and the three specified parse errors. The kernel also verified that a nonmatching delimiter returns the original input as one field.
+
+Unicode property and case-folding tables cover common scripts, not the full Unicode database. Exact diagnostic parity beyond the supplied examples remains unverified.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Solution.lean
+WITNESS=Solution.witness
+DEP=src/Hck/Types.lean
+DEP=src/Hck/RegexAst.lean
+DEP=src/Hck/RegexReader.lean
+DEP=src/Hck/RegexParser.lean
+DEP=src/Hck/RegexCode.lean
+DEP=src/Hck/Regex.lean
+DEP=src/Hck/RegexChecks.lean
+LOJITA_RESULT_END
+```

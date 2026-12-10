@@ -1,0 +1,15 @@
+Implemented and verified `src/Hck/Bgzf.lean`. `Hck.Bgzf.encode level bs` returns a complete BGZF stream, including the canonical 28-byte EOF marker. It uses no external codec and imports only `LojitaCtx.Posix.Types`. `Hck.Codec` is unchanged.
+
+**Streaming:** Pass each nonempty chunk of at most `Hck.Bgzf.maxBlockInput` (65,505 bytes) to `Hck.Bgzf.encodeBlock?`. Write the returned member, then append `Hck.Bgzf.eofMarker` exactly once at end of input. For larger buffers, `Hck.Bgzf.encodeBlocks` splits them automatically and omits the marker.
+
+Level 0 uses stored DEFLATE. Levels 1–12 use fixed Huffman codes with LZ77 and fall back to stored blocks when smaller. Lean verified that every successful `encodeBlock?` result fits in 65,536 bytes.
+
+All seven closed test groups passed, including known CRC32 and exact small-block vectors, overlapping matches, distance boundaries, and multi-block decoding. Byte-for-byte equivalence with libdeflate was not established.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Hck/Bgzf.lean
+WITNESS=Hck.Bgzf.encode
+LOJITA_RESULT_END

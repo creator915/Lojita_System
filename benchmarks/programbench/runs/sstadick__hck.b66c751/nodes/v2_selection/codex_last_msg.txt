@@ -1,0 +1,12 @@
+Refined and kernel-verified `Hck.Select`. All 87 nonpanic differential outputs, 12 small exclusion cases, 27 EOF eligibility cases, and the previous regression suite passed.
+
+Use `s.fastEligible` together with the reader’s one-byte literal-delimiter check. The 13 observed panic cases return an empty selection with `s.exhaustedBeforeHeaderCut = true`; `Hck.Select` does not emit a panic or diagnostic.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Hck/Select.lean
+WITNESS=Hck.Select.columns
+DEP=src/Hck/Types.lean
+LOJITA_RESULT_END
