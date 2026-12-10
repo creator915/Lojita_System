@@ -1,0 +1,11 @@
+Implemented and kernel-verified `Dutree.Scan.scan` in `src/Dutree/Scan.lean`. It preserves argv and readdir order, validates all roots before returning any, and skips directory descent under `-f`. Non-directory hard links are counted per entry.
+
+`scan_readOnly` proves that every syscall branch stays within the read-only operation set. All 11 closed regression checks passed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Dutree/Scan.lean
+WITNESS=Dutree.Scan.scan
+LOJITA_RESULT_END

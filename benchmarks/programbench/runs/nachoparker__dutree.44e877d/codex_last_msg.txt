@@ -1,0 +1,22 @@
+Implemented and kernel-verified `Dutree.Main.app`. The sealed static ELF is staged at `.node/testbed/executable` with its `.seal`.
+
+All 1,072 differential tests matched stdout, stderr, and exit status after normalizing invocation paths, temporary directory names, and PIDs. Terminal colors and resizing were tested separately using a pseudo-terminal.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Dutree/Main.lean
+WITNESS=
+DEP=src/Dutree/Types.lean
+DEP=src/Dutree/Colors.lean
+DEP=src/Dutree/Runtime.lean
+DEP=src/Dutree/Cli.lean
+DEP=src/Dutree/Scan.lean
+DEP=src/Dutree/Graphemes.lean
+DEP=src/Dutree/Columns.lean
+DEP=src/Dutree/Order.lean
+DEP=src/Dutree/Render.lean
+LOJITA_RESULT_END
+```
