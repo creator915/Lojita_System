@@ -1,0 +1,13 @@
+Implemented and verified `Style.ThemeFile.parse` and `Style.ThemeFile.render`. The parser accepts positional and named color groups, nested or dotted fields, palettes, and aliases. Rendering follows the requested field order and preserves resolved colors, not comments or original YAML formatting.
+
+All 18 fixture checks and 42 round-trip cases passed. The full source was sent to the parent via a `SOURCE:` checkpoint. Exact upstream schema compatibility was not verified.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Style/ThemeFile.lean
+WITNESS=Style.ThemeFile.parse
+LOJITA_RESULT_END
+```

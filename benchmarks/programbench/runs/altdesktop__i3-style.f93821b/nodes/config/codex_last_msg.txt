@@ -1,7 +1,8 @@
-Implemented and kernel-verified `Style.Config.applyTheme` and `Style.Config.extractTheme`. All 14 checks passed, including exact fixture comparisons from inferred inputs, multi-bar edits, trailing-space preservation, and round trips. Live i3 validation was unavailable.
+Implemented and verified `src/Style/Config.lean`. All 15 closed checks passed, including an exact match to the supplied solarized output. The full source was sent to the parent checkpoint.
 
-The final checkpoint was sent. `main` was not changed.
+`applyTheme` updates every bar while preserving unrelated directives and comments. `extractTheme` reads the first bar colors block and expands previously defined whole-token `set` variables. It does not resolve includes or Xresources.
 
+```text
 LOJITA_RESULT_BEGIN
 STATUS=OK
 ROLE=solve
@@ -9,3 +10,4 @@ NODE_ROLE=leaf_workbench
 FILE=src/Style/Config.lean
 WITNESS=Style.Config.applyTheme
 LOJITA_RESULT_END
+```

@@ -1,5 +1,23 @@
-**Build incomplete: no sealed executable or `.seal` was produced.**
+Built and kernel-verified `Style.Main.app`. The sealed static ELF is staged at `.node/testbed/executable`.
 
-`src/Style/Types.lean` and `src/Style/Host.lean` passed kernel verification. A subsequent checkpoint call stalled the root Lojita MCP channel; file writes, worker collection, and verification calls stopped returning. I couldn’t complete integration or differential testing, so I can’t issue an `OK` receipt.
+The final 38-case differential sweep matched the oracle. With a test validator, the implementation also reproduced all three supplied config fixtures byte-for-byte.
 
-Please restart the `root_meta` MCP and checkpoint service so I can resume from the persistent worker directories. An oracle with `i3` installed would also allow success-path comparisons; the current oracle stops at `i3 -C -c` with `ENOENT`.
+Full equivalence is unverified: the oracle container lacks `i3`, so successful application and YAML export could not be compared directly. Built-in palettes without fixtures are reconstructions.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Style/Main.lean
+WITNESS=
+DEP=src/Style/Types.lean
+DEP=src/Style/Cli.lean
+DEP=src/Style/Catalog.lean
+DEP=src/Style/Config.lean
+DEP=src/Style/ThemeFile.lean
+DEP=src/Style/Platform.lean
+DEP=src/Style/Effects.lean
+DEP=src/Style/Application.lean
+LOJITA_RESULT_END
+```

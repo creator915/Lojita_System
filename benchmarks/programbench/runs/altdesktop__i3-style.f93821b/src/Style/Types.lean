@@ -7,28 +7,22 @@ structure Options where
   output : Option String := none
   toTheme : Option String := none
   listAll : Bool := false
-  save : Bool := false
   reload : Bool := false
-  deriving Inhabited, Repr
+  save : Bool := false
+  deriving Repr, Inhabited
 
-structure Response where
-  stdout : String := ""
-  stderr : String := ""
-  code : UInt32 := 0
-  deriving Inhabited, Repr
+inductive Command where
+  | run (opts : Options)
+  | exit (code : UInt32) (out err : String)
+  deriving Repr, Inhabited
 
-inductive Action where
-  | finish (response : Response)
-  | run (options : Options)
-  deriving Inhabited, Repr
+abbrev Fields := List (String × String)
 
-/-- Colors are the text to the right of each directive. Client keys include
-    the `client.` prefix; bar keys are unqualified. Order is significant. -/
 structure Theme where
-  client : List (String × String) := []
-  bar : List (String × String) := []
   name : String := ""
   description : String := ""
-  deriving Inhabited, Repr
+  client : Fields := []
+  bar : Fields := []
+  deriving Repr, Inhabited
 
 end Style.Types
