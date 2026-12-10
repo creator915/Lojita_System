@@ -1149,7 +1149,7 @@ def verifyAndRecordBranchMachine (cfg : OrchRuntimeCfg) (hostNodeDir taskKey : B
                     Sum.inr (restActive, .failed (utf8Bytes "LEDGER_MUTUAL_EXCLUSION_CONFLICT"))
 
 private def pollWorkersWithCheckpointMachine (workers : List LiveSysBranch)
-    (ckpt? : Option (PosixIslandConfig × LiveServerHandle)) (timeoutMs : Nat) :=
+    (ckpt? : Option (PosixIslandConfig × LiveServerHandle)) (timeoutMs? : Option Nat) :=
   let workerHandles := workers.map (·.live)
   let pollCkpt : Bool :=
     match ckpt? with
@@ -1162,7 +1162,7 @@ private def pollWorkersWithCheckpointMachine (workers : List LiveSysBranch)
        | none          => []
      else []) ++
     workerHandles.map (fun w => { fd := w.ipcFd, events := 1 })
-  let pollOp : SysOp := (PolyOp.await (.poll reqs (some timeoutMs) false)).toSys
+  let pollOp : SysOp := (PolyOp.await (.poll reqs timeoutMs? false)).toSys
   PosixMachine.unfold (none : Option (Ret (Option (Option Nat)))) fun
     | some doneRes => .done doneRes
     | none =>
@@ -1214,11 +1214,12 @@ def loadParentRoleManifestMachine (cfg : OrchRuntimeCfg) :=
         let pDir := activeClosureDir cfg.workspace pClosure
         .inr <| (loadRoleManifestMachine pDir cfg.parentRole).map fun r => r.map Option.some
 
-private def maxTimeoutMs (resolved : List ResolvedBranch) (override? : Option Nat) : Nat :=
+/-- Optional hard-kill timeout override: `none` or `some 0` disables automatic hard-kill timeout;
+    only an explicit positive `some t` (`t > 0`) enforces a hard deadline. -/
+private def effectiveHardTimeoutMs (override? : Option Nat) : Option Nat :=
   match override? with
-  | some t => t
-  | none =>
-    resolved.foldl (fun acc rb => if rb.roleManifest.defaultTimeoutMs > acc then rb.roleManifest.defaultTimeoutMs else acc) 600000
+  | some t => if t == 0 then none else some t
+  | none   => none
 
 /-- Closure-aware concurrent `solve`/`refute` race engine:
     1. Checks monotonic ledger `checkDispatchGate` (0 processes if blocked/solved);
@@ -1298,8 +1299,8 @@ def raceBranchesMachine (cfg : OrchRuntimeCfg) (hostNodeDir taskKey : Bytes)
                                                     | .ok (active0, tempDirs) =>
                                                       .inr <|
                                                         (PosixMachine.ofFree readClockMsFree).bind fun startMs =>
-                                                          let limitMs := maxTimeoutMs resolved cfg.timeoutOverride?
-                                                          let deadlineMs := startMs + limitMs
+                                                          let deadlineMs? : Option Nat :=
+                                                            (effectiveHardTimeoutMs cfg.timeoutOverride?).map (fun t => startMs + t)
                                                           let LoopState := List LiveSysBranch × NodeState × Bytes × Option (PosixIslandConfig × LiveServerHandle)
                                                           let LoopDone  := List LiveSysBranch × SysRaceOutcome × Option (PosixIslandConfig × LiveServerHandle)
                                                           (PosixMachine.loop (active0, hostSt, ([] : Bytes), ckptLive0) fun (active, curSt, lastErr, ckptCur) =>
@@ -1320,13 +1321,18 @@ def raceBranchesMachine (cfg : OrchRuntimeCfg) (hostNodeDir taskKey : Bytes)
                                                                         pure (some (ic, sh'))
                                                                     return (nowMs, ckptNext)
                                                                   ).bind fun (nowMs, ckpt1) =>
+                                                                    let isExpired : Bool :=
+                                                                      match deadlineMs? with
+                                                                      | some dl => nowMs >= dl
+                                                                      | none    => false
                                                                     PosixMachine.doneOr <|
-                                                                      if nowMs >= deadlineMs then
+                                                                      if isExpired then
                                                                         .inl (.inr (active, .timeout (utf8Bytes "RACE_TIMEOUT"), ckpt1))
                                                                       else
-                                                                        let remMs := deadlineMs - nowMs
+                                                                        let remMs? : Option Nat :=
+                                                                          deadlineMs?.map (fun dl => dl - nowMs)
                                                                         .inr <|
-                                                                          (pollWorkersWithCheckpointMachine active ckpt1 remMs).bind fun pRes =>
+                                                                          (pollWorkersWithCheckpointMachine active ckpt1 remMs?).bind fun pRes =>
                                                                             PosixMachine.doneOr <|
                                                                               match pRes with
                                                                               | .ok none =>

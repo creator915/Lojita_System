@@ -16,6 +16,7 @@ import LojitaSys.Component.Spec
 import LojitaSys.Chassis.JsonRpc
 import LojitaSys.Chassis.LedgerSpec
 import LojitaSys.Chassis.LedgerProofs
+import LojitaSys.Chassis.CheckpointServer
 import LojitaSys.Chassis.McpLoop
 import LojitaSys.Chassis.OrchEngine
 
@@ -24,7 +25,8 @@ open LojitaCtx.Posix LojitaCtx.Io LojitaCtx.Oracle
 open Ownership.Spec Ownership.PosixFunctor
 open LojitaSys.Closure.Spec LojitaSys.Closure.CodecImpl
 open LojitaSys.Component.Spec LojitaSys.Chassis.JsonRpc
-open LojitaSys.Chassis.LedgerSpec LojitaSys.Chassis.LedgerProofs LojitaSys.Chassis.McpLoop LojitaSys.Chassis.OrchEngine
+open LojitaSys.Chassis.LedgerSpec LojitaSys.Chassis.LedgerProofs LojitaSys.Chassis.CheckpointServer
+open LojitaSys.Chassis.McpLoop LojitaSys.Chassis.OrchEngine
 
 private def utf8 (s : String) : Bytes :=
   s.toUTF8.data.toList
@@ -103,6 +105,10 @@ structure AsyncJobRecord where
   worldPreludeFiles : List Bytes := []
   childFd           : Fd         := 0
   ipcFd             : Fd         := 0
+  ckptSock          : Bytes      := []
+  ckptAuditKey      : Bytes      := []
+  ckptListenFd      : Fd         := 0
+  ckptChildFd       : Fd         := 0
   startMs           : Nat        := 0
   deadlineMs        : Nat        := 0
   endMs             : Nat        := 0
@@ -139,6 +145,10 @@ def formatAsyncJobRecord (r : AsyncJobRecord) : Bytes :=
     kv "math_sys_decl" r.mathSysDecl ++
     kv "child_fd"      (natToBytes r.childFd) ++
     kv "ipc_fd"        (natToBytes r.ipcFd) ++
+    kv "ckpt_sock"     r.ckptSock ++
+    kv "ckpt_audit_key" r.ckptAuditKey ++
+    kv "ckpt_listen_fd" (natToBytes r.ckptListenFd) ++
+    kv "ckpt_child_fd" (natToBytes r.ckptChildFd) ++
     kv "start_ms"      (natToBytes r.startMs) ++
     kv "deadline_ms"   (natToBytes r.deadlineMs) ++
     kv "end_ms"        (natToBytes r.endMs) ++
@@ -181,6 +191,10 @@ def parseAsyncJobRecord (raw : Bytes) : Option AsyncJobRecord :=
         worldPreludeFiles := lookupAllKv "prelude" kvs
         childFd           := natField "child_fd"
         ipcFd             := natField "ipc_fd"
+        ckptSock          := (lookupKv "ckpt_sock" kvs).getD []
+        ckptAuditKey      := (lookupKv "ckpt_audit_key" kvs).getD []
+        ckptListenFd      := natField "ckpt_listen_fd"
+        ckptChildFd       := natField "ckpt_child_fd"
         startMs           := natField "start_ms"
         deadlineMs        := natField "deadline_ms"
         endMs             := natField "end_ms"
@@ -228,6 +242,8 @@ private def reconcileStaleJobsMachine (hostNodeDir : Bytes) (myPid nowMs : Nat)
             status         := utf8 "orphaned"
             childFd        := 0
             ipcFd          := 0
+            ckptListenFd   := 0
+            ckptChildFd    := 0
             endMs          := nowMs
             outcomeSummary := utf8 "PREVIOUS_HOST_PID_EXITED"
           }
@@ -288,23 +304,32 @@ private def readFileTailLineFree (path : Bytes) (maxTail : Nat := 1024) : FreeSy
 private def inspectRunningTelemetryFree (rec : AsyncJobRecord) (nowMs : Nat) :
     FreeSys CoreCaps Bytes := do
   let elapsed := if nowMs >= rec.startMs then nowMs - rec.startMs else 0
-  let rem := if rec.deadlineMs >= nowMs then rec.deadlineMs - nowMs else 0
+  let deadlinePart :=
+    if rec.deadlineMs == 0 then utf8 " hardDeadline=none"
+    else
+      let rem := if rec.deadlineMs >= nowMs then rec.deadlineMs - nowMs else 0
+      utf8 " remainingMs=" ++ natToBytes rem
   let srcCnt ← countDirFilesFree (joinPath rec.workDir (utf8 "src"))
   let ledgerSz ← statSizeFree (joinPath rec.workDir (utf8 ".node/ledger"))
   let (evSz, evTail) ← readFileTailLineFree (joinPath rec.workDir (utf8 ".node/codex_events.jsonl"))
   let (logSz, logTail) ←
     if evSz == 0 then readFileTailLineFree (joinPath rec.workDir (utf8 ".node/last.log")) 512
     else pure (0, [])
+  let ckptPart :=
+    if !rec.ckptSock.isEmpty && !rec.ckptAuditKey.isEmpty then
+      utf8 " checkpointSock=" ++ rec.ckptSock ++ utf8 " auditKey=" ++ rec.ckptAuditKey
+    else []
   let tailPart :=
     if !evTail.isEmpty then utf8 " lastEvent=" ++ evTail
     else if !logTail.isEmpty then utf8 " lastLog=" ++ logTail
     else []
   let out :=
     utf8 "elapsedMs=" ++ natToBytes elapsed ++
-    utf8 " remainingMs=" ++ natToBytes rem ++
+    deadlinePart ++
     utf8 " srcFiles=" ++ natToBytes srcCnt ++
     utf8 " ledgerBytes=" ++ natToBytes ledgerSz ++
     (if evSz > 0 then utf8 " eventsBytes=" ++ natToBytes evSz else utf8 " logBytes=" ++ natToBytes logSz) ++
+    ckptPart ++
     tailPart
   return out
 
@@ -365,6 +390,35 @@ private def toLiveSysBranch (rec : AsyncJobRecord) : LiveSysBranch :=
   { resolved := rb
     live     := { childFd := rec.childFd, ipcFd := rec.ipcFd, rdr := { fd := rec.ipcFd }, dirPath := rec.workDir } }
 
+private def unmountCheckpointRawFree (ckptSock : Bytes) (listenFd childFd : Fd) : FreeSys CoreCaps Unit := do
+  if childFd > 2 then
+    let _ ← FreeSys.call (PolyOp.mutate (.signalChild childFd 9 true)).toSys hProc
+    let _ ← FreeSys.call (PolyOp.observe (.childReap childFd false)).toSys hProc
+    let _ ← FreeSys.call (PolyOp.release (.fd childFd)).toSys hIo
+    pure ()
+  if listenFd > 2 then
+    let _ ← FreeSys.call (PolyOp.release (.fd listenFd)).toSys hIo
+    pure ()
+  if !ckptSock.isEmpty then
+    let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none ckptSock false))).toSys hFs
+    pure ()
+
+private def mountJobCheckpointFree (cfg : OrchRuntimeCfg) (workDir : Bytes) :
+    FreeSys CoreCaps (Bytes × Bytes × Bytes × Fd × Fd) := do
+  if !cfg.enableCheckpoint || cfg.orchBin.isEmpty then
+    return ([], [], [], 0, 0)
+  else
+    let ckptDir := joinPath workDir (utf8 ".node/checkpoint")
+    let _ ← mkdirIfMissingFree ckptDir
+    match ← mintCheckpointKeysFree with
+    | .error _ => return ([], [], [], 0, 0)
+    | .ok keys =>
+      let iCfg := mkCheckpointIslandConfig cfg.orchBin [(checkpointServiceId, .alwaysOn)] keys
+      match ← mountCheckpointServerFree iCfg ckptDir with
+      | .error _ => return ([], [], [], 0, 0)
+      | .ok srvH =>
+        return (srvH.sockPath, keys.reportKey, keys.auditKey, srvH.listenFd, srvH.childFd?.getD 0)
+
 private def abortOneJobMachine (hostNodeDir : Bytes) (rec : AsyncJobRecord)
     (newStatus reason : Bytes) :=
   (PosixMachine.ofFree (A := Nat) do
@@ -376,6 +430,7 @@ private def abortOneJobMachine (hostNodeDir : Bytes) (rec : AsyncJobRecord)
     if rec.ipcFd > 2 then
       let _ ← FreeSys.call (PolyOp.release (.fd rec.ipcFd)).toSys hIo
       pure ()
+    unmountCheckpointRawFree rec.ckptSock rec.ckptListenFd rec.ckptChildFd
     readClockMsFree
   ).bind fun nowMs =>
     (PosixMachine.doneOr (A := Unit) <|
@@ -387,6 +442,8 @@ private def abortOneJobMachine (hostNodeDir : Bytes) (rec : AsyncJobRecord)
         status         := newStatus
         childFd        := 0
         ipcFd          := 0
+        ckptListenFd   := 0
+        ckptChildFd    := 0
         endMs          := nowMs
         outcomeSummary := sanitizeSingleLine reason
       }
@@ -436,19 +493,22 @@ private def finalizeFinishedJobMachine (cfg : OrchRuntimeCfg) (hostNodeDir : Byt
                     | .wonRefuted _ _ _ => (utf8 "won_refuted", trimBytes (formatSysRaceOutcome outcome), true)
                     | _ => (utf8 "failed", trimBytes (formatSysRaceOutcome outcome), false)
           ).bind fun (newStatus, summary, didWin) =>
-            (PosixMachine.doneOr (A := Unit) <|
-              if rec.isTempEmpty && !rec.workDir.isEmpty then .inr (rmTreeMachine rec.workDir)
-              else .inl ()
-            ).bind fun () =>
-              let updated : AsyncJobRecord := {
-                rec with
-                status         := newStatus
-                childFd        := 0
-                ipcFd          := 0
-                endMs          := nowMs
-                outcomeSummary := sanitizeSingleLine summary
-              }
-              (saveAsyncJobMachine hostNodeDir updated).map fun _ => (updated, didWin)
+            (PosixMachine.ofFree (unmountCheckpointRawFree rec.ckptSock rec.ckptListenFd rec.ckptChildFd)).bind fun () =>
+              (PosixMachine.doneOr (A := Unit) <|
+                if rec.isTempEmpty && !rec.workDir.isEmpty then .inr (rmTreeMachine rec.workDir)
+                else .inl ()
+              ).bind fun () =>
+                let updated : AsyncJobRecord := {
+                  rec with
+                  status         := newStatus
+                  childFd        := 0
+                  ipcFd          := 0
+                  ckptListenFd   := 0
+                  ckptChildFd    := 0
+                  endMs          := nowMs
+                  outcomeSummary := sanitizeSingleLine summary
+                }
+                (saveAsyncJobMachine hostNodeDir updated).map fun _ => (updated, didWin)
 
 private def replaceJobById (jobs : List AsyncJobRecord) (upd : AsyncJobRecord) : List AsyncJobRecord :=
   jobs.map fun j => if j.jobId == upd.jobId then upd else j
@@ -472,7 +532,10 @@ private def preemptSameTaskSiblingsMachine (hostNodeDir : Bytes) (myPid : Nat)
 private def matchesFilter (filterIds : List Bytes) (j : AsyncJobRecord) : Bool :=
   filterIds.isEmpty || filterIds.contains j.jobId
 
-/-- Sweep a list of target jobs once non-blockingly: expire deadline-exceeded jobs,
+private def isDeadlineExceeded (j : AsyncJobRecord) (nowMs : Nat) : Bool :=
+  j.deadlineMs > 0 && nowMs >= j.deadlineMs
+
+/-- Sweep a list of target jobs once non-blockingly: expire explicitly deadline-bounded jobs,
     finalize any ready jobs via `lojita-kerneld`, and optionally preempt same-`taskKey` siblings on win. -/
 private def sweepReadyJobsMachine (cfg : OrchRuntimeCfg) (hostNodeDir : Bytes) (myPid : Nat)
     (filterIds : List Bytes) (abortSameTaskOnWin : Bool) (allJobs0 : List AsyncJobRecord) :=
@@ -496,7 +559,7 @@ private def sweepReadyJobsMachine (cfg : OrchRuntimeCfg) (hostNodeDir : Bytes) (
               .inr <|
                 (PosixMachine.ofFree (A := Nat × Bool) do
                   let nowMs ← readClockMsFree
-                  if nowMs >= j.deadlineMs then
+                  if isDeadlineExceeded j nowMs then
                     return (nowMs, true)
                   else
                     let rdy ← checkJobReadyNonBlockFree j
@@ -505,7 +568,7 @@ private def sweepReadyJobsMachine (cfg : OrchRuntimeCfg) (hostNodeDir : Bytes) (
                   PosixMachine.doneOr (A := StepOut) <|
                     if !shouldHandle then
                       .inl (.inl (rest, curAll, doneAcc, preemptAcc))
-                    else if nowMs >= j.deadlineMs then
+                    else if isDeadlineExceeded j nowMs then
                       .inr <|
                         eitherMachine <| .inl <|
                           (abortOneJobMachine hostNodeDir j (utf8 "timeout")
@@ -655,18 +718,21 @@ private def spawnAsyncJobMachineRaw (cfg : OrchRuntimeCfg) (hostNodeDir taskKey 
                                                                   if rb.isTempEmpty || rb.spec.mode != utf8 "resume" then .inl []
                                                                   else .inr ((loadNodeStateMachine effWorkDir).map (·.sessionRef))
                                                                 ).bind fun sesRef =>
-                                                                  (PosixMachine.ofFree
-                                                                    (spawnSysAdapterFree cfg taskKey globalDeps rb sesRef [] [])).bind fun spRes =>
+                                                                  (PosixMachine.ofFree (A := Except Bytes (LiveSysBranch × Bytes × Bytes × Fd × Fd)) do
+                                                                    let (ckptSock, reportKey, auditKey, ckptLfd, ckptCfd) ← mountJobCheckpointFree cfg effWorkDir
+                                                                    match ← spawnSysAdapterFree cfg taskKey globalDeps rb sesRef ckptSock reportKey with
+                                                                    | .error e =>
+                                                                      unmountCheckpointRawFree ckptSock ckptLfd ckptCfd
+                                                                      return .error e
+                                                                    | .ok liveBr =>
+                                                                      return .ok (liveBr, ckptSock, auditKey, ckptLfd, ckptCfd)
+                                                                  ).bind fun spRes =>
                                                                     PosixMachine.doneOr (A := ToolOutcome) <|
                                                                       match spRes with
                                                                       | .error e => .inl (ToolOutcome.err e)
-                                                                      | .ok liveBr =>
-                                                                        let timeoutMs :=
-                                                                          match cfg.timeoutOverride? with
-                                                                          | some t => t
-                                                                          | none   =>
-                                                                            if rb.roleManifest.defaultTimeoutMs == 0 then 600000
-                                                                            else rb.roleManifest.defaultTimeoutMs
+                                                                      | .ok (liveBr, ckptSock, auditKey, ckptLfd, ckptCfd) =>
+                                                                        let hardTimeoutMs := cfg.timeoutOverride?.getD 0
+                                                                        let effDeadlineMs := if hardTimeoutMs == 0 then 0 else nowMs + hardTimeoutMs
                                                                         let allDeps := dedupBytes ((globalDeps ++ rb.spec.deps).map (resolveAbs cfg.workspace))
                                                                         let jobRec : AsyncJobRecord := {
                                                                           jobId             := jid
@@ -691,12 +757,23 @@ private def spawnAsyncJobMachineRaw (cfg : OrchRuntimeCfg) (hostNodeDir taskKey 
                                                                           worldPreludeFiles := rb.roleManifest.worldPreludeFiles
                                                                           childFd           := liveBr.live.childFd
                                                                           ipcFd             := liveBr.live.ipcFd
+                                                                          ckptSock          := ckptSock
+                                                                          ckptAuditKey      := auditKey
+                                                                          ckptListenFd      := ckptLfd
+                                                                          ckptChildFd       := ckptCfd
                                                                           startMs           := nowMs
-                                                                          deadlineMs        := nowMs + timeoutMs
+                                                                          deadlineMs        := effDeadlineMs
                                                                         }
                                                                         .inr <|
                                                                           (saveAsyncJobMachine hostNodeDir jobRec).map fun _ =>
                                                                             let kindTag := if rb.isTempEmpty then utf8 "empty" else utf8 "persist"
+                                                                            let timeoutTag :=
+                                                                              if hardTimeoutMs == 0 then utf8 "none"
+                                                                              else natToBytes hardTimeoutMs
+                                                                            let ckptTag :=
+                                                                              if !ckptSock.isEmpty && !auditKey.isEmpty then
+                                                                                utf8 " checkpointSock=" ++ ckptSock ++ utf8 " auditKey=" ++ auditKey
+                                                                              else []
                                                                             ToolOutcome.ok (
                                                                               utf8 "SPAWNED jobId=" ++ jid ++
                                                                               utf8 " taskKey=" ++ taskKey ++
@@ -706,7 +783,8 @@ private def spawnAsyncJobMachineRaw (cfg : OrchRuntimeCfg) (hostNodeDir taskKey 
                                                                               utf8 " kind=" ++ kindTag ++
                                                                               utf8 " active=" ++ natToBytes (active.length + 1) ++
                                                                               utf8 "/" ++ natToBytes maxConc ++
-                                                                              utf8 " timeoutMs=" ++ natToBytes timeoutMs ++ [10])
+                                                                              utf8 " timeoutMs=" ++ timeoutTag ++
+                                                                              ckptTag ++ [10])
 
 /-- Opaque nominal state wrapper for `spawnAsyncJobMachine` (keeps assembled MCP state trees flat). -/
 inductive SpawnJobState where
@@ -751,7 +829,7 @@ def pollAsyncJobsMachine (cfg : OrchRuntimeCfg) (hostNodeDir : Bytes)
 /- ## 6. Public Entry 3: `waitAsyncJobsMachine` (`lojita_node_wait`) -/
 
 private def minJobDeadline (jobs : List AsyncJobRecord) (fallback : Nat) : Nat :=
-  jobs.foldl (fun acc j => if j.deadlineMs < acc then j.deadlineMs else acc) fallback
+  jobs.foldl (fun acc j => if j.deadlineMs > 0 && j.deadlineMs < acc then j.deadlineMs else acc) fallback
 
 private def buildWaitPollReqs (jobs : List AsyncJobRecord) : List PollReq :=
   jobs.foldl (fun acc j =>
@@ -903,5 +981,25 @@ def abortAsyncJobsMachine (cfg : OrchRuntimeCfg) (hostNodeDir : Bytes)
     PosixMachine CoreCaps AbortJobState ToolOutcome :=
   boxMachine AbortJobState.mk (fun | .mk x => x)
     (abortAsyncJobsMachineRaw cfg hostNodeDir targetIds abortAll reason)
+
+private def lookupActiveJobCheckpointMachineRaw (hostNodeDir targetWorkDir : Bytes) :=
+  (loadAndReconcileJobsMachine hostNodeDir).map fun (myPid, _, jobs) =>
+    match jobs.find? (fun j =>
+      isJobLiveHere myPid j &&
+      j.workDir == targetWorkDir &&
+      !j.ckptSock.isEmpty && !j.ckptAuditKey.isEmpty) with
+    | some j => some (j.ckptSock, j.ckptAuditKey)
+    | none   => none
+
+/-- Opaque nominal state wrapper for `lookupActiveJobCheckpointMachine`. -/
+inductive LookupCkptState where
+  | mk (inner : stateOf (lookupActiveJobCheckpointMachineRaw [] []))
+
+/-- Find the live `(checkpointSock, auditKey)` of a currently running async child job
+    whose working directory matches `targetWorkDir` (for automatic parent `lojita_node_audit`). -/
+def lookupActiveJobCheckpointMachine (hostNodeDir targetWorkDir : Bytes) :
+    PosixMachine CoreCaps LookupCkptState (Option (Bytes × Bytes)) :=
+  boxMachine LookupCkptState.mk (fun | .mk x => x)
+    (lookupActiveJobCheckpointMachineRaw hostNodeDir targetWorkDir)
 
 end LojitaSys.Chassis.AsyncJobs

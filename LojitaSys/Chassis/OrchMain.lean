@@ -107,10 +107,10 @@ private def usageText : Bytes := utf8Bytes <| String.intercalate "\n" [
   "  wake               [--closure H] [--parent-closure PH] [--parent-role PR] [--child-role CR]",
   "                     [--child-dir CD] [--mode fresh|resume] [--branch-mode solve|refute]",
   "                     [--backend B] [--model M] [--spec-file F] [--spec-goal G]",
-  "                     [--witness W] [--scenario S] [--premise K ...] [--dep D ...] [--timeout MS]",
+  "                     [--witness W] [--scenario S] [--premise K ...] [--dep D ...] [--timeout MS (0/omit=unlimited)]",
   "                     <host_node_dir> <task_key> <prompt_file>",
   "  race               [--closure H] [--parent-closure PH] [--parent-role PR]",
-  "                     [--premise K ...] [--dep D ...] [--timeout MS]",
+  "                     [--premise K ...] [--dep D ...] [--timeout MS (0/omit=unlimited)]",
   "                     <host_node_dir> <task_key> <branch_conf_file> [...]",
   "  audit              [--checkpoint-sock S] [--audit-key K] <node_dir>",
   ""

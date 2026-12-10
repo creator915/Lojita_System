@@ -696,9 +696,16 @@ def renderScopeSection (r : RoleSpec) : PromptDoc :=
   let orchLines :=
     if !r.allowedScopeKinds.contains .metaOrch then []
     else [
-      "- **Asynchronous Concurrency & Dynamic Unsticking (`lojita_node_spawn` / `poll` / `wait` / `abort`)**:",
-      "  - Prefer `lojita_node_spawn` (returns `jobId` immediately without blocking the MCP channel) over blocking `lojita_node_wake` whenever delegating multiple independent modules or continuing local verification/probing while children run.",
-      "  - Concurrency is not only for throughput — use it actively to **unstick** stalled or dubious work: poll with `lojita_node_poll` or bounded `lojita_node_wait(waitMode=\"any\", timeoutMs=...)` (wait timeouts never kill running children). If a child spins on a suspicious subgoal or dead-end approach, keep it alive and call `lojita_node_spawn` on the **same `taskKey`** with `branchMode=\"refute\"` or an alternative strategy (`kind=\"empty\"` or a disjoint `nodeRel`); the first branch verified by `lojita-kerneld` seals `taskKey` and automatically `-SIGKILL`-preempts its losing same-`taskKey` siblings. Call `lojita_node_abort` to cleanly reclaim deadlocked jobs and salvage sealed ledger entries.",
+      "- **Asynchronous Concurrency, Soft Check-Ins & Flexible Observability (`lojita_node_spawn` / `poll` / `wait` / `audit` / `abort`)**:",
+      "  - Prefer `lojita_node_spawn` (returns `jobId` immediately without blocking the MCP channel) over blocking `lojita_node_wake` whenever delegating independent modules or continuing local verification/probing while children run.",
+      "  - **Check in on schedule, do not kill by default**: Omit `timeoutMs` (or leave it `0`) on `lojita_node_spawn` / `lojita_node_wake` / `lojita_node_race` so children run without an automatic hard-kill deadline; only set a positive `timeoutMs` when an explicit outer hard safety cap is specifically desired. Use bounded `lojita_node_wait(waitMode=\"any\", timeoutMs=...)` or periodic `lojita_node_poll` as **non-destructive check-in timers** — wait expiry never kills running children.",
+      "  - **Flexible pull & push progress inspection (do not hardcode a single mechanism)**:",
+      "    - *Pull*: Inspect running children via `lojita_node_poll` / `lojita_node_wait` telemetry (`elapsedMs`, `srcFiles`, `ledgerBytes`, `eventsBytes`, latest event tail), or call `lojita_node_audit` (directly on `nodeRel`, or by dispatching a lightweight auditor agent holding only the read-only `(checkpointSock, auditKey)` pair surfaced by `spawn`/`poll`/`wait`) to review `.node/ledger`, session state, and live checkpoint trails without disturbing active worker sandboxes.",
+      "    - *Push*: Each spawned child receives a worker-scoped append-only `reportKey` (`LOJITA_CHECKPOINT_SOCK` + `LOJITA_CHECKPOINT_REPORT_KEY`) and can proactively push milestone summaries and verified intermediate `ModSeal`s via `lojita_report_checkpoint` (alongside verified modules in `src/` and `.node/ledger`), keeping long-running convergence observable without interruption.",
+      "  - **Act on evidence rather than killing blindly**:",
+      "    - Steady convergence -> let the child continue (and optionally harvest verified intermediate modules/`ModSeal`s early).",
+      "    - Spinning on a dubious subgoal or stalled approach -> keep it alive and call `lojita_node_spawn` on the **same `taskKey`** with `branchMode=\"refute\"` or an alternative strategy (`kind=\"empty\"` or a disjoint `nodeRel`); the first branch verified by `lojita-kerneld` seals `taskKey` and automatically `-SIGKILL`-preempts losing same-`taskKey` siblings.",
+      "    - Deadlocked or needs mid-course redirection -> explicitly call `lojita_node_abort` to reclaim cleanly and salvage verified ledger entries, then re-dispatch on a fresh versioned `taskKey` (optionally with `sessionMode=\"resume\"`).",
       "  - Before emitting `LOJITA_RESULT_BEGIN`, ensure every spawned async job has finished (`lojita_node_wait`) or been explicitly terminated (`lojita_node_abort`)."
     ]
   let objLine :=
@@ -765,10 +772,15 @@ def renderToolSection (t : ReflectedToolDoc) : PromptDoc :=
 def renderReceiptSection (r : RoleSpec) : PromptDoc :=
   let body := String.intercalate "\n" [
     "### Avoiding `functions.exec` Early Yield or Output Truncation",
-    "`tool_output_token_limit` is raised to `200000` tokens and MCP `tool_timeout_sec` is `1800` s. When invoking `lojita_sys` MCP tools inside a `functions.exec` JavaScript block that may return large output (>10k tokens) or await a long verification/delegation call (>30 s), place this pragma on the first line of the script:",
+    "`tool_output_token_limit` is raised to `200000` tokens and MCP `tool_timeout_sec` is `7200` s. When invoking `lojita_sys` MCP tools inside a `functions.exec` JavaScript block that may return large output (>10k tokens) or await a long verification/delegation call (>30 s), place this pragma on the first line of the script:",
     "```js",
     "// @exec: {\"yield_time_ms\": 180000, \"max_output_tokens\": 100000}",
     "```",
+    "",
+    "### Milestone Checkpoints & Progress Visibility",
+    "For long-running proofs or multi-module constructions, keep intermediate progress observable rather than staying silent until the very end:",
+    "- Verify stable sub-modules and lemmas incrementally with `lojita_verify_mod` (and keep `src/` clean) so intermediate verified `ModSeal`s and artifacts can be inspected or salvaged at any time.",
+    "- When a checkpoint report channel (`LOJITA_CHECKPOINT_SOCK` + worker-scoped `reportKey`) is mounted in your environment, proactively call `lojita_report_checkpoint` to push concise milestone updates and verified intermediate `ModSeal`s (holding `reportKey` grants append-only reporting without exposing parent `auditKey` logs).",
     "",
     "### Completion Receipt",
     "After verifying your final deliverable with `lojita_verify_mod` (`ROLE=solve`) or `lojita_verify_refute` (`ROLE=refute`), conclude your final message with:",

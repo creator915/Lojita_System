@@ -130,7 +130,7 @@ structure NodeWakeArgs where
   premises      : List String := []
   /-- Optional declarative mock scenario file path (used when `backend = mock`). -/
   scenarioFile  : String := ""
-  /-- Optional execution timeout override in milliseconds (`0` uses child role default). -/
+  /-- Optional hard-kill safety cap in milliseconds (`0` or omitted = no automatic hard-kill deadline). -/
   timeoutMs     : Nat := 0
   deriving Repr, DecidableEq, Inhabited
 
@@ -245,7 +245,7 @@ structure NodeSpawnArgs where
   premises      : List String := []
   /-- Optional declarative mock scenario file path (used when `backend = mock`). -/
   scenarioFile  : String := ""
-  /-- Optional per-job hard timeout override in milliseconds (`0` uses child role `defaultTimeoutMs`). -/
+  /-- Optional per-job hard-kill safety cap in milliseconds (`0` or omitted = no automatic hard-kill deadline; prefer bounded `lojita_node_wait` check-ins + explicit `lojita_node_abort`). -/
   timeoutMs     : Nat := 0
   deriving Repr, DecidableEq, Inhabited
 
@@ -345,8 +345,8 @@ private def nodePollRun (ctx : NodeRuntimeCtx) (args : NodePollArgs) :=
 
 /-- Non-blockingly poll active and completed async child jobs (`timeout = 0`):
     - Immediately reaps, kernel-verifies (`lojita-kerneld`), and seals into `.node/ledger` any child that has already exited (preempting same-`taskKey` siblings on win when `abortSameTaskOnWin = true`).
-    - Enforces per-job hard deadlines (`TIMEOUT`).
-    - For every still-running child, reports non-intrusive live progress telemetry (`elapsedMs`, `remainingMs`, `srcFiles`, `ledgerBytes`, `eventsBytes`, and latest event tail) without disturbing the child. -/
+    - Enforces an optional per-job hard deadline ONLY when that job was explicitly spawned with `timeoutMs > 0` (`timeoutMs = 0` / omitted has no automatic hard-kill deadline).
+    - For every still-running child, reports non-intrusive live progress telemetry (`elapsedMs`, `srcFiles`, `ledgerBytes`, `eventsBytes`, latest event tail, and live `checkpointSock` / `auditKey` handles) without disturbing the child. -/
 def nodePollTool :=
   NativeToolDef.mk "lojita_node_poll" .metaOrch
     { opClasses          := [.acquire, .observe, .mutate, .getAttr, .setAttr, .await, .release]
@@ -374,7 +374,7 @@ private def nodeWaitRun (ctx : NodeRuntimeCtx) (args : NodeWaitArgs) :=
 
 /-- Multiplexed kernel `ppoll` wait over async child jobs spawned via `lojita_node_spawn`.
     - Returns the moment any target job completes (`waitMode = "any"`, ideal for reactive fan-out and dynamic unsticking) or when all target jobs finish (`waitMode = "all"`), independently kernel-verifying winners and sealing `.node/ledger`.
-    - When `timeoutMs` elapses, still-running children stay alive and undisturbed; the tool returns `WAIT_TIMEOUT_STILL_RUNNING` with fresh progress telemetry so you can decide whether to continue waiting, launch a parallel `refute`/alternative `lojita_node_spawn` to unstick a spinning child, or call `lojita_node_abort`. -/
+    - Acts as a **non-destructive soft check-in timer**: when `timeoutMs` elapses, still-running children stay alive and undisturbed and the tool returns `WAIT_TIMEOUT_STILL_RUNNING` with fresh progress telemetry (and live `checkpointSock` / `auditKey` handles) so you can inspect via `lojita_node_audit` (directly or via an auditor agent), continue waiting, launch a parallel `refute`/alternative `lojita_node_spawn` to unstick a spinning child, or explicitly call `lojita_node_abort`. -/
 def nodeWaitTool :=
   NativeToolDef.mk "lojita_node_wait" .metaOrch
     { opClasses          := [.acquire, .observe, .mutate, .getAttr, .setAttr, .await, .release]
@@ -449,7 +449,7 @@ structure NodeRaceArgs where
   deps      : List String := []
   /-- Upstream ledger keys whose refutation immediately short-circuits the race (`BLOCKED_BY_REFUTATION`). -/
   premises  : List String := []
-  /-- Optional timeout override in milliseconds (`0` uses child role default). -/
+  /-- Optional hard-kill safety cap in milliseconds (`0` or omitted = no automatic hard-kill deadline). -/
   timeoutMs : Nat := 0
   deriving Repr, DecidableEq, Inhabited
 
@@ -596,7 +596,8 @@ private def nodeAuditRun (ctx : NodeRuntimeCtx) (args : NodeAuditArgs) :=
   PosixMachine.doneOr (A := ToolOutcome) <|
     if args.nodeRel.isEmpty then
       .inr <|
-        (auditNodeMachine ctx.nodeDir (utf8 args.checkpointSock) (utf8 args.auditKey)).map ToolOutcome.ok
+        eitherMachine <| .inl <|
+          (auditNodeMachine ctx.nodeDir (utf8 args.checkpointSock) (utf8 args.auditKey)).map ToolOutcome.ok
     else
       match ScopedRelPath.ofString args.nodeRel with
       | none =>
@@ -606,11 +607,26 @@ private def nodeAuditRun (ctx : NodeRuntimeCtx) (args : NodeAuditArgs) :=
           .inl (ToolOutcome.err (utf8 "AUDIT_HIDDEN_NODE_REL_DENIED: " ++ utf8 args.nodeRel))
         else
           let targetDir := joinPath ctx.nodeDir rel.toBytes
+          let explicitSock := utf8 args.checkpointSock
+          let explicitKey := utf8 args.auditKey
           .inr <|
-            (auditNodeMachine targetDir (utf8 args.checkpointSock) (utf8 args.auditKey)).map ToolOutcome.ok
+            eitherMachine <| .inr <|
+              if !explicitSock.isEmpty && !explicitKey.isEmpty then
+                eitherMachine <| .inl <|
+                  (auditNodeMachine targetDir explicitSock explicitKey).map ToolOutcome.ok
+              else
+                eitherMachine <| .inr <|
+                  (lookupActiveJobCheckpointMachine ctx.nodeDir targetDir).bind fun found? =>
+                    let (effSock, effKey) :=
+                      match found? with
+                      | some (s, k) => (s, k)
+                      | none        => (explicitSock, explicitKey)
+                    (auditNodeMachine targetDir effSock effKey).map ToolOutcome.ok
 
-/-- Non-intrusively inspect a node's monotonic ledger, session metadata, and `lazy:200` `CheckpointServer` (`LoopServer` `s_log → s_log`, 0 processes / 0 RAM when idle; split `.dat` `reportKey` vs. parent-retained `auditKey`) without disturbing active worker sandboxes.
-    When a long-running child runs silently (e.g. 1.5h without feedback), inspect its checkpoint trail first instead of killing blindly:
+/-- Non-intrusively inspect a node's monotonic ledger, session metadata, and `CheckpointServer` (`LoopServer` `s_log → s_log` with split `.dat` `reportKey` vs. parent-retained `auditKey`) without disturbing active worker sandboxes.
+    - When `nodeRel` names a running async child of this node and `checkpointSock`/`auditKey` are omitted, the host automatically looks up that child's live `(checkpointSock, auditKey)` handle.
+    - A delegated auditor agent may also pass explicit `(checkpointSock, auditKey)` directly to inspect a sibling/child worker's live checkpoint stream without touching its working directory.
+    When a long-running child runs silently, inspect its checkpoint trail first instead of killing blindly:
     (1) steady convergence -> let it continue and optionally harvest sealed intermediate `ModSeal`s early;
     (2) spinning on a dubious subgoal -> keep it alive and launch a lightweight parallel `refute` probe on that subgoal;
     (3) deadlocked/off-track -> reclaim cleanly, salvage verified seals from the ledger, and re-dispatch on a fresh versioned `taskKey` using `Transport`. -/

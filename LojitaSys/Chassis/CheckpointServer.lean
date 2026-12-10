@@ -155,8 +155,21 @@ theorem checkpoint_lazy_alwaysOn_equiv (keys : CheckpointKeys)
 private def natToAsciiC (n : Nat) : Bytes :=
   (toString n).toUTF8.data.toList
 
+private def fnv1a64Hex (bs : Bytes) : Bytes :=
+  let h : UInt64 := bs.foldl (fun acc b => (acc ^^^ UInt64.ofNat b.toNat) * 1099511628211) 14695981039346656037
+  let bytes8 : Bytes := [
+    UInt8.ofNat (h >>> 56).toNat, UInt8.ofNat (h >>> 48).toNat,
+    UInt8.ofNat (h >>> 40).toNat, UInt8.ofNat (h >>> 32).toNat,
+    UInt8.ofNat (h >>> 24).toNat, UInt8.ofNat (h >>> 16).toNat,
+    UInt8.ofNat (h >>> 8).toNat,  UInt8.ofNat h.toNat
+  ]
+  bytesToHex bytes8
+
 /-- Build a `PosixIslandConfig` mounting the `checkpoint_srv` `LoopServer` with policy table
-    (defaulting to `lazy:200` when absent from `activation.conf`). -/
+    (defaulting to `lazy:200` when absent from `activation.conf`).
+    Uses `<dir>/checkpoint.sock` when within Linux's 108-byte `AF_UNIX` `sun_path` limit,
+    otherwise falls back to a short 30-byte `/tmp/ljc_<hash>.sock` (unlinked on unmount)
+    while keeping persisted `log` strictly inside `<dir>/log`. -/
 def mkCheckpointIslandConfig (serverBin : Bytes) (policyTbl : ActivationPolicyTable)
     (keys : CheckpointKeys) : PosixIslandConfig where
   mkWorkerSpec id dirP peerFd :=
@@ -176,7 +189,10 @@ def mkCheckpointIslandConfig (serverBin : Bytes) (policyTbl : ActivationPolicyTa
       cwd     := some dirP
       fdMap   := [(listenFd, 3)]
       newProcessGroup := true }
-  sharedSockPath _ dirP := joinPathC dirP (toBytesC "checkpoint.sock")
+  sharedSockPath _ dirP :=
+    let cand := joinPathC dirP (toBytesC "checkpoint.sock")
+    if cand.length ≤ 100 then cand
+    else toBytesC "/tmp/ljc_" ++ fnv1a64Hex (dirP ++ keys.reportKey) ++ toBytesC ".sock"
   policyTable   := policyTbl
   defaultPolicy := defaultCheckpointPolicy
 
@@ -204,8 +220,9 @@ def unmountCheckpointServerFree (srvH : LiveServerHandle) : FreeSys CoreCaps (Ex
   unmountLocalServerFree hIoC hFsC hProcC srvH
 
 /-- Server-side idle-aware accept loop (`serveOneWithIdleTimeoutMachine`):
-    loads persisted `log`, serves authenticated report/audit frames until `idleTimeoutMs` elapses,
-    persists updated `log` to disk, closes `listenFd`, and exits `0` to sleep. -/
+    loads persisted `log`, serves authenticated report/audit frames (durably persisting
+    every appended checkpoint to disk so both `alwaysOn` and `lazy` modes survive unmount),
+    persists final `log` on idle exit, closes `listenFd`, and exits `0` to sleep. -/
 def serveCheckpointLoopMachine (listenFd : Fd) (idleTimeoutMs : Option Nat)
     (logPath : Bytes) (keys : CheckpointKeys) :=
   (readTypedFileMachine hIoC hFsC logPath .bytes).bind fun (rRes, initLog) =>
@@ -215,11 +232,18 @@ def serveCheckpointLoopMachine (listenFd : Fd) (idleTimeoutMs : Option Nat)
       | .error _ => []
     (PosixMachine.loop startLog fun curLog =>
       (serveOneWithIdleTimeoutMachine hIoC hNetC listenFd idleTimeoutMs checkpointSig
-        (curLog, PUnit.unit) (checkpointCoalg keys).onCall).map fun stepRes =>
-        match stepRes with
-        | .ok (some nextSt) => Sum.inl nextSt.1
-        | .ok none          => Sum.inr curLog
-        | .error _          => Sum.inr curLog
+        (curLog, PUnit.unit) (checkpointCoalg keys).onCall).bind fun stepRes =>
+        PosixMachine.doneOr (A := Bytes ⊕ Bytes) <|
+          match stepRes with
+          | .ok (some nextSt) =>
+            if nextSt.1 != curLog then
+              .inr <|
+                (writeTypedFileMachine hIoC hFsC logPath .bytes nextSt.1).map fun _ =>
+                  Sum.inl nextSt.1
+            else
+              .inl (Sum.inl nextSt.1)
+          | .ok none          => .inl (Sum.inr curLog)
+          | .error _          => .inl (Sum.inr curLog)
     ).bind fun finalLog =>
       (writeTypedFileMachine hIoC hFsC logPath .bytes finalLog).bind fun wRes =>
         PosixMachine.ofFree (A := UInt32) do

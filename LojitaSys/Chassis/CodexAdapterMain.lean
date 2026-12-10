@@ -164,11 +164,15 @@ private def buildCombinedPrompt (skillOpt : Option Bytes) (promptBytes : Bytes)
     utf8Bytes "- LOJITA_SPEC_GOAL: "    ++ envGet env "LOJITA_SPEC_GOAL"    ++ [10] ++
     utf8Bytes "- LOJITA_WITNESS: "      ++ envGet env "LOJITA_WITNESS"      ++ [10] ++
     utf8Bytes "- LOJITA_DEPS: "         ++ envGet env "LOJITA_DEPS"         ++ [10] ++
+    (let ck := envGet env "LOJITA_CHECKPOINT_SOCK"
+     if ck.isEmpty then []
+     else utf8Bytes "- LOJITA_CHECKPOINT_SOCK: " ++ ck ++ utf8Bytes " (mounted; push milestones via lojita_report_checkpoint)\n") ++
     utf8Bytes "\n## Task Prompt\n"
   pre ++ ctx ++ promptBytes
 
 private def closureMcpConfigArgs (nodeDir workspace kernelSock casDir orchBin asmBin
-    closureHash roleId roleDir codexHome reasoningEffort serviceTier cleanCatPath refOracleBin : Bytes) : List Bytes :=
+    closureHash roleId roleDir codexHome reasoningEffort serviceTier cleanCatPath refOracleBin
+    ckptSock reportKey : Bytes) : List Bytes :=
   let mcpBin := joinPath roleDir (utf8Bytes "mcp-server")
   let sysPromptPath := joinPath roleDir (utf8Bytes "SYSTEM_PROMPT.md")
   let effSock := if kernelSock.isEmpty then joinPath workspace (utf8Bytes ".lojita/kerneld.sock") else kernelSock
@@ -185,6 +189,9 @@ private def closureMcpConfigArgs (nodeDir workspace kernelSock casDir orchBin as
     if serviceTier.isEmpty then [] else kv (utf8Bytes "service_tier") serviceTier
   let oracleArgs : List Bytes :=
     if refOracleBin.isEmpty then [] else kv (utf8Bytes "mcp_servers.lojita_sys.env.LOJITA_REF_ORACLE_BIN") refOracleBin
+  let ckptArgs : List Bytes :=
+    (if ckptSock.isEmpty then [] else kv (utf8Bytes "mcp_servers.lojita_sys.env.LOJITA_CHECKPOINT_SOCK") ckptSock) ++
+    (if reportKey.isEmpty then [] else kv (utf8Bytes "mcp_servers.lojita_sys.env.LOJITA_CHECKPOINT_REPORT_KEY") reportKey)
   [utf8Bytes "--disable", utf8Bytes "shell_tool",
    utf8Bytes "--disable", utf8Bytes "unified_exec",
    utf8Bytes "--disable", utf8Bytes "multi_agent",
@@ -223,16 +230,18 @@ private def closureMcpConfigArgs (nodeDir workspace kernelSock casDir orchBin as
   kv (utf8Bytes "mcp_servers.lojita_sys.env.LOJITA_ROLE") roleId ++
   kv (utf8Bytes "mcp_servers.lojita_sys.env.LOJITA_ORCH_BIN") effOrch ++
   kv (utf8Bytes "mcp_servers.lojita_sys.env.LOJITA_ASSEMBLER_BIN") effAsm ++
-  oracleArgs
+  oracleArgs ++
+  ckptArgs
 
 private def buildCodexArgv (nodeDir workspace kernelSock casDir orchBin asmBin
     closureHash roleId roleDir codexHome reasoningEffort serviceTier cleanCatPath refOracleBin
-    mode sessionRef model lastMsgPath : Bytes) : List Bytes :=
+    ckptSock reportKey mode sessionRef model lastMsgPath : Bytes) : List Bytes :=
   let prog := utf8Bytes "codex"
   let modelArgs : List Bytes :=
     if model.isEmpty then [] else [utf8Bytes "-m", model]
   let mcpArgs := closureMcpConfigArgs nodeDir workspace kernelSock casDir orchBin asmBin
     closureHash roleId roleDir codexHome reasoningEffort serviceTier cleanCatPath refOracleBin
+    ckptSock reportKey
   if mode == utf8Bytes "resume" && !sessionRef.isEmpty then
     [prog, utf8Bytes "exec", utf8Bytes "resume",
      utf8Bytes "--ignore-user-config", utf8Bytes "--ignore-rules",
@@ -365,6 +374,8 @@ def app :=
     let orchBin     := envGet env "LOJITA_ORCH_BIN"
     let asmBin      := envGet env "LOJITA_ASSEMBLER_BIN"
     let refOracle   := envGet env "LOJITA_REF_ORACLE_BIN"
+    let ckptSock    := envGet env "LOJITA_CHECKPOINT_SOCK"
+    let reportKey   := envGet env "LOJITA_CHECKPOINT_REPORT_KEY"
     let roleDir     := joinPath (joinPath closureDir (utf8Bytes "roles")) roleId
     let mcpBin      := joinPath roleDir (utf8Bytes "mcp-server")
     let mcpSeal     := joinPath roleDir (utf8Bytes "mcp-server.seal")
@@ -428,7 +439,7 @@ def app :=
                                                 | _      => return []
                                       prepCat.bind fun effCatPath =>
                                         let argv := buildCodexArgv nodeDir workspace kernelSock casDir orchBin asmBin
-                                          closureHash roleId roleDir codexHome effort serviceTier effCatPath refOracle mode prevSes model lastMsgPath
+                                          closureHash roleId roleDir codexHome effort serviceTier effCatPath refOracle ckptSock reportKey mode prevSes model lastMsgPath
                                         (runCodexChildMachine nodeDir tmpPrompt jsonlPath errPath argv).bind fun runRes =>
                                           eitherMachine <|
                                             match runRes with

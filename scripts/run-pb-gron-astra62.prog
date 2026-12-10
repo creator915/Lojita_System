@@ -1,0 +1,23 @@
+# Pure Prog launcher for ProgramBench gron (tomnomnom__gron.88a6234) on SelfBootstrapProfile (async handle orch + accelerated kerneld)
+echo === [ProgramBench gron] 0. Ping resident lojita-kerneld & stage cleanroom docs ===
+ping
+assert-no-proc pb-gron-sys-astra62
+rm-tree .lojita/pb-gron-sys-astra62/.node
+rm-tree .lojita/pb-gron-sys-astra62/src
+rm-tree .lojita/pb-gron-sys-astra62/nodes
+mkdir .lojita/pb-gron-sys-astra62/spec/docs
+copy .lojita/pb-gron/docs/README.mkd .lojita/pb-gron-sys-astra62/spec/docs/README.mkd
+copy .lojita/pb-gron/docs/ADVANCED.mkd .lojita/pb-gron-sys-astra62/spec/docs/ADVANCED.mkd
+copy .lojita/pb-gron/docs/LICENSE .lojita/pb-gron-sys-astra62/spec/docs/LICENSE
+assert-exists .lojita/lojita-run-with-oracle
+assert-exists .lojita/pb-gron/ref/executable
+assert-exists .lojita/pb-gron-sys-astra62/spec/docs/README.mkd
+assert-exists .lojita/pb-gron-sys-astra62/spec/prompt.txt
+assert-exists .lojita/active-closures/1465380d0419130181036b85815ce925516b3b8b2003468871798168679a105e/bin/lojita-sys-orch
+
+echo === [ProgramBench gron] 1. Launch root_meta on SelfBootstrapProfile (60m outer guard) ===
+run-exe .lojita/lojita-run-with-oracle /root/Documents/Codex/handoffs/CodeTransport-730010e3/lojita-slim-exp /root/Documents/Codex/handoffs/CodeTransport-730010e3/lojita-slim-exp/.lojita/pb-gron/ref/executable /root/Documents/Codex/handoffs/CodeTransport-730010e3/lojita-slim-exp/.lojita/active-closures/1465380d0419130181036b85815ce925516b3b8b2003468871798168679a105e/bin/lojita-sys-orch wake --sock .lojita/kerneld.sock --cas .lojita/cas --closure 1465380d0419130181036b85815ce925516b3b8b2003468871798168679a105e --child-role root_meta --backend codex --mode fresh --model gpt-6.2-astra --timeout 3600000 --dep Ownership/Base.lean --dep Ownership/Spec.lean --dep Ownership/Prog.lean --dep Ownership/ModelFunctor.lean --dep Ownership/PosixLaws.lean --dep Ownership/PosixFunctor.lean .lojita/pb-gron-sys-astra62 pb_gron_88a6234 .lojita/pb-gron-sys-astra62/spec/prompt.txt
+
+echo === [ProgramBench gron] 2. Orphan Process Hygiene Check ===
+assert-no-proc pb-gron-sys-astra62
+echo === [ProgramBench gron] DONE ===

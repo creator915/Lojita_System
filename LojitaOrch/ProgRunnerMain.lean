@@ -151,6 +151,27 @@ termination_by xs => xs.length
 private def parseStmtFlags (toks : List Bytes) : StmtFlags :=
   parseStmtFlagsAux {} toks
 
+private def parseRunExeFlagsAux (expectRc? : Option Nat) (expectSubs : List Bytes) :
+    (xs : List Bytes) → Option Nat × List Bytes × List Bytes
+  | [] => (expectRc?, expectSubs.reverse, [])
+  | k :: tl =>
+    if k == asciiBytes "--" then
+      (expectRc?, expectSubs.reverse, tl)
+    else if k == asciiBytes "--expect-rc" then
+      match tl with
+      | v :: tl2 => parseRunExeFlagsAux (parseNat v) expectSubs tl2
+      | [] => (expectRc?, expectSubs.reverse, [k])
+    else if k == asciiBytes "--expect-substr" then
+      match tl with
+      | v :: tl2 => parseRunExeFlagsAux expectRc? (v :: expectSubs) tl2
+      | [] => (expectRc?, expectSubs.reverse, [k])
+    else
+      (expectRc?, expectSubs.reverse, k :: tl)
+termination_by xs => xs.length
+
+private def parseRunExeFlags (toks : List Bytes) : Option Nat × List Bytes × List Bytes :=
+  parseRunExeFlagsAux none [] toks
+
 private def takeHeredoc (endMarker : Bytes) : List Bytes → List Bytes → Option (Bytes × List Bytes)
   | [], _ => none
   | l :: ls', body =>
@@ -254,10 +275,10 @@ private def parseScriptLines (lines : List Bytes) : Except Bytes (List ProgStmt)
             | [binBlob, entry] => go rest (.verifySeal binBlob entry :: acc)
             | _ => .error (asciiBytes "SYNTAX_ERROR: verify-seal <binBlob> <entry>")
           else if cmd == asciiBytes "run-exe" then
-            let f := parseStmtFlags args
-            match f.rest with
-            | binPath :: binArgs => go rest (.runExe binPath binArgs f.expectRc? f.expectSubs :: acc)
-            | [] => .error (asciiBytes "SYNTAX_ERROR: run-exe [--expect-rc N] [--expect-substr S ...] <elf_path> [args...]")
+            let (expectRc?, expectSubs, restToks) := parseRunExeFlags args
+            match restToks with
+            | binPath :: binArgs => go rest (.runExe binPath binArgs expectRc? expectSubs :: acc)
+            | [] => .error (asciiBytes "SYNTAX_ERROR: run-exe [--expect-rc N] [--expect-substr S ...] [--] <elf_path> [args...]")
           else if cmd == asciiBytes "ledger-put-solved" then
             let f := parseStmtFlags args
             match f.rest with

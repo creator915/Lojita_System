@@ -1,0 +1,54 @@
+# Pure Prog build & verification script for Antigravity (`agy`) LojitaSys Hooks & Host Closure (0% bash!)
+echo === [AgySys Build] 0. Ping resident lojita-kerneld ===
+ping
+
+set K1 LojitaKernel/Kernel.lean
+set O1 Ownership/Base.lean
+set O2 Ownership/Spec.lean
+set O3 Ownership/Prog.lean
+set O4 Ownership/ModelFunctor.lean
+set O5 Ownership/PosixLaws.lean
+set O6 Ownership/PosixFunctor.lean
+set M1 LojitaSys/MathSystem/Base.lean
+set S1 LojitaSys/Scope/Base.lean
+set S3 LojitaSys/Scope/ScopedPath.lean
+set S4 LojitaSys/Scope/ScopedFs.lean
+set CL1 LojitaSys/Closure/Sha256.lean
+set CL2 LojitaSys/Closure/Spec.lean
+set CL3 LojitaSys/Closure/CodecImpl.lean
+set CP1 LojitaSys/Component/Spec.lean
+set CP2 LojitaSys/Component/Profile.lean
+set CH1 LojitaSys/Chassis/JsonRpc.lean
+set CH2 LojitaSys/Chassis/LedgerSpec.lean
+set CH3 LojitaSys/Chassis/LedgerProofs.lean
+set CH4 LojitaSys/Chassis/CheckpointServer.lean
+set CH5 LojitaSys/Chassis/McpLoop.lean
+set CH6 LojitaSys/Chassis/OrchEngine.lean
+set PR1 LojitaSys/Catalog/Profiles/PureMathProfile.lean
+set PR3 LojitaSys/Catalog/Profiles/SelfBootstrapProfile.lean
+
+echo === [AgySys Build] 1. Verify AgyHost modules & hooks ===
+verify --dep ${CH1} LojitaSys/Bootstrap/AgyHookMain.lean
+verify --dep ${CH1} LojitaSys/Bootstrap/AgySessionStartMain.lean
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${S4} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH4} --dep ${CH5} --dep ${CH6} LojitaSys/Catalog/AgyHostTools.lean
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CP1} --dep ${CP2} --dep ${PR1} --dep ${PR3} LojitaSys/Catalog/Profiles/AgyHostProfile.lean
+
+echo === [AgySys Build] 2. Build PreToolUse & SessionStart static ELFs ===
+rm-tree .lojita/lojita-agy-sys-hook.new
+build-exe --dep ${CH1} LojitaSys/Bootstrap/AgyHookMain.lean LojitaSys.Bootstrap.AgyHookMain.app .lojita/lojita-agy-sys-hook.new
+rm-tree .lojita/lojita-agy-sys-hook
+copy-exec .lojita/lojita-agy-sys-hook.new .lojita/lojita-agy-sys-hook
+rm-tree .lojita/lojita-agy-sys-hook.new
+
+rm-tree .lojita/lojita-agy-session-start.new
+build-exe --dep ${CH1} LojitaSys/Bootstrap/AgySessionStartMain.lean LojitaSys.Bootstrap.AgySessionStartMain.app .lojita/lojita-agy-session-start.new
+rm-tree .lojita/lojita-agy-session-start
+copy-exec .lojita/lojita-agy-session-start.new .lojita/lojita-agy-session-start
+rm-tree .lojita/lojita-agy-session-start.new
+
+echo === [AgySys Build] 3. Assemble AgyHostProfile SystemClosure via .lojita/lojita-assembler ===
+run-exe --expect-rc 0 --expect-substr "CLOSURE_HASH=" .lojita/lojita-assembler assemble LojitaSys/Catalog/Profiles/AgyHostProfile.lean LojitaSys.Catalog.Profiles.AgyHostProfile.profile --materialize
+
+assert-exists .lojita/lojita-agy-sys-hook
+assert-exists .lojita/lojita-agy-session-start
+echo === [AgySys Build] COMPLETED ===

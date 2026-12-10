@@ -31,7 +31,9 @@ private def refereeRefs : List DeclRef := [
   { moduleName := "LojitaSys.Catalog.RefereeTools"
     declName   := "LojitaSys.Catalog.RefereeTools.evalClosedTool" },
   { moduleName := "LojitaSys.Catalog.RefereeTools"
-    declName   := "LojitaSys.Catalog.RefereeTools.ledgerShowTool" }
+    declName   := "LojitaSys.Catalog.RefereeTools.ledgerShowTool" },
+  { moduleName := "LojitaSys.Catalog.RefereeTools"
+    declName   := "LojitaSys.Catalog.RefereeTools.reportCheckpointTool" }
 ]
 
 private def closedLeafTools : List DeclRef :=
