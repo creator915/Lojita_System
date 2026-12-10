@@ -1,0 +1,11 @@
+Implemented and kernel-verified all six handlers in `src/Jot/Items.lean`. Note creation never overwrites an existing file. With `conflict = true`, a note and folder cannot be created sequentially under the same logical name.
+
+The outside-vault reply is proved for every command when no vault is selected or registered. Pure policy tests and all 14 simulated filesystem checks passed without touching a host vault. Final checkpoint sent.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Jot/Items.lean
+WITNESS=Jot.Items.run
+LOJITA_RESULT_END

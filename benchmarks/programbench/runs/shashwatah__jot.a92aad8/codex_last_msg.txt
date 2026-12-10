@@ -1,0 +1,22 @@
+Verified `Jot.Main.app` and sealed the static ELF at `.node/testbed/executable`.
+
+The executable matched stdout, stderr, and exit status in **1,501 oracle comparisons**, normalizing process IDs. Separate multi-process tests passed for vault persistence, note editing, moves, and removal. The oracle resets state between calls, so compatibility with its persistent file format remains unverified.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Jot/Main.lean
+WITNESS=
+DEP=src/Jot/Types.lean
+DEP=src/Jot/Fs.lean
+DEP=src/Jot/Manual.lean
+DEP=src/Jot/Store.lean
+DEP=src/Jot/Config.lean
+DEP=src/Jot/Cli.lean
+DEP=src/Jot/Vault.lean
+DEP=src/Jot/Items.lean
+DEP=src/Jot/Mutate.lean
+LOJITA_RESULT_END
+```

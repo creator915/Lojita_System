@@ -1,0 +1,11 @@
+Implemented and kernel-verified `Jot.Vault.run`. Creation uses one non-recursive `mkdir` and registers the full vault root only on success. `enter` selects an exact registry name and resets the relative path.
+
+All 11 simulated check groups passed, including missing parents, file and symlink collisions, and state persistence. Nonempty-list and successful-enter formatting follow the supplied conventions; no persistent oracle trace was available to confirm them.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Jot/Vault.lean
+WITNESS=Jot.Vault.run
+LOJITA_RESULT_END

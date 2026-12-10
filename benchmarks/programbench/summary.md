@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **17**
+- Completed records: **18**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -21,3 +21,4 @@
 | `kyoh86__richgo.313114f` | T1 | DONE | 68.2% (537/787) | 1039s / 429s |  |
 | `bensadeh__tailspin.6278437` | T1 | DONE | 99.7% (783/785) | 1856s / 131s |  |
 | `sitkevij__hex.61ae69b` | T1 | DONE | 98.5% (864/877) | 1005s / 57s |  |
+| `shashwatah__jot.a92aad8` | T1 | DONE | 82.0% (694/846) | 1390s / 140s |  |

@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 12 files:   0%|          | 0/12 [00:00<?, ?it/s][AFetching 12 files: 100%|██████████| 12/12 [00:00<00:00, 2747.36it/s]
+Evaluating: 100%|████████████████████████████████████████████████████| 1/1 [02:19<00:00, 139.44s/it]                                                                                                    
+             Evaluation Summary              
+ Instance                 Score  Comment     
+ shashwatah__jot.a92aad8     80  752 tests   
+ Average                     80  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

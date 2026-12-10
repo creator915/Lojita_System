@@ -1,0 +1,13 @@
+Implemented and verified `Jot.Cli.parse` in `src/Jot/Cli.lean`. All 113 checks passed, including the supplied transcripts.
+
+One case worth probing against the oracle: `vault -l v /tmp` currently parses successfully with `locations := true`.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Jot/Cli.lean
+WITNESS=Jot.Cli.parse
+DEP=src/Jot/Types.lean
+DEP=src/Jot/Manual.lean
+LOJITA_RESULT_END

@@ -1,0 +1,11 @@
+Implemented and verified `Jot.Mutate.run` for remove, rename, move, and destination-vault-first `vmove`. Moves never overwrite an existing entry; cross-filesystem moves return an error without deleting the source.
+
+Closed POSIX tests confirmed vault-state updates, symlink-safe recursive removal, collision handling, and descriptor cleanup. No live filesystem was used for testing. Checkpoint sent.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Jot/Mutate.lean
+WITNESS=Jot.Mutate.run
+LOJITA_RESULT_END
