@@ -1,0 +1,9 @@
+Implemented and kernel-verified `Fig.FontParse.parse` in `src/Fig/FontParse.lean`. Tests passed on the supplied FLF/TLF excerpts and synthetic fonts covering signed tags, tag-zero fallback, byte versus UTF-8 decoding, truncated glyphs, and allocation bounds.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Fig/FontParse.lean
+WITNESS=Fig.FontParse.parse
+LOJITA_RESULT_END

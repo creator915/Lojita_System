@@ -1,0 +1,11 @@
+Implemented `Fig.Control.initial`, `load`, and `translate` in `src/Fig/Control.lean`. The module preserves raw bytes by default and supports ordered control tables, signed mappings, ranges, German translation, UTF-8, HZ, and ISO-2022/JIS decoding.
+
+Kernel verification returned `OK_MOD`. All 33 local checks passed, along with a 9,000-row mapping test. The file path and seal were reported to the parent.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Fig/Control.lean
+WITNESS=Fig.Control.translate
+LOJITA_RESULT_END

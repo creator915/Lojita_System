@@ -1,0 +1,11 @@
+Implemented and verified `Fig.Cli.parse`. All 36 local regression checks passed. The complete source is available to the parent at `nodes/cli_clean/src/Fig/Cli.lean`.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Fig/Cli.lean
+WITNESS=Fig.Cli.parse
+LOJITA_RESULT_END
+```

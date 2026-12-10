@@ -1,0 +1,9 @@
+Implemented and kernel-verified `Fig.Compose.add` and `Fig.Compose.rtl`. All 61 checks passed, including exact reference rows and isolated smushing-rule tests. The complete source was sent to the parent by checkpoint.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Fig/Compose.lean
+WITNESS=Fig.Compose.add
+LOJITA_RESULT_END

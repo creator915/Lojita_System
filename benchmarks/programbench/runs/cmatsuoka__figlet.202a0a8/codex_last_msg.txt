@@ -1,0 +1,21 @@
+Implemented and kernel-verified `Fig.Main.app` in pure Lean 4. The sealed static ELF is staged at `.node/testbed/executable`.
+
+The final build matched the reference on all 1,043 differential cases, normalizing only the executable path in option-error diagnostics.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Fig/Main.lean
+WITNESS=
+DEP=src/Fig/Types.lean
+DEP=src/Fig/Runtime.lean
+DEP=src/Fig/Archive.lean
+DEP=src/Fig/Cli.lean
+DEP=src/Fig/FontParse.lean
+DEP=src/Fig/Control.lean
+DEP=src/Fig/Decode.lean
+DEP=src/Fig/Compose.lean
+DEP=src/Fig/Lines.lean
+DEP=src/Fig/Flow.lean
+LOJITA_RESULT_END

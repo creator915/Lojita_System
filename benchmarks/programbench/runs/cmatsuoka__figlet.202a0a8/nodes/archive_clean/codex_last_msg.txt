@@ -1,0 +1,13 @@
+Implemented and kernel-verified `Fig.Archive.unpack` in `src/Fig/Archive.lean`. It passes non-ZIP input through unchanged and reads the first stored or deflated ZIP member, checking sizes and CRC with a 16 MiB output limit.
+
+All 46 ZIP, pass-through, and malformed-input tests passed. The parent received the source path and verification seal.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Fig/Archive.lean
+WITNESS=Fig.Archive.unpack
+LOJITA_RESULT_END
+```

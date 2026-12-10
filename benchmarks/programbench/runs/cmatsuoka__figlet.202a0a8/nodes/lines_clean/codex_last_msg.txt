@@ -1,0 +1,9 @@
+Implemented and kernel-verified `Fig.Lines.render` in `src/Fig/Lines.lean`, with no dependency on Compose. All 62 fixture checks passed, including the supplied wrapping and paragraph examples, encoding checks, and a test that confirms word wrapping recomputes smushing from a fresh line.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Fig/Lines.lean
+WITNESS=Fig.Lines.render
+LOJITA_RESULT_END

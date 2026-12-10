@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 14 files:   0%|          | 0/14 [00:00<?, ?it/s][AFetching 14 files: 100%|██████████| 14/14 [00:00<00:00, 2491.63it/s]
+Evaluating: 100%|█████████████████████████████████████████████████████| 1/1 [01:20<00:00, 80.25s/it]                                                                                                    
+              Evaluation Summary               
+ Instance                   Score  Comment     
+ cmatsuoka__figlet.202a0a8     96  872 tests   
+ Average                       96  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

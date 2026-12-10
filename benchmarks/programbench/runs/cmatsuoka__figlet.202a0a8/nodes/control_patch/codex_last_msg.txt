@@ -1,0 +1,11 @@
+Updated and verified `src/Fig/Control.lean`. Missing or malformed headers no longer cause format errors. The first matching rule wins within each group, and groups and files apply in sequence. The decoder and public API are unchanged.
+
+All 25 local compatibility checks passed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Fig/Control.lean
+WITNESS=Fig.Control.load
+LOJITA_RESULT_END
