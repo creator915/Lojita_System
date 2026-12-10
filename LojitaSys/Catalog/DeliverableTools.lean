@@ -15,7 +15,7 @@ import LojitaSys.Catalog.WorkdirIo
 namespace LojitaSys.Catalog.DeliverableTools
 open LojitaCtx.Posix LojitaCtx.Io LojitaCtx.Oracle
 open LojitaSys.Scope.ScopedPath LojitaSys.Scope.ScopedFs LojitaSys.Component.Spec
-open LojitaSys.Catalog.WorkdirIo (WorkdirInputFile resolveWorkDirFree materializeInputFilesMachine collectWorkdirOutputsMachine rmTreeWorkdirFree)
+open LojitaSys.Catalog.WorkdirIo (WorkdirInputFile WorkdirEnvVar mergeSafeEnv resolveWorkDirFree materializeInputFilesMachine collectWorkdirOutputsMachine rmTreeWorkdirFree)
 
 private def hIo    : .fdIoCap   ∈ CoreCaps := .head _
 private def hFs    : .fsPathCap ∈ CoreCaps := .tail _ (.head _)
@@ -414,12 +414,15 @@ structure TestSealedExeArgs where
   inputFiles      : List WorkdirInputFile := []
   /-- Optional relative file paths inside `workDir` to read back inline (up to 256 KiB total; when omitted, newly created non-input files are auto-captured up to 64 KiB). -/
   readOutputFiles : List String := []
+  /-- Optional safe environment variable overrides (e.g. `RICHGO_FORCE_COLOR=1`, `LS_COLORS=...`, `NO_COLOR=1`, `TZ=UTC`, `COLUMNS=80`, `TERM=xterm-256color`; blocks `LD_*`/`LOJITA_*`/`PATH`/`HOME`). -/
+  env             : List WorkdirEnvVar := []
   deriving Repr, DecidableEq, Inhabited
 
 private def execSealedInTestbedMachine
     (nodeDir testbedRoot exeAbs : Bytes) (cleanupExe : Bool)
     (cliArgs : List Bytes) (stdinBs : Bytes) (timeoutMs : Nat)
-    (workDirRel : String) (inputFiles : List WorkdirInputFile) (readOutputFiles : List String) :=
+    (workDirRel : String) (inputFiles : List WorkdirInputFile) (readOutputFiles : List String)
+    (extraEnv : List WorkdirEnvVar) :=
   let capMs := if timeoutMs == 0 then 30000 else min timeoutMs 120000
   (PosixMachine.ofFree clockNsFree).bind fun stampNs =>
     let stamp := natBytes stampNs
@@ -469,28 +472,36 @@ private def execSealedInTestbedMachine
                               let eRes : Ret Fd ← FreeSys.call (PolyOp.acquire (.openFile none errPath wFlags 0o600)).toSys hFs
                               match iRes, oRes, eRes with
                               | .ok ifd, .ok ofd, .ok efd =>
-                                let t0Ns ← clockNsFree
-                                let spec : SpawnSpec := {
-                                  program         := exeAbs
-                                  argv            := exeAbs :: cliArgs
-                                  envOverride     := some [
-                                    (utf8Bytes "HOME", workDir),
-                                    (utf8Bytes "LOJITA_TESTBED_DIR", workDir),
-                                    (utf8Bytes "LC_ALL", utf8Bytes "C.UTF-8"),
-                                    (utf8Bytes "LANG", utf8Bytes "C.UTF-8"),
-                                    (utf8Bytes "PATH", utf8Bytes "/usr/bin:/bin")
-                                  ]
-                                  cwd             := some workDir
-                                  fdMap           := [(ifd, 0), (ofd, 1), (efd, 2)]
-                                  newProcessGroup := true
-                                }
-                                let chRes : Ret Fd ← FreeSys.call (PolyOp.acquire (.spawnChild spec)).toSys hProc
-                                let _ ← FreeSys.call (PolyOp.release (.fd ifd)).toSys hIo
-                                let _ ← FreeSys.call (PolyOp.release (.fd ofd)).toSys hIo
-                                let _ ← FreeSys.call (PolyOp.release (.fd efd)).toSys hIo
-                                match chRes with
-                                | .ok cfd => return .ok (cfd, t0Ns / 1000000)
-                                | _       => return .error (utf8Bytes "TESTBED_SPAWN_FAILED: " ++ exeAbs)
+                                let baseEnv : List (Bytes × Bytes) := [
+                                  (utf8Bytes "HOME", workDir),
+                                  (utf8Bytes "LOJITA_TESTBED_DIR", workDir),
+                                  (utf8Bytes "LC_ALL", utf8Bytes "C.UTF-8"),
+                                  (utf8Bytes "LANG", utf8Bytes "C.UTF-8"),
+                                  (utf8Bytes "PATH", utf8Bytes "/usr/bin:/bin")
+                                ]
+                                match mergeSafeEnv baseEnv extraEnv with
+                                | .error envErr =>
+                                  let _ ← FreeSys.call (PolyOp.release (.fd ifd)).toSys hIo
+                                  let _ ← FreeSys.call (PolyOp.release (.fd ofd)).toSys hIo
+                                  let _ ← FreeSys.call (PolyOp.release (.fd efd)).toSys hIo
+                                  return .error envErr
+                                | .ok effEnv =>
+                                  let t0Ns ← clockNsFree
+                                  let spec : SpawnSpec := {
+                                    program         := exeAbs
+                                    argv            := exeAbs :: cliArgs
+                                    envOverride     := some effEnv
+                                    cwd             := some workDir
+                                    fdMap           := [(ifd, 0), (ofd, 1), (efd, 2)]
+                                    newProcessGroup := true
+                                  }
+                                  let chRes : Ret Fd ← FreeSys.call (PolyOp.acquire (.spawnChild spec)).toSys hProc
+                                  let _ ← FreeSys.call (PolyOp.release (.fd ifd)).toSys hIo
+                                  let _ ← FreeSys.call (PolyOp.release (.fd ofd)).toSys hIo
+                                  let _ ← FreeSys.call (PolyOp.release (.fd efd)).toSys hIo
+                                  match chRes with
+                                  | .ok cfd => return .ok (cfd, t0Ns / 1000000)
+                                  | _       => return .error (utf8Bytes "TESTBED_SPAWN_FAILED: " ++ exeAbs)
                               | ri, ro, re =>
                                 match ri with | .ok fd => let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo; pure () | _ => pure ()
                                 match ro with | .ok fd => let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo; pure () | _ => pure ()
@@ -605,7 +616,7 @@ private def testSealedExeRun (ctx : NodeRuntimeCtx) (args : TestSealedExeArgs) :
                                         ).bind fun () =>
                                           execSealedInTestbedMachine ctx.nodeDir tbRoot tmpExe true
                                             (args.args.map utf8Bytes) (utf8Bytes args.stdin) args.timeoutMs
-                                            args.workDirRel args.inputFiles args.readOutputFiles
+                                            args.workDirRel args.inputFiles args.readOutputFiles args.env
                       else
                         match ScopedRelPath.ofBytes exeRaw with
                         | none =>
@@ -619,13 +630,13 @@ private def testSealedExeRun (ctx : NodeRuntimeCtx) (args : TestSealedExeArgs) :
                               eitherMach <| .inr <|
                                 execSealedInTestbedMachine ctx.nodeDir tbRoot exeAbs false
                                   (args.args.map utf8Bytes) (utf8Bytes args.stdin) args.timeoutMs
-                                  args.workDirRel args.inputFiles args.readOutputFiles
+                                  args.workDirRel args.inputFiles args.readOutputFiles args.env
             | .ok false =>
               .inl (ToolOutcome.errStr "DELIVERABLE_EXE_SEAL_NOT_VERIFIED")
             | .error ke =>
               .inl (ToolOutcome.err (utf8Bytes "VERIFY_SEAL_REJECTED: " ++ ke))
 
-/-- Execute an already `ExeSeal`-verified deliverable static ELF inside an isolated working directory with optional `args`, `stdin`, `inputFiles` (UTF-8 or Base64 binary), persistent `workDirRel` under `.node/scratch/`, and `readOutputFiles` (plus automatic preview of created output files).
+/-- Execute an already `ExeSeal`-verified deliverable static ELF inside an isolated working directory with optional `args`, `stdin`, `env` (safe env overrides like `RICHGO_FORCE_COLOR`, `LS_COLORS`, `NO_COLOR`, `TZ`, `COLUMNS`, `TERM`), `inputFiles` (UTF-8 or Base64 binary), persistent `workDirRel` under `.node/scratch/`, and `readOutputFiles` (plus automatic preview of created output files).
     Requires parent integration authority (`scopeKind = .metaDeliverable`, `requiresParentAuth = true`). -/
 def testSealedExeTool :=
   NativeToolDef.mk "lojita_test_sealed_exe" .metaDeliverable

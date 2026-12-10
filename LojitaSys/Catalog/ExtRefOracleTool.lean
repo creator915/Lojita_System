@@ -135,11 +135,14 @@ structure RefOracleArgs where
   inputFiles      : List WorkdirInputFile := []
   /-- Optional relative file paths inside `workDir` to read back inline (up to 256 KiB total; when omitted, newly created non-input files are auto-captured up to 64 KiB). -/
   readOutputFiles : List String := []
+  /-- Optional safe environment variable overrides (e.g. `RICHGO_FORCE_COLOR=1`, `LS_COLORS=...`, `NO_COLOR=1`, `TZ=UTC`, `COLUMNS=80`, `TERM=xterm-256color`; blocks `LD_*`/`LOJITA_*`/`PATH`/`HOME`). -/
+  env             : List WorkdirEnvVar := []
   deriving Repr, DecidableEq, Inhabited
 
 private def runOracleMachine (nodeDir tbRoot exeAbs : Bytes) (cliArgs : List Bytes)
     (stdinBs : Bytes) (timeoutMs : Nat) (workDirRel : String)
-    (inputFiles : List WorkdirInputFile) (readOutputFiles : List String) :=
+    (inputFiles : List WorkdirInputFile) (readOutputFiles : List String)
+    (extraEnv : List WorkdirEnvVar) :=
   let capMs := if timeoutMs == 0 then 30000 else min timeoutMs 120000
   (PosixMachine.ofFree clockNsFree).bind fun ns =>
     let stamp := natBytes ns
@@ -178,27 +181,35 @@ private def runOracleMachine (nodeDir tbRoot exeAbs : Bytes) (cliArgs : List Byt
                               let eRes : Ret Fd ← FreeSys.call (PolyOp.acquire (.openFile none errPath wFlags 0o600)).toSys hFs
                               match iRes, oRes, eRes with
                               | .ok ifd, .ok ofd, .ok efd =>
-                                let t0Ns ← clockNsFree
-                                let spec : SpawnSpec := {
-                                  program         := exeAbs
-                                  argv            := exeAbs :: cliArgs
-                                  envOverride     := some [
-                                    (utf8 "HOME", workDir),
-                                    (utf8 "LC_ALL", utf8 "C.UTF-8"),
-                                    (utf8 "LANG", utf8 "C.UTF-8"),
-                                    (utf8 "PATH", utf8 "/usr/bin:/bin")
-                                  ]
-                                  cwd             := some workDir
-                                  fdMap           := [(ifd, 0), (ofd, 1), (efd, 2)]
-                                  newProcessGroup := true
-                                }
-                                let chRes : Ret Fd ← FreeSys.call (PolyOp.acquire (.spawnChild spec)).toSys hProc
-                                let _ ← FreeSys.call (PolyOp.release (.fd ifd)).toSys hIo
-                                let _ ← FreeSys.call (PolyOp.release (.fd ofd)).toSys hIo
-                                let _ ← FreeSys.call (PolyOp.release (.fd efd)).toSys hIo
-                                match chRes with
-                                | .ok cfd => return .ok (cfd, t0Ns / 1000000)
-                                | _       => return .error (utf8 "ORACLE_SPAWN_FAILED")
+                                let baseEnv : List (Bytes × Bytes) := [
+                                  (utf8 "HOME", workDir),
+                                  (utf8 "LC_ALL", utf8 "C.UTF-8"),
+                                  (utf8 "LANG", utf8 "C.UTF-8"),
+                                  (utf8 "PATH", utf8 "/usr/bin:/bin")
+                                ]
+                                match mergeSafeEnv baseEnv extraEnv with
+                                | .error envErr =>
+                                  let _ ← FreeSys.call (PolyOp.release (.fd ifd)).toSys hIo
+                                  let _ ← FreeSys.call (PolyOp.release (.fd ofd)).toSys hIo
+                                  let _ ← FreeSys.call (PolyOp.release (.fd efd)).toSys hIo
+                                  return .error envErr
+                                | .ok effEnv =>
+                                  let t0Ns ← clockNsFree
+                                  let spec : SpawnSpec := {
+                                    program         := exeAbs
+                                    argv            := exeAbs :: cliArgs
+                                    envOverride     := some effEnv
+                                    cwd             := some workDir
+                                    fdMap           := [(ifd, 0), (ofd, 1), (efd, 2)]
+                                    newProcessGroup := true
+                                  }
+                                  let chRes : Ret Fd ← FreeSys.call (PolyOp.acquire (.spawnChild spec)).toSys hProc
+                                  let _ ← FreeSys.call (PolyOp.release (.fd ifd)).toSys hIo
+                                  let _ ← FreeSys.call (PolyOp.release (.fd ofd)).toSys hIo
+                                  let _ ← FreeSys.call (PolyOp.release (.fd efd)).toSys hIo
+                                  match chRes with
+                                  | .ok cfd => return .ok (cfd, t0Ns / 1000000)
+                                  | _       => return .error (utf8 "ORACLE_SPAWN_FAILED")
                               | ri, ro, re =>
                                 match ri with | .ok fd => let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo; pure () | _ => pure ()
                                 match ro with | .ok fd => let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo; pure () | _ => pure ()
@@ -279,10 +290,10 @@ private def probeRefOracleRun (ctx : NodeRuntimeCtx) (args : RefOracleArgs) :=
       | .error e => .inl (ToolOutcome.err e)
       | .ok (tbRoot, exeAbs) =>
         .inr <| runOracleMachine ctx.nodeDir tbRoot exeAbs (args.args.map utf8)
-          (utf8 args.stdin) args.timeoutMs args.workDirRel args.inputFiles args.readOutputFiles
+          (utf8 args.stdin) args.timeoutMs args.workDirRel args.inputFiles args.readOutputFiles args.env
 
-/-- Execute the host-configured cleanroom black-box reference binary (`LOJITA_REF_ORACLE_BIN`) inside an isolated working directory via direct `execve` (zero shell) with optional `args`, `stdin`, `inputFiles` (UTF-8 or Base64 binary), persistent `workDirRel` under `.node/scratch/`, and `readOutputFiles`.
-    Returns `EXIT=<rc>`, `STDOUT`, `STDERR`, `WORKDIR_FILES`, and inline previews of created/requested output files (non-zero exit codes return cleanly with `isError = false`). Use this to inspect exact CLI flags, file-writing reports (HTML/JSON/binary), error diagnostics, and to run byte-for-byte differential tests against `lojita_test_sealed_exe`. -/
+/-- Execute the host-configured cleanroom black-box reference binary (`LOJITA_REF_ORACLE_BIN`) inside an isolated working directory via direct `execve` (zero shell) with optional `args`, `stdin`, `env` (safe env overrides like `RICHGO_FORCE_COLOR`, `LS_COLORS`, `NO_COLOR`, `TZ`, `COLUMNS`, `TERM`), `inputFiles` (UTF-8 or Base64 binary), persistent `workDirRel` under `.node/scratch/`, and `readOutputFiles`.
+    Returns `EXIT=<rc>`, `STDOUT`, `STDERR`, `WORKDIR_FILES`, and inline previews of created/requested output files (non-zero exit codes return cleanly with `isError = false`). Use this to inspect exact CLI flags, color/env behavior, file-writing reports (HTML/JSON/binary), error diagnostics, and to run byte-for-byte differential tests against `lojita_test_sealed_exe`. -/
 def probeRefOracleTool :=
   NativeToolDef.mk "lojita_probe_ref_oracle" .metaDeliverable
     { opClasses          := [.acquire, .observe, .mutate, .getAttr, .await, .release]

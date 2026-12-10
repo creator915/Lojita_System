@@ -36,6 +36,44 @@ structure WorkdirInputFile where
   isBase64 : Bool := false
   deriving Repr, DecidableEq, Inhabited
 
+/-- A safe environment variable override passed to the black-box oracle or sealed deliverable (e.g. `RICHGO_FORCE_COLOR`, `LS_COLORS`, `NO_COLOR`, `TZ`, `COLUMNS`, `TERM`). -/
+structure WorkdirEnvVar where
+  /-- Valid ASCII environment variable name (blocks `LD_*`, `LOJITA_*`, `PATH`, `HOME`, etc.). -/
+  key   : String
+  /-- UTF-8 environment variable value (must not contain NUL bytes). -/
+  value : String
+  deriving Repr, DecidableEq, Inhabited
+
+private def isEnvKeyChar (first : Bool) (c : UInt8) : Bool :=
+  let n := c.toNat
+  (65 ≤ n && n ≤ 90) || (97 ≤ n && n ≤ 122) || n == 95 || (!first && 48 ≤ n && n ≤ 57)
+
+private def isBlockedEnvKey (k : String) : Bool :=
+  let u := k.toUpper
+  u.startsWith "LD_" || u.startsWith "DYLD_" || u.startsWith "LOJITA_" ||
+  u.startsWith "PYTHON" || u.startsWith "PERL" ||
+  u == "PATH" || u == "HOME" || u == "IFS" || u == "ENV" || u == "BASH_ENV" ||
+  u == "GCONV_PATH" || u == "LOCPATH" || u == "NODE_OPTIONS"
+
+/-- Validate and merge user-supplied `WorkdirEnvVar`s onto a base environment list. -/
+def mergeSafeEnv (base : List (Bytes × Bytes)) (extra : List WorkdirEnvVar) :
+    Except Bytes (List (Bytes × Bytes)) := do
+  let mut acc := base
+  for ev in extra do
+    let kb := utf8 ev.key
+    let vb := utf8 ev.value
+    match kb with
+    | [] => throw (utf8 "INVALID_ENV_KEY: empty")
+    | c0 :: cs =>
+      if !isEnvKeyChar true c0 || !cs.all (isEnvKeyChar false) then
+        throw (utf8 "INVALID_ENV_KEY: " ++ kb)
+      if isBlockedEnvKey ev.key then
+        throw (utf8 "BLOCKED_ENV_KEY: " ++ kb)
+      if vb.any (· == 0) then
+        throw (utf8 "INVALID_ENV_VALUE_NUL: " ++ kb)
+      acc := acc.filter (fun p => p.1 != kb) ++ [(kb, vb)]
+  return acc
+
 /- ## 1. Standard Base64 Codec (RFC 4648) -/
 
 private def b64Val (c : UInt8) : Option Nat :=
