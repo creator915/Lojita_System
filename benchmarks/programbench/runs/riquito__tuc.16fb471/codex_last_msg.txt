@@ -1,0 +1,34 @@
+Built and kernel-verified `Tuc.Main.app` in pure Lean 4. The standalone static ELF and its seal are staged at `.node/testbed/executable` and `.node/testbed/executable.seal`.
+
+The final binary matched the reference in **4,153 differential tests** covering stdout, stderr, and exit status, with process IDs normalized in panic messages. Exact behavior at extreme regex compilation limits is not guaranteed.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Tuc/Main.lean
+WITNESS=
+DEP=src/Tuc/Types.lean
+DEP=src/Tuc/RegexTables.lean
+DEP=src/Tuc/RegexBinary.lean
+DEP=src/Tuc/RegexBreaks.lean
+DEP=src/Tuc/RegexScripts.lean
+DEP=src/Tuc/RegexUnicode.lean
+DEP=src/Tuc/RegexVM.lean
+DEP=src/Tuc/RegexSyntax.lean
+DEP=src/Tuc/RegexClass.lean
+DEP=src/Tuc/Regex.lean
+DEP=src/Tuc/Help.lean
+DEP=src/Tuc/Bounds.lean
+DEP=src/Tuc/Cli.lean
+DEP=src/Tuc/Split.lean
+DEP=src/Tuc/Cut.lean
+DEP=src/Tuc/Records.lean
+DEP=src/Tuc/ByteCut.lean
+DEP=src/Tuc/Streams.lean
+DEP=src/Tuc/Fixed.lean
+DEP=src/Tuc/Runtime.lean
+DEP=src/Tuc/Pipeline.lean
+LOJITA_RESULT_END
+```

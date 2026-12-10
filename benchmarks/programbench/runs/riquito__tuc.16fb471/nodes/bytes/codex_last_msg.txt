@@ -1,0 +1,10 @@
+Verified `Tuc.ByteCut.run`. All 77 supplied cases matched on stdout, stderr, and exit code. Complement excludes the union of adjacent ranges; no supplied observation directly tested that behavior.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Tuc/ByteCut.lean
+WITNESS=Tuc.ByteCut.run
+DEP=src/Tuc/Types.lean
+LOJITA_RESULT_END

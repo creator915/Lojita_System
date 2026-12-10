@@ -1,0 +1,12 @@
+Implemented and verified `Tuc.Streams.run` for `-l`. All 145 supplied cases passed, including partial output on error, CRLF handling, and NUL termination.
+
+The forward streaming API exposes `start`, `feed`, `Forward.done`, and `finish`. `feed_append` proves that chunk boundaries do not affect output or final state. `-M` remains separate.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Tuc/Streams.lean
+WITNESS=Tuc.Streams.run
+DEP=src/Tuc/Types.lean
+LOJITA_RESULT_END

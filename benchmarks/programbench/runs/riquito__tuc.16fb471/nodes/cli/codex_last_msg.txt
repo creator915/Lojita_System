@@ -1,0 +1,12 @@
+Implemented and kernel-verified `Tuc.Cli.parse`. All 105 parser-stage cases passed with fixture bounds and regex parsers, along with checks on the resulting configuration. Rendering and file existence checks remain with the parent.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Tuc/Cli.lean
+WITNESS=Tuc.Cli.parse
+DEP=src/Tuc/Types.lean
+LOJITA_RESULT_END
+```

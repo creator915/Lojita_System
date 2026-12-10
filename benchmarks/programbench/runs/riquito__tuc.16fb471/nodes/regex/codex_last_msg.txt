@@ -1,0 +1,16 @@
+Implemented and verified `Tuc.Regex.replacer`. It expands numbered and named captures, `$0`, and `$$`; unknown or unmatched groups expand to empty. `Tuc.Regex.parse` still uses capture-free matching.
+
+All 35 replacement tests, 380 match-span comparisons, and 62 original regression tests passed. Only `RegexVM.lean` and `Regex.lean` need updating in the parent.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Tuc/Regex.lean
+WITNESS=Tuc.Regex.replacer
+DEP=src/Tuc/Types.lean
+DEP=src/Tuc/RegexUnicode.lean
+DEP=src/Tuc/RegexVM.lean
+DEP=src/Tuc/RegexSyntax.lean
+DEP=src/Tuc/RegexClass.lean
+LOJITA_RESULT_END

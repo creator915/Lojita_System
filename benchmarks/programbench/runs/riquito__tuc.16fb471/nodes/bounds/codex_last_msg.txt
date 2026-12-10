@@ -1,0 +1,10 @@
+Implemented and verified `Tuc.Bounds.parse`. All 63 closed parser checks passed. Literal-only panic diagnostics use the supplied `(PID)` placeholder.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Tuc/Bounds.lean
+WITNESS=Tuc.Bounds.parse
+DEP=src/Tuc/Types.lean
+LOJITA_RESULT_END

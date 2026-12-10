@@ -1,0 +1,12 @@
+Revised and kernel-verified `Tuc.Fixed`. A delimiter now closes the current field immediately but opens the next field only when another byte arrives. This distinguishes `a,` at EOF from `a,\n` using one pending bit and no record buffer. Join prefixes, replacement delimiters, and trailing format literals now match the supplied cases.
+
+On 114 local cases covering the reported failures, mismatches fell from **96 to 0**. The eight extra probes, the original 82 observations, and the 1 KiB boundary checks also passed. The API and bounded-state proofs are unchanged.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Tuc/Fixed.lean
+WITNESS=Tuc.Fixed.feed
+DEP=src/Tuc/Types.lean
+LOJITA_RESULT_END
