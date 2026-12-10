@@ -1,0 +1,13 @@
+Implemented `Richgo.Format.line` in `src/Richgo/Format.lean` without modifying `Types.lean`. Hidden lines return `none`; unrecognized lines pass through unchanged.
+
+The module verified, and all 49 closed regression checks passed. Colored output was checked against README-derived expectations, not a colored CLI oracle.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Richgo/Format.lean
+WITNESS=Richgo.Format.line
+LOJITA_RESULT_END
+```

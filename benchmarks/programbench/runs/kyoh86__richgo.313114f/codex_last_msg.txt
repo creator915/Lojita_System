@@ -1,0 +1,24 @@
+Implemented and verified `Richgo.Main.app` in pure Lean 4. The sealed static executable is staged at `.node/testbed/executable`.
+
+The final binary matched the oracle’s exit code, stdout, and stderr in all **99 differential cases**. Six additional fixture tests passed for Go argument forwarding, exit-code propagation, concurrent pipe draining, and configured formatting. Those paths were tested separately because the oracle lacks `go` and runs without color.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Richgo/Main.lean
+WITNESS=
+DEP=src/Richgo/Types.lean
+DEP=src/Richgo/Cli.lean
+DEP=src/Richgo/Stream.lean
+DEP=src/Richgo/Process.lean
+DEP=src/Richgo/Command.lean
+DEP=src/Richgo/Config.lean
+DEP=src/Richgo/UnicodeData.lean
+DEP=src/Richgo/Unicode.lean
+DEP=src/Richgo/Regex.lean
+DEP=src/Richgo/Format.lean
+DEP=src/Richgo/Theme.lean
+LOJITA_RESULT_END
+```

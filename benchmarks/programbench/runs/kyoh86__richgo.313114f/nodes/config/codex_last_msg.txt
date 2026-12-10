@@ -1,0 +1,11 @@
+Implemented `Richgo.Config.parse` and `Richgo.Config.load`. The loader reads the first matching config in cwd → GOPATH → GOROOT → HOME order without changing cwd. `RICHGO_LOCAL=1` restricts the search to cwd.
+
+Verified against `Richgo.Types`. All 35 parser and loader checks passed, including style-default preservation, quoted regexes, fragmented reads, and descriptor cleanup.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Richgo/Config.lean
+WITNESS=Richgo.Config.load
+LOJITA_RESULT_END

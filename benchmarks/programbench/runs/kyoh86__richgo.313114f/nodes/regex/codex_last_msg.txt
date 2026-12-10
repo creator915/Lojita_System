@@ -1,0 +1,11 @@
+Implemented `Richgo.Regex.compile` and `Richgo.Regex.matches` in `src/Richgo/Regex.lean`. Matching scans for any substring without backtracking, including empty matches. It supports anchors, classes, groups, alternation, repeats, escapes, and scoped flags. Unicode properties and case folding are limited to the documented subset.
+
+Both modules verified. `Richgo.RegexTests.failures` returned `[]`, including checks for nullable cycles, invalid patterns, and repeat limits.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Richgo/Regex.lean
+WITNESS=Richgo.Regex.compile
+LOJITA_RESULT_END

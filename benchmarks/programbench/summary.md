@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **14**
+- Completed records: **15**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -18,3 +18,4 @@
 | `drew-alleman__datasurgeon.d257cee` | T1 | DONE | 81.5% (460/564) | 1751s / 110s |  |
 | `mookid__diffr.2152742` | T1 | DONE | 98.4% (770/782) | 1492s / 63s |  |
 | `clog-tool__clog-cli.7066cba` | T1 | DONE | 89.7% (698/778) | 1717s / 100s |  |
+| `kyoh86__richgo.313114f` | T1 | DONE | 68.2% (537/787) | 1039s / 429s |  |

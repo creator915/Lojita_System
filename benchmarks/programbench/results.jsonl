@@ -12,3 +12,4 @@
 {"iid":"drew-alleman__datasurgeon.d257cee","tier":1,"status":"DONE","score_pct":"81.5","passed":460,"total":564,"solve_sec":1751,"eval_sec":110,"error_code":"","note":"main=Surgeon.Main mods=22"}
 {"iid":"mookid__diffr.2152742","tier":1,"status":"DONE","score_pct":"98.4","passed":770,"total":782,"solve_sec":1492,"eval_sec":63,"error_code":"","note":"main=Diffr.Main mods=13"}
 {"iid":"clog-tool__clog-cli.7066cba","tier":1,"status":"DONE","score_pct":"89.7","passed":698,"total":778,"solve_sec":1717,"eval_sec":100,"error_code":"","note":"main=Clog.Main mods=10"}
+{"iid":"kyoh86__richgo.313114f","tier":1,"status":"DONE","score_pct":"68.2","passed":537,"total":787,"solve_sec":1039,"eval_sec":429,"error_code":"","note":"main=Richgo.Main mods=12"}
