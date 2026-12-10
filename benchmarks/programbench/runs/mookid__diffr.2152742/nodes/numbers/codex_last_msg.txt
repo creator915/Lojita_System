@@ -1,0 +1,9 @@
+Implemented and verified `Diffr.Numbers.init` and `Diffr.Numbers.step` in `src/Diffr/Numbers.lean`. All 45 local checks passed, including exact prefix bytes, malformed headers, and capacity errors. The parent checkpoint contains the full source and verified snapshot hash.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Diffr/Numbers.lean
+WITNESS=Diffr.Numbers.step
+LOJITA_RESULT_END

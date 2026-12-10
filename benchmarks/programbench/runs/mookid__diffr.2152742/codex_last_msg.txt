@@ -1,0 +1,23 @@
+Implemented and kernel-verified `Diffr.Main.app`. The sealed static ELF is staged at `.node/testbed/executable` with its `.seal`.
+
+The final differential run covered 3,714 cases in 557 oracle comparisons, with no stdout, stderr, or exit-code mismatches. Separate checks passed for fragmented input, interrupted reads, short writes, and byte preservation.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Diffr/Main.lean
+WITNESS=
+DEP=src/Diffr/Types.lean
+DEP=src/Diffr/Cli.lean
+DEP=src/Diffr/Colors.lean
+DEP=src/Diffr/Numbers.lean
+DEP=src/Diffr/Unicode.lean
+DEP=src/Diffr/Tokens.lean
+DEP=src/Diffr/Refine.lean
+DEP=src/Diffr/Filter.lean
+DEP=src/Diffr/Metrics.lean
+DEP=src/Diffr/Common.lean
+DEP=src/Diffr/Projection.lean
+DEP=src/Diffr/Driver.lean
+LOJITA_RESULT_END

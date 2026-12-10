@@ -1,0 +1,9 @@
+Implemented and kernel-verified `Diffr.Projection.mask`. It matched a brute-force oracle on all 197,521 tested input pairs and passed the large-hunk tests. The full implementation and tests were checkpointed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Diffr/Projection.lean
+WITNESS=Diffr.Projection.mask
+LOJITA_RESULT_END
