@@ -10,10 +10,12 @@ import LojitaCtx.Oracle.PosixFunctor
 import LojitaSys.Scope.ScopedPath
 import LojitaSys.Scope.ScopedFs
 import LojitaSys.Component.Spec
+import LojitaSys.Catalog.WorkdirIo
 
 namespace LojitaSys.Catalog.DeliverableTools
 open LojitaCtx.Posix LojitaCtx.Io LojitaCtx.Oracle
 open LojitaSys.Scope.ScopedPath LojitaSys.Scope.ScopedFs LojitaSys.Component.Spec
+open LojitaSys.Catalog.WorkdirIo (WorkdirInputFile resolveWorkDirFree materializeInputFilesMachine collectWorkdirOutputsMachine rmTreeWorkdirFree)
 
 private def hIo    : .fdIoCap   ∈ CoreCaps := .head _
 private def hFs    : .fsPathCap ∈ CoreCaps := .tail _ (.head _)
@@ -395,138 +397,171 @@ def sealDeliverableTool :=
 /-- Arguments for executing an already `ExeSeal`-verified deliverable inside an isolated `.node/testbed/` sandbox. -/
 structure TestSealedExeArgs where
   /-- Relative path inside `$LOJITA_NODE_DIR/.node/testbed/` (e.g. `my_app`) or `cas:<64-hex-sha256>` blob reference. -/
-  exeRel      : String
+  exeRel          : String
   /-- 64-hex `ExeSeal.binBlobHash` verified live against `lojita-kerneld verifyExeSeal` before spawning. -/
-  binBlobHash : String
+  binBlobHash     : String
   /-- Entry QName paired with `binBlobHash` for `verifyExeSeal`. -/
-  entry       : String
+  entry           : String
   /-- Optional command-line arguments passed to the deliverable executable. -/
-  args        : List String := []
+  args            : List String := []
   /-- Optional UTF-8 standard input payload passed to the executable. -/
-  stdin       : String := ""
+  stdin           : String := ""
   /-- Execution timeout in milliseconds (default 30000, maximum 120000). -/
-  timeoutMs   : Nat := 30000
+  timeoutMs       : Nat := 30000
+  /-- Optional safe relative directory under `$LOJITA_NODE_DIR/.node/scratch/` used as `cwd` (persisted after exit so `lojita_workbench_run` can diff outputs against `lojita_probe_ref_oracle`; empty uses an ephemeral auto-cleaned directory). -/
+  workDirRel      : String := ""
+  /-- Optional input files (UTF-8 text or Base64 raw binary) materialized inside `workDir` before `execve`. -/
+  inputFiles      : List WorkdirInputFile := []
+  /-- Optional relative file paths inside `workDir` to read back inline (up to 256 KiB total; when omitted, newly created non-input files are auto-captured up to 64 KiB). -/
+  readOutputFiles : List String := []
   deriving Repr, DecidableEq, Inhabited
 
 private def execSealedInTestbedMachine
-    (testbedRoot exeAbs : Bytes) (cleanupExe : Bool)
-    (cliArgs : List Bytes) (stdinBs : Bytes) (timeoutMs : Nat) :=
+    (nodeDir testbedRoot exeAbs : Bytes) (cleanupExe : Bool)
+    (cliArgs : List Bytes) (stdinBs : Bytes) (timeoutMs : Nat)
+    (workDirRel : String) (inputFiles : List WorkdirInputFile) (readOutputFiles : List String) :=
   let capMs := if timeoutMs == 0 then 30000 else min timeoutMs 120000
   (PosixMachine.ofFree clockNsFree).bind fun stampNs =>
     let stamp := natBytes stampNs
-    let workDir := joinPath testbedRoot (utf8Bytes ".run_work_" ++ stamp)
     let inPath  := joinPath testbedRoot (utf8Bytes ".run_in_" ++ stamp ++ utf8Bytes ".tmp")
     let outPath := joinPath testbedRoot (utf8Bytes ".run_out_" ++ stamp ++ utf8Bytes ".tmp")
     let errPath := joinPath testbedRoot (utf8Bytes ".run_err_" ++ stamp ++ utf8Bytes ".tmp")
-    (PosixMachine.ofFree (mkdirIfMissingFree workDir)).bind fun _ =>
-      (writeFileRawMachine inPath stdinBs 0o600).bind fun wRes =>
-        eitherMach <|
-          match wRes with
-          | .error e =>
-            .inl <| PosixMachine.ofFree (A := ToolOutcome) do
-              let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none workDir true))).toSys hFs
-              if cleanupExe then
-                let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none exeAbs false))).toSys hFs
-                pure ()
-              return ToolOutcome.err e
-          | .ok () =>
-            .inr <|
-              (PosixMachine.ofFree (A := Except Bytes (Fd × Nat)) do
-                let rFlags : OpenFlags := { access := .readOnly, cloexec := true }
-                let wFlags : OpenFlags := { access := .writeOnly, create := true, trunc := true, cloexec := true }
-                let iRes : Ret Fd ← FreeSys.call (PolyOp.acquire (.openFile none inPath rFlags 0)).toSys hFs
-                let oRes : Ret Fd ← FreeSys.call (PolyOp.acquire (.openFile none outPath wFlags 0o600)).toSys hFs
-                let eRes : Ret Fd ← FreeSys.call (PolyOp.acquire (.openFile none errPath wFlags 0o600)).toSys hFs
-                match iRes, oRes, eRes with
-                | .ok ifd, .ok ofd, .ok efd =>
-                  let t0Ns ← clockNsFree
-                  let spec : SpawnSpec := {
-                    program         := exeAbs
-                    argv            := exeAbs :: cliArgs
-                    envOverride     := some [
-                      (utf8Bytes "LOJITA_TESTBED_DIR", workDir),
-                      (utf8Bytes "PATH", utf8Bytes "/usr/bin:/bin")
-                    ]
-                    cwd             := some workDir
-                    fdMap           := [(ifd, 0), (ofd, 1), (efd, 2)]
-                    newProcessGroup := true
-                  }
-                  let chRes : Ret Fd ← FreeSys.call (PolyOp.acquire (.spawnChild spec)).toSys hProc
-                  let _ ← FreeSys.call (PolyOp.release (.fd ifd)).toSys hIo
-                  let _ ← FreeSys.call (PolyOp.release (.fd ofd)).toSys hIo
-                  let _ ← FreeSys.call (PolyOp.release (.fd efd)).toSys hIo
-                  match chRes with
-                  | .ok cfd => return .ok (cfd, t0Ns / 1000000)
-                  | _       => return .error (utf8Bytes "TESTBED_SPAWN_FAILED: " ++ exeAbs)
-                | ri, ro, re =>
-                  match ri with | .ok fd => let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo; pure () | _ => pure ()
-                  match ro with | .ok fd => let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo; pure () | _ => pure ()
-                  match re with | .ok fd => let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo; pure () | _ => pure ()
-                  return .error (utf8Bytes "TESTBED_OPEN_IO_FAILED")
-              ).bind fun spRes =>
-                eitherMach <|
-                  match spRes with
-                  | .error e =>
-                    .inl <| PosixMachine.ofFree (A := ToolOutcome) do
-                      let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none inPath false))).toSys hFs
-                      let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none outPath false))).toSys hFs
-                      let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none errPath false))).toSys hFs
-                      let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none workDir true))).toSys hFs
-                      if cleanupExe then
-                        let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none exeAbs false))).toSys hFs
-                        pure ()
-                      return ToolOutcome.err e
-                  | .ok (cfd, t0Ms) =>
-                    let pollOp : SysOp := (PolyOp.await (.poll [{ fd := cfd, events := 1 }] (some capMs) false)).toSys
-                    .inr <|
-                      (PosixMachine.unfold (none : Option Bool) fun
-                        | some doneFlag => .done doneFlag
-                        | none =>
-                          .ask pollOp hIo fun (pRes : Ret (List Nat)) =>
-                            match pRes with
-                            | .err .EINTR => none
-                            | .ok (m :: _) => some (m != 0)
-                            | _ => some false
-                      ).bind fun finished =>
-                        (PosixMachine.ofFree (A := Bool × Nat × Nat) do
-                          if !finished then
-                            let _ ← FreeSys.call (PolyOp.mutate (.signalChild cfd 9 true)).toSys hProc
-                            pure ()
-                          let rRes : Ret (Option ChildReap) ←
-                            FreeSys.call (PolyOp.observe (.childReap cfd false)).toSys hProc
-                          let _ ← FreeSys.call (PolyOp.release (.fd cfd)).toSys hIo
-                          let t1Ns ← clockNsFree
-                          let t1Ms := t1Ns / 1000000
-                          let dt := if t1Ms >= t0Ms then t1Ms - t0Ms else 0
-                          let code :=
-                            match rRes with
-                            | .ok (some cr) =>
-                              match cr.status with
-                              | .exited c   => c
-                              | .signaled s => 128 + s
-                            | _ => 1
-                          return (finished, code, dt)
-                        ).bind fun (finished, code, dt) =>
-                          (readFileRawMachine outPath).bind fun oRead =>
-                            (readFileRawMachine errPath).bind fun eRead =>
-                              PosixMachine.ofFree (A := ToolOutcome) do
-                                let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none inPath false))).toSys hFs
-                                let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none outPath false))).toSys hFs
-                                let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none errPath false))).toSys hFs
-                                let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none workDir true))).toSys hFs
-                                if cleanupExe then
-                                  let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none exeAbs false))).toSys hFs
-                                  pure ()
-                                let outBs := (match oRead with | .ok b => b | _ => []).take 1048576
-                                let errBs := (match eRead with | .ok b => b | _ => []).take 1048576
-                                let hdr :=
-                                  if finished then
-                                    utf8Bytes "EXIT=" ++ natBytes code ++ utf8Bytes " ELAPSED_MS=" ++ natBytes dt ++ [10]
-                                  else
-                                    utf8Bytes "TESTBED_TIMEOUT_KILLED after " ++ natBytes dt ++ utf8Bytes "ms\n"
-                                let body := hdr ++ utf8Bytes "STDOUT:\n" ++ outBs ++
-                                  (if errBs.isEmpty then [] else utf8Bytes "\nSTDERR:\n" ++ errBs)
-                                return { isError := (!finished || code != 0), text := body }
+    (PosixMachine.ofFree (resolveWorkDirFree nodeDir testbedRoot (utf8Bytes ".run_work_") stamp workDirRel)).bind fun wdRes =>
+      eitherMach <|
+        match wdRes with
+        | .error e =>
+          .inl <| PosixMachine.ofFree (A := ToolOutcome) do
+            if cleanupExe then
+              let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none exeAbs false))).toSys hFs
+              pure ()
+            return ToolOutcome.err e
+        | .ok (workDir, ephemeral) =>
+          .inr <|
+            (materializeInputFilesMachine workDir inputFiles).bind fun mRes =>
+              eitherMach <|
+                match mRes with
+                | .error e =>
+                  .inl <| PosixMachine.ofFree (A := ToolOutcome) do
+                    if ephemeral then rmTreeWorkdirFree workDir
+                    if cleanupExe then
+                      let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none exeAbs false))).toSys hFs
+                      pure ()
+                    return ToolOutcome.err e
+                | .ok () =>
+                  .inr <|
+                    (writeFileRawMachine inPath stdinBs 0o600).bind fun wRes =>
+                      eitherMach <|
+                        match wRes with
+                        | .error e =>
+                          .inl <| PosixMachine.ofFree (A := ToolOutcome) do
+                            if ephemeral then rmTreeWorkdirFree workDir
+                            if cleanupExe then
+                              let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none exeAbs false))).toSys hFs
+                              pure ()
+                            return ToolOutcome.err e
+                        | .ok () =>
+                          .inr <|
+                            (PosixMachine.ofFree (A := Except Bytes (Fd × Nat)) do
+                              let rFlags : OpenFlags := { access := .readOnly, cloexec := true }
+                              let wFlags : OpenFlags := { access := .writeOnly, create := true, trunc := true, cloexec := true }
+                              let iRes : Ret Fd ← FreeSys.call (PolyOp.acquire (.openFile none inPath rFlags 0)).toSys hFs
+                              let oRes : Ret Fd ← FreeSys.call (PolyOp.acquire (.openFile none outPath wFlags 0o600)).toSys hFs
+                              let eRes : Ret Fd ← FreeSys.call (PolyOp.acquire (.openFile none errPath wFlags 0o600)).toSys hFs
+                              match iRes, oRes, eRes with
+                              | .ok ifd, .ok ofd, .ok efd =>
+                                let t0Ns ← clockNsFree
+                                let spec : SpawnSpec := {
+                                  program         := exeAbs
+                                  argv            := exeAbs :: cliArgs
+                                  envOverride     := some [
+                                    (utf8Bytes "HOME", workDir),
+                                    (utf8Bytes "LOJITA_TESTBED_DIR", workDir),
+                                    (utf8Bytes "LC_ALL", utf8Bytes "C.UTF-8"),
+                                    (utf8Bytes "LANG", utf8Bytes "C.UTF-8"),
+                                    (utf8Bytes "PATH", utf8Bytes "/usr/bin:/bin")
+                                  ]
+                                  cwd             := some workDir
+                                  fdMap           := [(ifd, 0), (ofd, 1), (efd, 2)]
+                                  newProcessGroup := true
+                                }
+                                let chRes : Ret Fd ← FreeSys.call (PolyOp.acquire (.spawnChild spec)).toSys hProc
+                                let _ ← FreeSys.call (PolyOp.release (.fd ifd)).toSys hIo
+                                let _ ← FreeSys.call (PolyOp.release (.fd ofd)).toSys hIo
+                                let _ ← FreeSys.call (PolyOp.release (.fd efd)).toSys hIo
+                                match chRes with
+                                | .ok cfd => return .ok (cfd, t0Ns / 1000000)
+                                | _       => return .error (utf8Bytes "TESTBED_SPAWN_FAILED: " ++ exeAbs)
+                              | ri, ro, re =>
+                                match ri with | .ok fd => let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo; pure () | _ => pure ()
+                                match ro with | .ok fd => let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo; pure () | _ => pure ()
+                                match re with | .ok fd => let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo; pure () | _ => pure ()
+                                return .error (utf8Bytes "TESTBED_OPEN_IO_FAILED")
+                            ).bind fun spRes =>
+                              eitherMach <|
+                                match spRes with
+                                | .error e =>
+                                  .inl <| PosixMachine.ofFree (A := ToolOutcome) do
+                                    let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none inPath false))).toSys hFs
+                                    let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none outPath false))).toSys hFs
+                                    let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none errPath false))).toSys hFs
+                                    if ephemeral then rmTreeWorkdirFree workDir
+                                    if cleanupExe then
+                                      let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none exeAbs false))).toSys hFs
+                                      pure ()
+                                    return ToolOutcome.err e
+                                | .ok (cfd, t0Ms) =>
+                                  let pollOp : SysOp := (PolyOp.await (.poll [{ fd := cfd, events := 1 }] (some capMs) false)).toSys
+                                  .inr <|
+                                    (PosixMachine.unfold (none : Option Bool) fun
+                                      | some doneFlag => .done doneFlag
+                                      | none =>
+                                        .ask pollOp hIo fun (pRes : Ret (List Nat)) =>
+                                          match pRes with
+                                          | .err .EINTR => none
+                                          | .ok (m :: _) => some (m != 0)
+                                          | _ => some false
+                                    ).bind fun finished =>
+                                      (PosixMachine.ofFree (A := Bool × Nat × Nat) do
+                                        if !finished then
+                                          let _ ← FreeSys.call (PolyOp.mutate (.signalChild cfd 9 true)).toSys hProc
+                                          pure ()
+                                        let rRes : Ret (Option ChildReap) ←
+                                          FreeSys.call (PolyOp.observe (.childReap cfd false)).toSys hProc
+                                        let _ ← FreeSys.call (PolyOp.release (.fd cfd)).toSys hIo
+                                        let t1Ns ← clockNsFree
+                                        let t1Ms := t1Ns / 1000000
+                                        let dt := if t1Ms >= t0Ms then t1Ms - t0Ms else 0
+                                        let code :=
+                                          match rRes with
+                                          | .ok (some cr) =>
+                                            match cr.status with
+                                            | .exited c   => c
+                                            | .signaled s => 128 + s
+                                          | _ => 1
+                                        return (finished, code, dt)
+                                      ).bind fun (finished, code, dt) =>
+                                        (readFileRawMachine outPath).bind fun oRead =>
+                                          (readFileRawMachine errPath).bind fun eRead =>
+                                            (collectWorkdirOutputsMachine workDir workDirRel inputFiles readOutputFiles).bind fun wdReport =>
+                                              PosixMachine.ofFree (A := ToolOutcome) do
+                                                let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none inPath false))).toSys hFs
+                                                let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none outPath false))).toSys hFs
+                                                let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none errPath false))).toSys hFs
+                                                if ephemeral then rmTreeWorkdirFree workDir
+                                                if cleanupExe then
+                                                  let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none exeAbs false))).toSys hFs
+                                                  pure ()
+                                                let outBs := (match oRead with | .ok b => b | _ => []).take 1048576
+                                                let errBs := (match eRead with | .ok b => b | _ => []).take 1048576
+                                                let hdr :=
+                                                  if finished then
+                                                    utf8Bytes "EXIT=" ++ natBytes code ++ utf8Bytes " ELAPSED_MS=" ++ natBytes dt ++ [10]
+                                                  else
+                                                    utf8Bytes "TESTBED_TIMEOUT_KILLED after " ++ natBytes dt ++ utf8Bytes "ms\n"
+                                                let body := hdr ++ utf8Bytes "STDOUT:\n" ++ outBs ++
+                                                  (if errBs.isEmpty then [] else utf8Bytes "\nSTDERR:\n" ++ errBs) ++
+                                                  wdReport
+                                                return { isError := (!finished || code != 0), text := body }
 
 private def testSealedExeRun (ctx : NodeRuntimeCtx) (args : TestSealedExeArgs) :=
   let exeRaw := utf8Bytes args.exeRel
@@ -568,8 +603,9 @@ private def testSealedExeRun (ctx : NodeRuntimeCtx) (args : TestSealedExeArgs) :
                                           let _ ← FreeSys.call (PolyOp.setAttr (.chmod (.atPath none tmpExe) 0o755)).toSys hFs
                                           return ()
                                         ).bind fun () =>
-                                          execSealedInTestbedMachine tbRoot tmpExe true
+                                          execSealedInTestbedMachine ctx.nodeDir tbRoot tmpExe true
                                             (args.args.map utf8Bytes) (utf8Bytes args.stdin) args.timeoutMs
+                                            args.workDirRel args.inputFiles args.readOutputFiles
                       else
                         match ScopedRelPath.ofBytes exeRaw with
                         | none =>
@@ -581,14 +617,15 @@ private def testSealedExeRun (ctx : NodeRuntimeCtx) (args : TestSealedExeArgs) :
                             let exeAbs := joinPath tbRoot rel.toBytes
                             .inr <|
                               eitherMach <| .inr <|
-                                execSealedInTestbedMachine tbRoot exeAbs false
+                                execSealedInTestbedMachine ctx.nodeDir tbRoot exeAbs false
                                   (args.args.map utf8Bytes) (utf8Bytes args.stdin) args.timeoutMs
+                                  args.workDirRel args.inputFiles args.readOutputFiles
             | .ok false =>
               .inl (ToolOutcome.errStr "DELIVERABLE_EXE_SEAL_NOT_VERIFIED")
             | .error ke =>
               .inl (ToolOutcome.err (utf8Bytes "VERIFY_SEAL_REJECTED: " ++ ke))
 
-/-- Execute an already `ExeSeal`-verified deliverable static ELF inside an isolated `$LOJITA_NODE_DIR/.node/testbed/` working directory with process-group timeout preemption and cleanup.
+/-- Execute an already `ExeSeal`-verified deliverable static ELF inside an isolated working directory with optional `args`, `stdin`, `inputFiles` (UTF-8 or Base64 binary), persistent `workDirRel` under `.node/scratch/`, and `readOutputFiles` (plus automatic preview of created output files).
     Requires parent integration authority (`scopeKind = .metaDeliverable`, `requiresParentAuth = true`). -/
 def testSealedExeTool :=
   NativeToolDef.mk "lojita_test_sealed_exe" .metaDeliverable

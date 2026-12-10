@@ -34,7 +34,7 @@ structure RunOpts where
   maxSlots    : Nat   := 4
   maxTasks    : Nat   := 0
   onlyIid     : Bytes := []
-  closureHash : Bytes := b "46be7dbc6b6106abf5f3170473427ee0d156bcbdc8c8cf814c8fd86202497b52"
+  closureHash : Bytes := b "789b8a315ba913e77080b757dd7410082fe3dcb29d2f6318ed4f02eb3ff457d5"
   model       : Bytes := b "gpt-6.2-astra"
   keepImage   : Bool  := false
   deriving Repr, DecidableEq, Inhabited
