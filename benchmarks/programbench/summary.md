@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **36**
+- Completed records: **37**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -40,3 +40,4 @@
 | `altdesktop__i3-style.f93821b` | T1 | FAILED | 0.0% (0/0) | 2121s / 0s | CANNOT_DETERMINE_MAIN_MOD |
 | `nikoladucak__caps-log.2cf2d1e` | T1 | FAILED | 0.0% (0/0) | 1404s / 1800s | EVAL_NO_JSON_RC_124 |
 | `esubaalew__run.0fb9dec` | T1 | DONE | 74.4% (1122/1507) | 1597s / 1420s |  |
+| `sigoden__argc.04a08f1` | T1 | DONE | 88.7% (1251/1410) | 2259s / 105s |  |

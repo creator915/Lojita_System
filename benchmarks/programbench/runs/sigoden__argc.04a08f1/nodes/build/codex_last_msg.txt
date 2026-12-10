@@ -1,0 +1,16 @@
+Implemented and verified `Argc.Build.build`. Integrate `nodes/build/src/Argc/{BuildParam,BuildTemplates,BuildCommand,Build}.lean` with the shared `Argc.Types` and `Argc.Display`; do not copy the local display stub.
+
+Using reference help text, the generated scripts matched all three supplied positive probes byte-for-byte.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Argc.Build.build
+DEP=src/Argc/Display.lean
+DEP=src/Argc/BuildParam.lean
+DEP=src/Argc/BuildTemplates.lean
+DEP=src/Argc/BuildCommand.lean
+DEP=src/Argc/Build.lean
+LOJITA_RESULT_END

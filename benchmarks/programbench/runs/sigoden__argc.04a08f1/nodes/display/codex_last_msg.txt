@@ -1,0 +1,12 @@
+Implemented `helpText`, `exportText`, and reusable usage and option-notation helpers in `src/Argc/Display.lean`. Kernel verification passed, and the tested help and JSON outputs matched the reference byte-for-byte.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.displayImplementation
+DEP=src/Argc/Display.lean
+LOJITA_RESULT_END
+```

@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 4 files:   0%|          | 0/4 [00:00<?, ?it/s][AFetching 4 files: 100%|██████████| 4/4 [00:00<00:00, 2168.44it/s]
+Evaluating: 100%|████████████████████████████████████████████████████| 1/1 [01:44<00:00, 104.94s/it]                                                                                                    
+            Evaluation Summary             
+ Instance               Score  Comment     
+ sigoden__argc.04a08f1     92  995 tests   
+ Average                   92  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

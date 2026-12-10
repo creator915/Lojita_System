@@ -1,0 +1,11 @@
+Implemented and verified `src/Argc/Compgen.lean`. `Argc.Compgen.gen` handles static suggestions and argc self-completion for the generic protocol and eight shells.
+
+Use `Argc.Compgen.genIO` with the same arguments for real file and directory completion. Dynamic choice functions are recorded but not executed. Differential tests passed, including 320 compiled CLI cases.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Argc/Compgen.lean
+WITNESS=Argc.Compgen.gen
+LOJITA_RESULT_END

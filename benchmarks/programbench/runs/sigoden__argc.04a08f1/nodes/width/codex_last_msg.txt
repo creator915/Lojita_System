@@ -1,0 +1,13 @@
+Implemented and verified `Argc.Wrap.helpTextAt` in `src/Argc/Wrap.lean`. It wraps descriptions and table entries without wrapping `USAGE` or labels. The existing no-width renderer is unchanged.
+
+All 26 tested help pages matched the oracle byte-for-byte, including narrow widths, multiline tables, Unicode, and ANSI escapes.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Argc/Wrap.lean
+WITNESS=Argc.Wrap.helpTextAt
+LOJITA_RESULT_END
+```

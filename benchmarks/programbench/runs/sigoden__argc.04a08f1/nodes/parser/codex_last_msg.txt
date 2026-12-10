@@ -1,0 +1,15 @@
+Refined `Argc.Parser` and `Argc.ParserParam` without changing their calling interfaces. The parser now preserves raw IDs, normalizes notations, resolves group callables, and handles the reported metadata, alias, comment, and validation cases.
+
+All 198 oracle comparisons and 41 existing regression checks passed. Both modules are kernel-verified.
+
+One issue remains outside the parser: for `--x~ <v?>`, `Types.Param.numArgs` should prioritize termination and return `(1, 32767)`. I reported this to the parent.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.witness
+DEP=src/Argc/ParserParam.lean
+DEP=src/Argc/Parser.lean
+LOJITA_RESULT_END

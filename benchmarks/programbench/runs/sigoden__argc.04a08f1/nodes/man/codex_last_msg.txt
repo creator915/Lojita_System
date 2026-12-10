@@ -1,0 +1,13 @@
+Updated and kernel-verified `Argc.Man.pages`. All 30 pages from the supplied examples matched `--argc-mangen` byte-for-byte, including filenames and order. Three additional pages covering inheritance, flag collisions, and raw value notations also matched.
+
+Tests used constructed `Script` values, not the parent parser. Only `src/Argc/Man.lean` changed.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Argc/Man.lean
+WITNESS=Argc.Man.pages
+LOJITA_RESULT_END
+```

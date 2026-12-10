@@ -1,0 +1,16 @@
+Implemented and verified `Argc.Eval.evaluate` in `src/Argc/Eval.lean`, with helpers in `EvalBase.lean`, `EvalScan.lean`, and `EvalBind.lean`. Closed regression checks passed for complete stdout, including final newlines.
+
+Use the real `Argc.Display` during integration. The evaluator does not execute shell choice functions; resolved candidates can be supplied in `Param.choices`. Multiline `ARGC_VARS` and repeated associative values use safe quoting and can differ byte-for-byte from the reference.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.evaluate
+DEP=src/Argc/Display.lean
+DEP=src/Argc/EvalBase.lean
+DEP=src/Argc/EvalScan.lean
+DEP=src/Argc/EvalBind.lean
+DEP=src/Argc/Eval.lean
+LOJITA_RESULT_END

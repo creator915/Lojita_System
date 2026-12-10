@@ -1,0 +1,37 @@
+Built and kernel-verified `Argc.Main.app`. The sealed static ELF is staged at `.node/testbed/executable`.
+
+All 245 final CLI comparisons matched the reference. Three generated standalone scripts also matched byte-for-byte. Recipe execution uses a native interpreter rather than Bash, so arbitrary Bash scripts are not fully supported.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Argc/Main.lean
+WITNESS=
+DEP=src/Argc/Types.lean
+DEP=src/Argc/Completions.lean
+DEP=src/Argc/Process.lean
+DEP=src/Argc/Actions.lean
+DEP=src/Argc/Front.lean
+DEP=src/Argc/Words.lean
+DEP=src/Argc/Runner.lean
+DEP=src/Argc/Session.lean
+DEP=src/Argc/Store.lean
+DEP=src/Argc/ParserParam.lean
+DEP=src/Argc/Parser.lean
+DEP=src/Argc/Man.lean
+DEP=src/Argc/Display.lean
+DEP=src/Argc/Wrap.lean
+DEP=src/Argc/BuildParam.lean
+DEP=src/Argc/BuildTemplates.lean
+DEP=src/Argc/BuildCommand.lean
+DEP=src/Argc/Build.lean
+DEP=src/Argc/Compgen.lean
+DEP=src/Argc/CompleteCLI.lean
+DEP=src/Argc/EvalBase.lean
+DEP=src/Argc/EvalScan.lean
+DEP=src/Argc/EvalBind.lean
+DEP=src/Argc/Eval.lean
+DEP=src/Argc/Callback.lean
+DEP=src/Argc/ScriptCLI.lean
+LOJITA_RESULT_END
