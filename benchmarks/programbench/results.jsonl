@@ -22,3 +22,4 @@
 {"iid":"nachoparker__dutree.44e877d","tier":1,"status":"DONE","score_pct":"59.6","passed":571,"total":957,"solve_sec":1431,"eval_sec":249,"error_code":"","note":"main=Dutree.Main mods=10"}
 {"iid":"sirwart__ripsecrets.34c9e03","tier":1,"status":"DONE","score_pct":"99.1","passed":929,"total":937,"solve_sec":1854,"eval_sec":68,"error_code":"","note":"main=Rip.Main mods=15"}
 {"iid":"oppiliappan__eva.41ae245","tier":1,"status":"DONE","score_pct":"98.5","passed":949,"total":963,"solve_sec":1829,"eval_sec":113,"error_code":"","note":"main=Eva.Main mods=10"}
+{"iid":"sharkdp__hexyl.2e26437","tier":1,"status":"DONE","score_pct":"98.5","passed":960,"total":974,"solve_sec":1468,"eval_sec":60,"error_code":"","note":"main=Hexyl.Main mods=11"}

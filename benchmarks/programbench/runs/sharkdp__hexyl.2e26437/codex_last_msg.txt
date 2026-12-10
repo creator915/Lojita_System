@@ -1,0 +1,21 @@
+Implemented and verified `Hexyl.Main.app` in pure Lean 4. The sealed static ELF is staged at `.node/testbed/executable`.
+
+All 2,356 final differential tests matched the reference on stdout, stderr, and exit status.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Hexyl/Main.lean
+WITNESS=
+DEP=src/Hexyl/Types.lean
+DEP=src/Hexyl/Texts.lean
+DEP=src/Hexyl/Settings.lean
+DEP=src/Hexyl/Stream.lean
+DEP=src/Hexyl/Count.lean
+DEP=src/Hexyl/Pigments.lean
+DEP=src/Hexyl/Layout.lean
+DEP=src/Hexyl/Runtime.lean
+DEP=src/Hexyl/Driver.lean
+DEP=src/Hexyl/Cli.lean
+LOJITA_RESULT_END

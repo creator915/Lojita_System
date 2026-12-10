@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 13 files:   0%|          | 0/13 [00:00<?, ?it/s][AFetching 13 files: 100%|██████████| 13/13 [00:00<00:00, 2759.41it/s]
+Evaluating: 100%|█████████████████████████████████████████████████████| 1/1 [00:59<00:00, 59.41s/it]                                                                                                    
+             Evaluation Summary             
+ Instance                Score  Comment     
+ sharkdp__hexyl.2e26437     ✅  906 tests   
+ Average                   100  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

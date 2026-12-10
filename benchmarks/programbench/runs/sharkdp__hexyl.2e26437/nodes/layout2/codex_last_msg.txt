@@ -1,0 +1,15 @@
+`src/Hexyl/Layout.lean` is ready. It passed kernel verification and matched the oracle byte-for-byte on 112 generated fixtures using the local Pigments stub. Copy only `Layout.lean`; use the real Pigments module for integration.
+
+Use `emptyView f` for zero bytes. Otherwise, wrap the rows with `header f` and `footer f`. Squeeze only consecutive full rows filled with the same single byte: print the first row, emit `starRow f` once, and skip the rest of the run. If EOF ends that run, emit `row f endOffset []`; a partial tail is always printed normally.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Hexyl/Layout.lean
+WITNESS=Hexyl.Layout.row
+DEP=src/Hexyl/Types.lean
+DEP=src/Hexyl/Pigments.lean
+LOJITA_RESULT_END
+```

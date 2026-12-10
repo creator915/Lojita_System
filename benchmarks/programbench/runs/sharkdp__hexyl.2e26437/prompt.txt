@@ -1,0 +1,152 @@
+# ProgramBench Cleanroom Task: `sharkdp__hexyl.2e26437`
+
+Build a complete, from-scratch cleanroom implementation of `sharkdp__hexyl.2e26437` in **pure Lean 4 `Ownership` / `LojitaCtx.Posix.PolyOp`** (`PosixMachine CoreCaps _ UInt32`), verified via `lojita_verify_mod` and compiled into a standalone static Linux ELF via `lojita_seal_deliverable` (staged at `.node/testbed/executable` with its `.seal`).
+
+## Cleanroom Reference Material (Read-Only)
+- `spec/docs/README.md`
+- `spec/docs/doc/`
+- `spec/docs/LICENSE-MIT`
+- `spec/docs/src/`
+- `spec/docs/LICENSE-APACHE`
+- **Execute-only black-box oracle (`lojita_probe_ref_oracle`)**: Wraps the compiled reference binary. Treat it strictly as a black-box behavioral oracle — probe it liberally across flags, stdin/files, edge cases, malformed inputs, stdout, stderr, and exit codes to discover exact behavior.
+
+## Reference CLI `--help` Snapshot (from black-box oracle)
+```text
+A command-line hex viewer
+
+Usage: executable [OPTIONS] [FILE]
+
+Arguments:
+  [FILE]
+          The file to display. If no FILE argument is given, read from STDIN
+
+Options:
+  -n, --length <N>
+          Only read N bytes from the input. The N argument can also include a unit with a
+          decimal prefix (kB, MB, ..) or binary prefix (kiB, MiB, ..), or can be specified
+          using a hex number. The short option '-l' can be used as an alias.
+          Examples: --length=64, --length=4KiB, --length=0xff
+          
+          [aliases: bytes]
+          [short aliases: c]
+
+  -s, --skip <N>
+          Skip the first N bytes of the input. The N argument can also include a unit (see
+          `--length` for details).
+          A negative value is valid and will seek from the end of the file.
+
+      --block-size <SIZE>
+          Sets the size of the `block` unit to SIZE.
+          Examples: --block-size=1024, --block-size=4kB
+          
+          [default: 512]
+
+  -v, --no-squeezing
+          Displays all input data. Otherwise any number of groups of output lines which
+          would be identical to the preceding group of lines, are replaced with a line
+          comprised of a single asterisk
+
+      --color <WHEN>
+          When to use colors
+          
+          [default: always]
+
+          Possible values:
+          - always: Always use colorized output
+          - auto:   Only displays colors if the output goes to an interactive terminal
+          - never:  Do not use colorized output
+          - force:  Override the NO_COLOR environment variable
+
+      --border <STYLE>
+          Whether to draw a border
+          
+          [default: unicode]
+
+          Possible values:
+          - unicode: Draw a border with Unicode characters
+          - ascii:   Draw a border with ASCII characters
+          - none:    Do not draw a border at all
+
+  -p, --plain
+          Display output with --no-characters, --no-position, --border=none, and
+          --color=never
+
+      --no-characters
+          Do not show the character panel on the right
+
+  -C, --characters
+          Show the character panel on the right. This is the default, unless
+          --no-characters has been specified
+
+      --character-table <FORMAT>
+          Defines how bytes are mapped to characters
+          
+          [default: default]
+
+          Possible values:
+          - default:       Show printable ASCII characters as-is, '⋄' for NULL bytes, ' '
+            for space, '_' for other ASCII whitespace, '•' for other ASCII characters, and
+            '×' for non-ASCII bytes
+          - ascii:         Show printable ASCII as-is, ' ' for space, '.' for everything
+            else
+          - codepage-1047: Show printable EBCDIC as-is, ' ' for space, '.' for everything
+            else
+          - codepage-437:  Uses code page 437 (for non-ASCII bytes)
+          - braille:       Uses braille characters for non-printable bytes
+
+      --color-scheme <FORMAT>
+          Defines the color scheme for the characters
+          
+          [default: default]
+
+          Possible values:
+          - default:  Show the default colors: bright black for NULL bytes, green for
+            ASCII space characters and non-printable ASCII, cyan for printable ASCII
+            characters, and yellow for non-ASCII bytes
+          - gradient: Show bright black for NULL bytes, cyan for printable ASCII
+            characters, a gradient from pink to violet for non-printable ASCII characters
+            and a heatmap-like gradient from red to yellow to white for non-ASCII bytes
+
+  -P, --no-position
+          Whether to display the position panel on the left
+
+  -o, --display-offset <N>
+          Add N bytes to the displayed file position. The N argument can also include a
+          unit (see `--length` for details).
+          A negative value is valid and calculates an offset relative to the end of the
+          file.
+          
+          [default: 0]
+
+      --panels <N>
+          Sets the number o
+```
+
+## Engineering & Architectural Requirements
+1. **100% Pure Lean 4 `Ownership` / Frozen POSIX IO** (zero `sorry`, zero `partial`, zero `unsafe`, zero `IO.*`, zero shell):
+   - Inspect `LojitaCtx/Posix/PolyOp.lean`, `LojitaCtx/Io/Buf.lean`, `LojitaCtx/Io/FsLib.lean`, and `Ownership/PosixFunctor.lean` via `lojita_read_file` as needed.
+   - **Important `lojita-kerneld` Lean 4 tip**: On nested/mutually recursive AST inductive types, attach `deriving Inhabited` and do NOT attach `deriving BEq` (Lean's auto-derived `BEq` on nested inductives emits `._unsafe_rec`, which `lojita-kerneld` rejects as `UNSAFE_VIOLATION`). Write explicit structural equality functions instead.
+   - Keep all deliverable modules under `src/` free of `Mathlib.*` so `lojita_seal_deliverable` links a slim (`~7-9 MB`) static Linux ELF quickly.
+   - Put all modules in a clean namespace under `src/<Pkg>/...` (for example `src/App/Types.lean`, ..., `src/App/Main.lean` exporting `def app := ... : PosixMachine CoreCaps _ UInt32`).
+   - **Do NOT create `src/Main.lean`**: the submission packager generates `src/Main.lean` wrapping your `<Pkg>.Main.app` automatically.
+
+2. **Parallel Fractal Decomposition & Milestone Checkpoints**:
+   - Once shared core types verify, use `lojita_node_spawn` + `lojita_node_wait` / `lojita_node_poll` to fan out independent modules concurrently across `nodes/<submod>` (`leaf_closed` or `leaf_workbench`).
+   - Push periodic progress milestones via `lojita_report_checkpoint` whenever a major module verifies or a differential test milestone passes.
+
+3. **Build Early, Seal, & Differentially Verify**:
+   - Build and seal `.node/testbed/executable` via `lojita_seal_deliverable(mainFile="src/<Pkg>/Main.lean", entry="<Pkg>.Main.app", outRel="executable", deps=[...])`.
+   - Run thorough differential tests comparing `lojita_test_sealed_exe` against `lojita_probe_ref_oracle` on normal, boundary, error, and flag-combination cases until stdout, stderr, and exit codes match faithfully.
+
+4. **Mandatory Final Output Receipt**:
+   - List every local `src/...` dependency module in topological order as `DEP=...`, and set `FILE=src/<Pkg>/Main.lean`:
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/<Pkg>/Main.lean
+WITNESS=
+DEP=src/<Pkg>/Types.lean
+LOJITA_RESULT_END
+```

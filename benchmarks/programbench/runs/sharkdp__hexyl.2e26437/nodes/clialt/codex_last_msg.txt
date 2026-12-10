@@ -1,0 +1,10 @@
+Implemented and verified `Hexyl.Cli.parse` with `Hexyl.Types` as its only local dependency. All 41 supplied examples matched at the parser boundary, and 46 additional checks passed. Numeric byte counts, bases, and panel settings remain unconverted for the parent.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Hexyl/Cli.lean
+WITNESS=Hexyl.Cli.parse
+DEP=src/Hexyl/Types.lean
+LOJITA_RESULT_END

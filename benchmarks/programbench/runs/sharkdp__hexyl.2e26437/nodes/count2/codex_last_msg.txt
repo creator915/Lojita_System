@@ -1,0 +1,12 @@
+Implemented and verified all six parsers in `src/Hexyl/Count.lean`. All 146 differential cases matched the oracle, including overflow, units, signed zero, and exact error messages. Reported error precedence and the positive hexadecimal block-size early exit to the parent.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Hexyl/Count.lean
+WITNESS=Hexyl.Count.length
+DEP=src/Hexyl/Types.lean
+LOJITA_RESULT_END
+```

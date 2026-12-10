@@ -1,0 +1,13 @@
+Implemented `glyph`, `ink`, and `colorTable` in `src/Hexyl/Pigments.lean`. The parent needs only that module.
+
+All 256 bytes matched the oracle across five character tables and both color schemes. `--print-color-table` stays colored under `--plain` and `--color=never`; its final bytes are `\n\x1b[39m`, with no newline after the reset.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.paletteLaws
+DEP=src/Hexyl/Types.lean
+DEP=src/Hexyl/Pigments.lean
+LOJITA_RESULT_END
