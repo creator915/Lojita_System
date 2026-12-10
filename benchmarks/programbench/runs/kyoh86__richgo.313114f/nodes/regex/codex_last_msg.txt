@@ -1,11 +1,14 @@
-Implemented `Richgo.Regex.compile` and `Richgo.Regex.matches` in `src/Richgo/Regex.lean`. Matching scans for any substring without backtracking, including empty matches. It supports anchors, classes, groups, alternation, repeats, escapes, and scoped flags. Unicode properties and case folding are limited to the documented subset.
+Implemented and verified `RichGo.Regex.compile` and `RichGo.Regex.removeAll`. The matcher deletes leftmost-first, nonoverlapping matches and handles empty matches without stalling. Compiling `[[` returns the requested diagnostic.
 
-Both modules verified. `Richgo.RegexTests.failures` returned `[]`, including checks for nullable cycles, invalid patterns, and repeat limits.
+`RichGo.RegexTests.allOK` evaluated to `true`. All 9,331 differential cases on shared syntax passed. Exact sources were sent through checkpoints.
 
 LOJITA_RESULT_BEGIN
 STATUS=OK
 ROLE=solve
-NODE_ROLE=leaf_closed
-FILE=src/Richgo/Regex.lean
-WITNESS=Richgo.Regex.compile
+NODE_ROLE=leaf_workbench
+FILE=src/RichGo/Regex.lean
+WITNESS=RichGo.Regex.compile
+DEP=src/RichGo/RegexChar.lean
+DEP=src/RichGo/RegexVM.lean
+DEP=src/RichGo/RegexLex.lean
 LOJITA_RESULT_END

@@ -1,9 +1,11 @@
 Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
-Fetching 14 files:   0%|          | 0/14 [00:00<?, ?it/s][AFetching 14 files: 100%|██████████| 14/14 [00:00<00:00, 2955.22it/s]
-Evaluating: 100%|████████████████████████████████████████████████████| 1/1 [07:08<00:00, 428.20s/it]                                                                                                    
-             Evaluation Summary             
- Instance                Score  Comment     
- kyoh86__richgo.313114f     59  546 tests   
- Average                    59  1 instances 
+Fetching 14 files:   0%|          | 0/14 [00:00<?, ?it/s][AFetching 14 files: 100%|██████████| 14/14 [00:00<00:00, 3065.53it/s]
+                                                                                                    Skipping testcase with null name in JUnit XML (classname=None)
+Evaluating:   0%|                                                             | 0/1 [08:24<?, ?it/s]                                                                                                    [kyoh86__richgo.313114f] branch 48161f6d1b3b: 1 test(s) in JUnit XML not in tests.json
+Evaluating:   0%|                                                             | 0/1 [08:24<?, ?it/s]Evaluating: 100%|████████████████████████████████████████████████████| 1/1 [09:53<00:00, 593.95s/it]                                                                                                    
+               Evaluation Summary               
+ Instance                Score  Comment         
+ kyoh86__richgo.313114f     35  ERRORS: WARN: 1 
+ Average                    35  1 instances     
 Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
 solved task.

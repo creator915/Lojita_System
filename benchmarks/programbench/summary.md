@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **30**
+- Completed records: **31**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -34,3 +34,4 @@
 | `nikoladucak__caps-log.2cf2d1e` | T1 | FAILED | 0.0% (0/0) | 1550s / 1800s | EVAL_NO_JSON_RC_124 |
 | `sharkdp__pastel.b60e899` | T1 | DONE | 99.2% (1247/1256) | 1571s / 76s |  |
 | `rbakbashev__elfcat.52f8cc7` | T1 | FAILED | 0.0% (0/0) | 1786s / 0s | CANNOT_DETERMINE_MAIN_MOD |
+| `kyoh86__richgo.313114f` | T1 | DONE | 49.6% (391/787) | 2009s / 594s |  |

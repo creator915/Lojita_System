@@ -1,13 +1,11 @@
-Implemented `Richgo.Format.line` in `src/Richgo/Format.lean` without modifying `Types.lean`. Hidden lines return `none`; unrecognized lines pass through unchanged.
+Implemented and verified `RichGo.Format.formatLine`. All 11 complete probe blocks matched byte-for-byte. The final source was sent to the parent by checkpoint.
 
-The module verified, and all 49 closed regression checks passed. Colored output was checked against README-derived expectations, not a colored CLI oracle.
+The `999.9%` probe stops further output. Reproducing its missing final newline requires caller-side buffering: a per-line formatter cannot retract an LF it already returned.
 
-```text
 LOJITA_RESULT_BEGIN
 STATUS=OK
 ROLE=solve
-NODE_ROLE=leaf_closed
-FILE=src/Richgo/Format.lean
-WITNESS=Richgo.Format.line
+NODE_ROLE=leaf_workbench
+FILE=src/RichGo/Format.lean
+WITNESS=RichGo.Format.formatLine
 LOJITA_RESULT_END
-```
