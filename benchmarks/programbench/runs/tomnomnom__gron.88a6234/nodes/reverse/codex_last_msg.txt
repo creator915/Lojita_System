@@ -1,0 +1,10 @@
+Implemented and kernel-verified `Gron.Reverse.run` for text and JSON-layout ungron, values-only extraction, merging, and malformed-statement diagnostics. All 83 supplied oracle cases matched in closed tests using fixture callbacks.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Gron/Reverse.lean
+WITNESS=Gron.Reverse.run
+DEP=src/Gron/Types.lean
+LOJITA_RESULT_END

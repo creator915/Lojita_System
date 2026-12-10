@@ -1,0 +1,12 @@
+Implemented and kernel-verified `Gron.Fetch.fetch` and `Gron.Fetch.isURL`. Requests use `User-Agent: gron/dev` and `Accept: application/json`.
+
+Offline simulations matched the supplied fetch diagnostics, including trailing line feeds. Other transport errors use approximate messages derived from curl’s exit status. No live network requests were made.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Gron/Fetch.lean
+DEP=src/Gron/Types.lean
+WITNESS=Gron.Fetch.fetch
+LOJITA_RESULT_END

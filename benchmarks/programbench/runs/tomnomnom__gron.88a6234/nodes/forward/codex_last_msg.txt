@@ -1,0 +1,10 @@
+Implemented and verified `Gron.Forward.render`. All six supplied oracle outputs matched byte-for-byte. Additional checks passed for numeric array ordering, stream-prefixed paths, and `--no-sort` field order.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Gron/Forward.lean
+WITNESS=Gron.Forward.render
+DEP=src/Gron/Types.lean
+LOJITA_RESULT_END

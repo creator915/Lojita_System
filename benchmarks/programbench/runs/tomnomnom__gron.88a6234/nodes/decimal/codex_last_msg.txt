@@ -1,0 +1,9 @@
+Verified `Gron.Decimal.normalize` with no local dependencies. All 869 closed test cases passed, including midpoint ties, subnormals, signed zero, overflow, and notation thresholds.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Gron/Decimal.lean
+WITNESS=Gron.Decimal.normalize
+LOJITA_RESULT_END

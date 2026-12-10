@@ -1,0 +1,10 @@
+Implemented `Gron.Pretty.render` and verified it against the supplied `Gron.Types`. All four oracle outputs matched byte-for-byte, excluding the command-level trailing newline. Six additional edge cases passed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Gron/Pretty.lean
+WITNESS=Gron.Pretty.render
+DEP=src/Gron/Types.lean
+LOJITA_RESULT_END

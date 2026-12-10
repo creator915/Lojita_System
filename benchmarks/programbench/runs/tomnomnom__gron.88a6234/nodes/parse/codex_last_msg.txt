@@ -1,0 +1,10 @@
+Implemented and verified `Gron.Parse.parseFirst` and `Gron.Parse.parseStrict` against the supplied `Gron.Types`. All 90 test inputs passed in both modes, including the supplied oracle cases. The nesting-limit checks also passed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Gron/Parse.lean
+DEP=src/Gron/Types.lean
+WITNESS=Gron.Parse.parseFirst
+LOJITA_RESULT_END

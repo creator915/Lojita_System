@@ -1,0 +1,25 @@
+Verified `Gron.Main.app` and sealed the static ELF at `.node/testbed/executable`.
+
+The final regression matched the reference on all 26 cases. Broader tests covered JSON round trips, streaming, sparse arrays, color output, malformed input, and loopback HTTP. URL fetching uses `/usr/bin/curl` directly without a shell; JSON processing is implemented in Lean. Malformed `--values` inputs that panic in the reference receive a diagnostic instead.
+
+Binary seal: `03567e46a6d64b9557faee23adf9e85e51b723da6efb89d068a0b5247f234ce4`
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Gron/Main.lean
+WITNESS=
+DEP=src/Gron/Types.lean
+DEP=src/Gron/Args.lean
+DEP=src/Gron/Process.lean
+DEP=src/Gron/Driver.lean
+DEP=src/Gron/Parse.lean
+DEP=src/Gron/Ident.lean
+DEP=src/Gron/Forward.lean
+DEP=src/Gron/Pretty.lean
+DEP=src/Gron/Decimal.lean
+DEP=src/Gron/JsonRows.lean
+DEP=src/Gron/Reverse.lean
+DEP=src/Gron/Fetch.lean
+LOJITA_RESULT_END

@@ -1,0 +1,9 @@
+The unchanged fixture ran on `127.0.0.1:39837`, accepted 17 connections, and exited with status 0 after 78.7 seconds. The launch checkpoint was sent immediately before the run.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/HttpFixture.lean
+WITNESS=HttpFixture.app
+LOJITA_RESULT_END
