@@ -1,0 +1,28 @@
+Implemented and kernel-verified `Melody.Regex.test : String → String → Except String Bool`. It takes the compiled regex first and the subject second.
+
+**Validation:** 716 oracle comparisons and 30 direct matcher cases passed. The oracle comparisons used Melody backtick literals and escape symbols. Malformed escapes that could not be expressed through Melody were not independently oracle-verified.
+
+| Module | Direct dependencies |
+|---|---|
+| `Melody.RegexAst` | `Melody.Types` |
+| `Melody.RegexIds` | `Melody.RegexAst` |
+| `Melody.RegexParse` | `Melody.RegexAst`, `Melody.RegexIds` |
+| `Melody.RegexRun` | `Melody.RegexAst`, `Std.Data.HashSet.Basic` |
+| `Melody.Regex` | `Melody.Types`, `Melody.RegexParse`, `Melody.RegexRun` |
+
+Use the parent’s `Melody.Types`, not the worker-local fixture. The optional regression module `Melody.RegexChecks` and signature-check module `Solution` each import `Melody.Regex`.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.matcher
+DEP=src/Melody/RegexAst.lean
+DEP=src/Melody/RegexIds.lean
+DEP=src/Melody/RegexParse.lean
+DEP=src/Melody/RegexRun.lean
+DEP=src/Melody/Regex.lean
+LOJITA_RESULT_END
+```

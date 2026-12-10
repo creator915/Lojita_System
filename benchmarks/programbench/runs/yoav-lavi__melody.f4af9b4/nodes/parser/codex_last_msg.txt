@@ -1,0 +1,15 @@
+Implemented and kernel-verified `Melody.Parser.parse`. It matched the reference’s parse acceptance or exact syntax diagnostic on 3,105 distinct inputs. AST regression checks also passed. Semantic errors remain the renderer’s responsibility.
+
+Integration order: existing `Melody.Types`, then `Melody.ParserLex`, `Melody.ParserAtoms`, and `Melody.Parser`. Worker verification used a local mirror of the supplied `Melody.Types` interface; retain the parent’s original module.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Melody/Parser.lean
+WITNESS=Melody.Parser.parse
+DEP=src/Melody/ParserLex.lean
+DEP=src/Melody/ParserAtoms.lean
+LOJITA_RESULT_END
+```

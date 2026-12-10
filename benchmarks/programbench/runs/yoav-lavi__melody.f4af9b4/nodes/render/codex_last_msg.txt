@@ -1,0 +1,15 @@
+Implemented `Melody.Render.render` in `src/Melody/Render.lean`. Its only dependency is `Melody.Types`; use the parent’s canonical module when integrating.
+
+The module verified against the supplied ABI. All 799 parser-accepted differential cases matched the reference compiler, including Unicode categories, quantifier bounds, escaping, variable visibility, and error precedence.
+
+Optional regression module `Melody.RenderChecks` imports `Melody.Types` and `Melody.Render`. Its 27 checks passed.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Melody/Render.lean
+WITNESS=Melody.Render.render
+LOJITA_RESULT_END
+```

@@ -1,0 +1,10 @@
+Implemented and verified `Melody.Args.parse` in `src/Melody/Args.lean`. All 1,375 differential cases matched the reference, and the option-field regression tests passed. Shell completion generation remains with the caller. Checkpoint sent.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+DEP=src/Melody/Args.lean
+WITNESS=Solution.parser
+LOJITA_RESULT_END
