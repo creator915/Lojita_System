@@ -1,0 +1,20 @@
+Verified the TOML v3 parser. All 84 supplied cases match exactly: 17 JSON outputs and 67 diagnostics, including line numbers and key context. All 84 also pass with a two-line CRLF prefix.
+
+Transplant `src/Yj/{TomlText,TomlScalar,TomlTable,Toml}.lean`. The `parse` and `write` APIs are unchanged. The emitter and binary64 module were not modified.
+
+The regression suites and 1,200-row round-trip pass. The obsolete rejection of `[a]` after `a.b=1` is now a success test; a second explicit `[a]` is still rejected.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Solution.lean
+WITNESS=Solution.witness
+DEP=src/Yj/Types.lean
+DEP=src/Yj/TomlText.lean
+DEP=src/Yj/TomlNumber.lean
+DEP=src/Yj/TomlScalar.lean
+DEP=src/Yj/TomlTable.lean
+DEP=src/Yj/TomlEmit.lean
+DEP=src/Yj/Toml.lean
+LOJITA_RESULT_END

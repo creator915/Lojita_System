@@ -1,0 +1,12 @@
+Verified HCL v3 in place with unchanged parse/write signatures and dependencies. All 105 supplied probes matched in closed evaluation: 96 parse cases and 9 write cases, including exact error text and positions. Completion checkpoint sent.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Yj/Hcl.lean
+WITNESS=Yj.Hcl.parse
+DEP=src/Yj/Types.lean
+DEP=src/Yj/HclLex.lean
+DEP=src/Yj/HclTree.lean
+LOJITA_RESULT_END

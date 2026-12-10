@@ -1,0 +1,17 @@
+Updated `YamlOut` to preserve literal style across mapping layers and report indentation errors relative to the mapping value being processed. Ordinary scalar formatting, `parsedKey`, and the `writeWith` API are unchanged.
+
+The writer verifies. All 80 supplied outcomes, all six existing check groups, and nine additional sibling and nested-error cases passed. The implementation changes are in `YamlScalar.lean` and the section of `YamlOut.lean` above `parsedKey`.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Yj/YamlOut.lean
+WITNESS=Yj.YamlOut.writeWith
+DEP=src/Yj/Types.lean
+DEP=src/Yj/YamlResolve.lean
+DEP=src/Yj/YamlScalar.lean
+DEP=src/Yj/YamlKey.lean
+LOJITA_RESULT_END
+```

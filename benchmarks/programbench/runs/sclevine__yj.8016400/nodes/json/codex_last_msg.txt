@@ -1,0 +1,12 @@
+Implemented and kernel-verified `Yj.Json.parse`. It preserves key order and duplicates, retains raw float lexemes, and returns strings without special-value conversion. Syntax diagnostics follow [Go’s JSON scanner](https://go.dev/src/encoding/json/scanner.go).
+
+All 98 regression cases passed under both option sets, along with 576 generated round trips. Unpaired surrogates produce the observed YAML error. Valid surrogate pairs decode to one character; that case was not covered by the supplied oracle observations.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Yj/Json.lean
+WITNESS=Yj.Json.parse
+DEP=src/Yj/Types.lean
+LOJITA_RESULT_END

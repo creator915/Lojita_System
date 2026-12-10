@@ -1,0 +1,13 @@
+Implemented and kernel-verified `Yj.Yaml.parse`. All 38 supplied oracle cases matched exactly, including error messages. Additional tests covered Unicode folding, numeric rounding, and a 2,000-entry nested sequence.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Yj/Yaml.lean
+WITNESS=Yj.Yaml.parse
+DEP=src/Yj/Types.lean
+DEP=src/Yj/YamlScalar.lean
+DEP=src/Yj/YamlScan.lean
+DEP=src/Yj/YamlFlow.lean
+LOJITA_RESULT_END
