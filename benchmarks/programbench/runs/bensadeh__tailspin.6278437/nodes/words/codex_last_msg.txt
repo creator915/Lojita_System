@@ -1,0 +1,11 @@
+Implemented and verified `keys`, `quotes`, `builtins`, and `custom` in `src/Spin/Words.lean`. All 27 closed behavior checks passed. `Spin.Types` was not modified.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Spin/Words.lean
+WITNESS=Spin.Words.custom
+LOJITA_RESULT_END
+```

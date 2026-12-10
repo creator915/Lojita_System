@@ -1,0 +1,19 @@
+Implemented and kernel-verified `Spin.Theme.apply` in `src/Spin/Theme.lean`. It preserves CLI settings, applies TOML styles, and encodes custom keywords as `("ansi:SGR", word)` and regexes as `("regex:SGR", pattern)`.
+
+`Solution.smoke` passed, including exact stderr formatting and capture highlighting. Differential tests covered malformed configs and regex edge cases; full TOML and Unicode regex parity is not established.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.apply
+DEP=src/Spin/TomlBase.lean
+DEP=src/Spin/TomlLex.lean
+DEP=src/Spin/Toml.lean
+DEP=src/Spin/ThemeSchema.lean
+DEP=src/Spin/RxBase.lean
+DEP=src/Spin/RxParse.lean
+DEP=src/Spin/ThemeRegex.lean
+DEP=src/Spin/Theme.lean
+LOJITA_RESULT_END

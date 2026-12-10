@@ -1,0 +1,11 @@
+Verified `src/Spin/Cli.lean` against 702 parser-level oracle cases with no mismatches. Separate operands now defer validation, attached operands validate immediately, and contextual usage preserves encounter order. Mixed `--enable` and `--disable` options reach Host for validation. No other deliverable module changed.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Spin/Cli.lean
+WITNESS=Spin.Cli.parse
+LOJITA_RESULT_END
+```

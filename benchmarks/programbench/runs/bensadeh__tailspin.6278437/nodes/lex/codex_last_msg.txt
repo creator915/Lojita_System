@@ -1,0 +1,9 @@
+Verified `src/Spin/Lex.lean`. It exports `dates`, `pointers`, `uuids`, and `numbers`. All supplied group-isolated probe outputs matched, including SGR boundaries.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Spin/Lex.lean
+WITNESS=Spin.Lex.dates
+LOJITA_RESULT_END

@@ -1,0 +1,13 @@
+Implemented and kernel-verified `Spin.Json.parseLine` in `src/Spin/Json.lean`. It validates the entire line, decodes string escapes, keeps scalar values plain, and replaces duplicate keys without changing their first position.
+
+Tests covered malformed JSON, 2,048-level nesting, and 279 numeric cases. The verified source was also sent by checkpoint.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Spin/Json.lean
+WITNESS=Spin.Json.parseLine
+LOJITA_RESULT_END
+```

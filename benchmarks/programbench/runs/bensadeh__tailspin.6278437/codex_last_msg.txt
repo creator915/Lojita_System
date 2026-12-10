@@ -1,0 +1,31 @@
+Implemented the cleanroom Tailspin CLI in pure Lean 4. `Spin.Main.app` passed kernel verification, and the static ELF and its seal are staged at `.node/testbed/executable` and `.node/testbed/executable.seal`.
+
+The final build matched the oracle byte-for-byte on 1,983 example and mixed-token lines, 1,584 highlighter-toggle cases, 12 configuration tests, and 20 CLI tests. Pager subprocess behavior was tested; live terminal interaction was not independently verified.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Spin/Main.lean
+WITNESS=
+DEP=src/Spin/Types.lean
+DEP=src/Spin/Host.lean
+DEP=src/Spin/Stream.lean
+DEP=src/Spin/Driver.lean
+DEP=src/Spin/Ansi.lean
+DEP=src/Spin/Lex.lean
+DEP=src/Spin/Cli.lean
+DEP=src/Spin/Words.lean
+DEP=src/Spin/Json.lean
+DEP=src/Spin/Net.lean
+DEP=src/Spin/TomlBase.lean
+DEP=src/Spin/TomlLex.lean
+DEP=src/Spin/Toml.lean
+DEP=src/Spin/ThemeSchema.lean
+DEP=src/Spin/Runes.lean
+DEP=src/Spin/RxBase.lean
+DEP=src/Spin/RxParse.lean
+DEP=src/Spin/ThemeRegex.lean
+DEP=src/Spin/Theme.lean
+DEP=src/Spin/Highlight.lean
+LOJITA_RESULT_END

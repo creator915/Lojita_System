@@ -1,0 +1,9 @@
+Verified `src/Spin/Net.lean`. All 400 isolated-pass tests and 130 mixed-pass tests matched the oracle byte-for-byte. For integration, apply `ips → urls → paths → processes`. The only change to `Types.lean` was the requested ASCII `word` definition.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Spin/Net.lean
+WITNESS=Spin.Net.ips
+LOJITA_RESULT_END
