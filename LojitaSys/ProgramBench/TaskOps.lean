@@ -889,14 +889,19 @@ def publishTaskMachine (ws iid : Bytes) (reclaimImage : Bool := true) :=
   (runCmdBoundedMachine (b "/usr/bin/git") [b "add", b "benchmarks/programbench"] (some ws) [] 60000).bind fun _ =>
   (runCmdBoundedMachine (b "/usr/bin/git") [b "commit", b "-m", commitMsg] (some ws) [] 60000).bind fun _ =>
   (runCmdBoundedMachine (b "/usr/bin/git") [b "push", b "github", b "refactor/canonical-slim"] (some ws) [] 120000).bind fun pRes =>
-    -- 4. Reclaim task Docker image to keep disk footprint constant across all 200 tasks
+    -- 4. Reclaim task Docker image & heavy scratch subdirs to keep disk footprint constant across all 200 tasks
     (PosixMachine.doneOr (A := Unit) <|
       if !reclaimImage then .inl ()
       else .inr (
         (runCmdBoundedMachine (b "/usr/bin/docker") [b "rmi", img] none [] 60000).bind fun _ =>
         (runCmdBoundedMachine (b "/usr/bin/docker") [b "image", b "prune", b "-f"] none [] 60000).map fun _ => ()
       )
-    ).map fun () =>
+    ).bind fun () =>
+    (rmTreeMachine (joinPath tDir (b "ref"))).bind fun () =>
+    (rmTreeMachine (joinPath tDir (b "eval"))).bind fun () =>
+    (rmTreeMachine (joinPath tDir (b "sub"))).bind fun () =>
+    (rmTreeMachine (joinPath tDir (b "submission.tar.gz"))).bind fun () =>
+    (rmTreeMachine nodeDir).map fun () =>
       let pushNote := match pRes with | .ok (0, _) => b "pushed=ok" | _ => b "pushed=warn"
       (Except.ok (b "PUBLISHED iid=" ++ iid ++ b " status=" ++ st.status ++ b " score=" ++ st.scorePct ++ b "% " ++ pushNote) : Except Bytes Bytes)
 
