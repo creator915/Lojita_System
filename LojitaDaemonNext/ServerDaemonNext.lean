@@ -44,6 +44,9 @@ private def parseHexDigest (s : String) : IO ByteArray := do
   return out
 
 def putCasBlob (store : FilePath) (data : ByteArray) : IO String := do
+  let fastSha := sha256HexBA data
+  if ← (store / "blob" / fastSha).pathExists then
+    return fastSha
   let fd ← Native.openDir store.toString true
   try
     let digest ← Native.putObject fd 98 data
@@ -61,22 +64,59 @@ def getCasBlob (store : FilePath) (shaHex : String) : IO ByteArray := do
     Native.closeDir fd
 
 structure ScratchParseCache where
-  capacity : Nat := 32
-  order    : Array Bytes := #[]
-  entries  : Std.HashMap ByteArray LeanMod := {}
+  capacity   : Nat := 2048
+  tick       : Nat := 0
+  rawEntries : Std.HashMap ByteArray (Nat × LeanMod × String) := {}
+  shaEntries : Std.HashMap String (Nat × LeanMod) := {}
 
-def ScratchParseCache.lookupOrInsert (c : ScratchParseCache) (raw : Bytes) (m : LeanMod) :
+def ScratchParseCache.getRaw? (c : ScratchParseCache) (key : ByteArray) :
+    Option (LeanMod × String) × ScratchParseCache :=
+  match c.rawEntries[key]? with
+  | none => (none, c)
+  | some (_, mod, sha) =>
+    let t := c.tick + 1
+    (some (mod, sha), { c with tick := t, rawEntries := c.rawEntries.insert key (t, mod, sha) })
+
+def ScratchParseCache.getSha? (c : ScratchParseCache) (sha : String) :
+    Option LeanMod × ScratchParseCache :=
+  match c.shaEntries[sha]? with
+  | none => (none, c)
+  | some (_, mod) =>
+    let t := c.tick + 1
+    (some mod, { c with tick := t, shaEntries := c.shaEntries.insert sha (t, mod) })
+
+def ScratchParseCache.insertSha (c : ScratchParseCache) (sha : String) (m : LeanMod) :
     ScratchParseCache :=
-  let key := raw.toByteArray
-  if c.entries.contains key then c
+  let t := c.tick + 1
+  if c.shaEntries.contains sha || c.shaEntries.size < c.capacity then
+    { c with tick := t, shaEntries := c.shaEntries.insert sha (t, m) }
   else
-    let (order', entries') :=
-      if c.order.size >= c.capacity && !c.order.isEmpty then
-        let oldest := c.order[0]!
-        (c.order.extract 1 c.order.size, c.entries.erase oldest.toByteArray)
-      else
-        (c.order, c.entries)
-    { c with order := order'.push raw, entries := entries'.insert key m }
+    let victim? := c.shaEntries.fold (init := (none : Option (String × Nat))) fun acc ek (et, _) =>
+      match acc with
+      | none => some (ek, et)
+      | some (_, bestT) => if et < bestT then some (ek, et) else acc
+    let entries' := match victim? with
+      | some (vk, _) => c.shaEntries.erase vk
+      | none => c.shaEntries
+    { c with tick := t, shaEntries := entries'.insert sha (t, m) }
+
+def ScratchParseCache.insertRawAndSha (c : ScratchParseCache) (key : ByteArray)
+    (m : LeanMod) (sha : String) : ScratchParseCache :=
+  let t := c.tick + 1
+  let rawEntries' :=
+    if c.rawEntries.contains key || c.rawEntries.size < c.capacity then
+      c.rawEntries.insert key (t, m, sha)
+    else
+      let victim? := c.rawEntries.fold (init := (none : Option (ByteArray × Nat))) fun acc ek (et, _, _) =>
+        match acc with
+        | none => some (ek, et)
+        | some (_, bestT) => if et < bestT then some (ek, et) else acc
+      let trimmed := match victim? with
+        | some (vk, _) => c.rawEntries.erase vk
+        | none => c.rawEntries
+      trimmed.insert key (t, m, sha)
+  let c1 := { c with tick := t, rawEntries := rawEntries' }
+  c1.insertSha sha m
 
 structure KernelServerHost where
   casStore     : FilePath
@@ -85,13 +125,13 @@ structure KernelServerHost where
 
 def mkKernelServerHost (casStore : FilePath)
     (libPath : FilePath := ".lake/build/lib/lean")
-    (scratchCap : Nat := 32) : IO KernelServerHost := do
+    (scratchCap : Nat := 2048) : IO KernelServerHost := do
   DriverNext.preload libPath
   IO.FS.createDirAll casStore
   return {
     casStore
     ledger       := ← Std.Mutex.new {}
-    scratchCache := ← Std.Mutex.new { capacity := scratchCap }
+    scratchCache := ← Std.Mutex.new { capacity := max 1 scratchCap }
   }
 
 private def parseQNameDot (s : String) : Except String QName := do
@@ -104,25 +144,44 @@ private def resolveModRef (host : KernelServerHost) (r : ModRef) : IO (LeanMod �
   match r with
   | .inline raw =>
     let key := raw.toByteArray
-    let cached? ← host.scratchCache.atomically do return (← get).entries[key]?
-    let mod ← match cached? with
-      | some m => pure m
-      | none =>
-        let some text := String.fromUTF8? key
-          | throw (IO.userError "INVALID_UTF8_MODULE")
-        let m ← IO.ofExcept (parseLeanMod text)
-        host.scratchCache.atomically <| modify (·.lookupOrInsert raw m)
-        pure m
-    let canonicalBytes := (renderLeanMod mod).toUTF8
-    let sha ← putCasBlob host.casStore canonicalBytes
-    return (mod, sha)
+    let cached? ← host.scratchCache.atomically do
+      let c ← get
+      let (hit?, c') := c.getRaw? key
+      set c'
+      return hit?
+    match cached? with
+    | some (mod, sha) =>
+      if ← (host.casStore / "blob" / sha).pathExists then
+        return (mod, sha)
+      else
+        let canonicalBytes := (renderLeanMod mod).toUTF8
+        let sha' ← putCasBlob host.casStore canonicalBytes
+        host.scratchCache.atomically <| modify (·.insertRawAndSha key mod sha')
+        return (mod, sha')
+    | none =>
+      let some text := String.fromUTF8? key
+        | throw (IO.userError "INVALID_UTF8_MODULE")
+      let mod ← IO.ofExcept (parseLeanMod text)
+      let canonicalBytes := (renderLeanMod mod).toUTF8
+      let sha ← putCasBlob host.casStore canonicalBytes
+      host.scratchCache.atomically <| modify (·.insertRawAndSha key mod sha)
+      return (mod, sha)
   | .casBlob shaBytes =>
     let sha := bytesToStr shaBytes
-    let raw ← getCasBlob host.casStore sha
-    let some text := String.fromUTF8? raw
-      | throw (IO.userError s!"CORRUPT_CAS_MODULE_UTF8: {sha}")
-    let mod ← IO.ofExcept (parseLeanMod text)
-    return (mod, sha)
+    let cached? ← host.scratchCache.atomically do
+      let c ← get
+      let (hit?, c') := c.getSha? sha
+      set c'
+      return hit?
+    match cached? with
+    | some mod => return (mod, sha)
+    | none =>
+      let raw ← getCasBlob host.casStore sha
+      let some text := String.fromUTF8? raw
+        | throw (IO.userError s!"CORRUPT_CAS_MODULE_UTF8: {sha}")
+      let mod ← IO.ofExcept (parseLeanMod text)
+      host.scratchCache.atomically <| modify (·.insertSha sha mod)
+      return (mod, sha)
 
 private def guardKernel {P : Type} (act : IO (Except Bytes P)) : IO (Except Bytes P) :=
   try act catch e => return .error (strToBytes (toString e))

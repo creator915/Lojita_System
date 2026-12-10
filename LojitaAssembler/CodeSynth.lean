@@ -4,6 +4,7 @@ import LojitaSys.Component.Profile
 import LojitaSys.Component.PromptMonoid
 import LojitaSys.Closure.Spec
 import LojitaSys.Closure.CodecImpl
+import LojitaSys.Closure.Sha256
 import LojitaAssembler.ReflectMeta
 
 namespace LojitaAssembler.CodeSynth
@@ -245,13 +246,13 @@ private def dedupAndSortStrings (xs : List String) : List String := Id.run do
       out := out ++ [x]
   return out.toArray.qsort (· < ·) |>.toList
 
-/-- Synthesize a 100% pure closed-world `<Role>McpMain.lean` module (`0 import Lean`, `0 import Mathlib`)
-    ready for `lojita-kerneld` `checkModule` + `buildExe` (`canSlimLink` ~7 MB static ELF). -/
-def synthRoleMcpMain (env : Environment) (profileName : String) (role : ReflectedRole) :
+/-- Synthesize a 100% pure closed-world `<Role>_<Hash>Mcp.lean` module (`0 import Lean`, `0 import Mathlib`)
+    ready for `lojita-kerneld` `checkModule` + `buildExe` (`canSlimLink` ~7 MB static ELF).
+    Content-addressed by `(imports + schemas + decoders + dispatch)` (profile-independent) so identical
+    role toolsets across profiles share a single compiled & sealed ELF binary in TreeCAS. -/
+def synthRoleMcpMain (env : Environment) (_profileName : String) (role : ReflectedRole) :
     String × String × String := Id.run do
-  let modName := assembledRoleModName profileName role.spec.roleId
-  let entryName := assembledRoleEntryName profileName role.spec.roleId
-  let serverName := s!"lojita-{profileName}-{role.spec.roleId}"
+  let serverName := s!"lojita-{role.spec.roleId}"
 
   -- Generate decoders for every tool's Args structure and nested structs/enums
   let action : GenM (List (Nat × ReflectedTool × String)) := do
@@ -281,10 +282,7 @@ def synthRoleMcpMain (env : Environment) (profileName : String) (role : Reflecte
   let toolImports := role.tools.map (·.declRef.moduleName)
   let allImports := dedupAndSortStrings (baseImports ++ toolImports ++ st.extraMods.toList)
 
-  let mut sections : Array String := #[]
-  sections := sections.push (String.intercalate "\n" (allImports.map fun m => s!"import {m}"))
-  sections := sections.push s!"\nnamespace {modName}"
-  sections := sections.push "open LojitaCtx.Posix LojitaCtx.Oracle LojitaSys.Component.Spec LojitaSys.Chassis.JsonRpc LojitaSys.Chassis.McpLoop\n"
+  let mut bodySections : Array String := #[]
 
   -- Per-tool MCP schema fragments
   let mut schemaNames : List String := []
@@ -292,18 +290,18 @@ def synthRoleMcpMain (env : Environment) (profileName : String) (role : Reflecte
   for t in role.tools do
     let sn := s!"toolSchema_{sIdx}"
     schemaNames := schemaNames ++ [sn]
-    sections := sections.push s!"private def {sn} : String :=\n  {leanQuote (renderToolSchemaJson t)}\n"
+    bodySections := bodySections.push s!"private def {sn} : String :=\n  {leanQuote (renderToolSchemaJson t)}\n"
     sIdx := sIdx + 1
 
   let schemaListLit := "[" ++ String.intercalate ", " schemaNames ++ "]"
   let toolsPrefix := leanQuote "{\"tools\":["
   let toolsSuffix := leanQuote "]}"
-  sections := sections.push
+  bodySections := bodySections.push
     s!"private def toolsSchemaJson : Bytes :=\n  utf8Bytes ({toolsPrefix} ++ String.intercalate \",\" {schemaListLit} ++ {toolsSuffix})\n"
 
   -- All generated enum, nested struct, and top-level Args decoders
   for d in st.decls do
-    sections := sections.push d
+    bodySections := bodySections.push d
 
   -- Per-tool dispatch leaves
   let mut leafNames : List String := []
@@ -313,19 +311,32 @@ def synthRoleMcpMain (env : Environment) (profileName : String) (role : Reflecte
     let dispatchCtor := match t.kind with
       | .native .. => "dispatchNative"
       | .extCli .. => "dispatchExternalCli"
-    sections := sections.push
+    bodySections := bodySections.push
       s!"private def {leafName} :=\n  {dispatchCtor} {t.declRef.declName} {decFnName}\n"
 
   -- Balanced binary tree dispatcher (`depth = ceil(log2 N) <= 6`)
   let treeExpr := buildBalancedDispatchExpr leafNames
-  sections := sections.push s!"private def rootDispatcher :=\n  {treeExpr}\n"
+  bodySections := bodySections.push s!"private def rootDispatcher :=\n  {treeExpr}\n"
 
   -- Single-line PosixMachine CoreCaps _ UInt32 entry point
-  sections := sections.push
+  bodySections := bodySections.push
     s!"def app :=\n  runAssembledMcpServer {leanQuote serverName} toolsSchemaJson rootDispatcher\n"
-  sections := sections.push s!"end {modName}\n"
 
-  return (modName, entryName, String.intercalate "\n" sections.toList)
+  let importsBlock := String.intercalate "\n" (allImports.map fun m => s!"import {m}")
+  let bodyBlock := String.intercalate "\n" bodySections.toList
+  let contentTag := (LojitaSys.Closure.Sha256.sha256Str (importsBlock ++ "\n" ++ bodyBlock)).take 16
+  let modName := s!"Assembled.{sanitizeIdentSegment role.spec.roleId}_{contentTag}Mcp"
+  let entryName := modName ++ ".app"
+
+  let fullSrc := String.intercalate "\n" [
+    importsBlock,
+    s!"\nnamespace {modName}",
+    "open LojitaCtx.Posix LojitaCtx.Oracle LojitaSys.Component.Spec LojitaSys.Chassis.JsonRpc LojitaSys.Chassis.McpLoop\n",
+    bodyBlock,
+    s!"end {modName}\n"
+  ]
+
+  return (modName, entryName, fullSrc)
 
 /- ## 3. Prompt Monoid & Closure/Role Manifest Synthesis -/
 

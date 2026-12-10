@@ -19,7 +19,7 @@ LOG="$ROOT/.lojita/kerneld-next.log"
 CLI="$ROOT/.lake/build/bin/lojita-kernel-cli"
 
 export LOJITA_MAX_MEM_MB="${LOJITA_MAX_MEM_MB:-32768}"
-export LOJITA_CACHE_CAP="${LOJITA_CACHE_CAP:-32}"
+export LOJITA_CACHE_CAP="${LOJITA_CACHE_CAP:-512}"
 export LOJITA_PRELOAD_MATHLIB="${LOJITA_PRELOAD_MATHLIB:-1}"
 
 mkdir -p "$BUILD_DIR/LojitaDaemonNext" "$ROOT/.lojita" "$CAS"

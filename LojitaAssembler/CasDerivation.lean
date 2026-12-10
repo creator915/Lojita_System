@@ -494,11 +494,19 @@ private def stageAndCaptureClosure (ws sockPath casDir : FilePath)
       (`LojitaSys.Chassis.CodexAdapterMain, "LojitaSys.Chassis.CodexAdapterMain.app", FilePath.mk "bin/adapter-codex"),
       (`LojitaSys.Chassis.MockAdapterMain,  "LojitaSys.Chassis.MockAdapterMain.app",  FilePath.mk "bin/adapter-mock")
     ]
+    let mut chassisTasks : Array (Task (Except IO.Error Bool)) := #[]
     for (modN, entryN, relOut) in chassisBins do
       if (← resolveLocalSource? ws loaded.dynFileMap modN).isSome then
-        if ← buildAndStageWorkspaceBin modN entryN relOut then
-          buildExeCalls := buildExeCalls + 1
+        let t ← IO.asTask (prio := .dedicated) (buildAndStageWorkspaceBin modN entryN relOut)
+        chassisTasks := chassisTasks.push t
+    for t in chassisTasks do
+      if ← IO.ofExcept (← IO.wait t) then
+        buildExeCalls := buildExeCalls + 1
 
+    -- Synthesize all roles first, deduplicate by content-addressed `mcpCacheKey`, and build in parallel!
+    let mut rolePlans : Array (ReflectedRole × FilePath × String) := #[]
+    let mut uniqueBuildTasks : Std.HashMap String (Task (Except IO.Error (ExeSeal × Bool))) := {}
+    let mut uniqueKeysOrder : Array String := #[]
     for role in reflected.roles do
       let rId := role.spec.roleId
       let roleDir := stageDir / "roles" / rId
@@ -518,10 +526,24 @@ private def stageAndCaptureClosure (ws sockPath casDir : FilePath)
       let mcpSha := sha256ByteArray mcpSrc.toUTF8
       let mcpCacheKey := LojitaSys.Closure.Sha256.sha256Str s!"ROLE_MCP_V1|{entryName}|{mcpSha}|{depSnaps}"
       let mcpModRef : ModRef := .inline (toBytes mcpSrc)
-      let (eSeal, wasBuilt) ← getCachedOrBuildExe casDir sockPath mcpCacheKey (roleDepRefs ++ [mcpModRef]) entryName
-      if wasBuilt then
-        buildExeCalls := buildExeCalls + 1
+      if !uniqueBuildTasks.contains mcpCacheKey then
+        let task ← IO.asTask (prio := .dedicated) do
+          getCachedOrBuildExe casDir sockPath mcpCacheKey (roleDepRefs ++ [mcpModRef]) entryName
+        uniqueBuildTasks := uniqueBuildTasks.insert mcpCacheKey task
+        uniqueKeysOrder := uniqueKeysOrder.push mcpCacheKey
+      rolePlans := rolePlans.push (role, roleDir, mcpCacheKey)
 
+    let mut builtSeals : Std.HashMap String ExeSeal := {}
+    for k in uniqueKeysOrder do
+      if let some task := uniqueBuildTasks[k]? then
+        let (eSeal, wasBuilt) ← IO.ofExcept (← IO.wait task)
+        if wasBuilt then
+          buildExeCalls := buildExeCalls + 1
+        builtSeals := builtSeals.insert k eSeal
+
+    for (role, roleDir, mcpCacheKey) in rolePlans do
+      let some eSeal := builtSeals[mcpCacheKey]?
+        | throw (IO.userError s!"INTERNAL_MISSING_ROLE_SEAL: {role.spec.roleId}")
       let blobPath := casDir / "blob" / fromBytes eSeal.binBlobHash
       copyFileWithMode blobPath (roleDir / "mcp-server") 0o755
       IO.FS.writeFile (roleDir / "mcp-server.seal") (formatExeSealKv eSeal)
@@ -617,6 +639,8 @@ private def assembleLoaded (ws sockPath casDir profileFile : FilePath) (profileD
       if dn == modName then none else modRefMap[dn]?
     let mSeal ← kernelCheckModule sockPath depRefs mRef
     modSealMap := modSealMap.insert modName mSeal
+    -- Promote sealed module to compact `.casBlob` ref for all downstream RPCs
+    modRefMap := modRefMap.insert modName (.casBlob mSeal.snapHash)
 
   let some profSeal := modSealMap[loaded.profileModName]?
     | throw (IO.userError s!"MISSING_PROFILE_SEAL: {loaded.profileModName}")
