@@ -126,7 +126,7 @@ private def effectiveReasoningEffort (env : List (Bytes × Bytes)) : Bytes :=
 
 private def effectiveServiceTier (env : List (Bytes × Bytes)) : Bytes :=
   let raw := lowerAsciiBytes (trimBytes (envGet env "LOJITA_SERVICE_TIER"))
-  if raw.isEmpty then utf8Bytes "fast" else raw
+  if raw.isEmpty then utf8Bytes "default" else raw
 
 private def resolveCodexHome (env : List (Bytes × Bytes)) : Bytes :=
   let ch := envGet env "CODEX_HOME"
