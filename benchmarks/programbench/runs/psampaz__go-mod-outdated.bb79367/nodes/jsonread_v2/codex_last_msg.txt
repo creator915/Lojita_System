@@ -1,0 +1,9 @@
+Implemented and kernel-verified `Outdated.JsonRead.next`. Tests passed for the supplied syntax cases, suffix preservation, duplicate keys, raw string spelling, and Unicode replacement. The reader accepts 10,000 nested containers and rejects the 10,001st.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Outdated/JsonRead.lean
+WITNESS=
+LOJITA_RESULT_END

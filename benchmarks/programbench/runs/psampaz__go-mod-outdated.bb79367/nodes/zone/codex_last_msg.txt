@@ -1,0 +1,13 @@
+Implemented and verified `Outdated.Zone.offsetAt` in `src/Outdated/Zone.lean`, with no local dependencies. It returns seconds to add to UTC: UTC+08:00 gives `some 28800`.
+
+The parser handles TZif v1–v4, signed transition times and offsets, and POSIX footers with fixed offsets or explicit DST rules. It returns `none` rather than guessing when required DST rules are missing.
+
+All 42 checks in `src/Outdated/ZoneChecks.lean` passed, including exact transition boundaries and truncated inputs.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Outdated/Zone.lean
+WITNESS=Outdated.Zone.offsetAt
+LOJITA_RESULT_END

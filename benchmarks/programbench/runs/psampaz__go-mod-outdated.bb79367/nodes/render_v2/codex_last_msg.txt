@@ -1,0 +1,9 @@
+Verified `Outdated.Render.render` in `src/Outdated/Render.lean`. Its output matched all seven supplied transcripts byte-for-byte. Both styles return an empty string for zero rows.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Outdated/Render.lean
+WITNESS=
+LOJITA_RESULT_END

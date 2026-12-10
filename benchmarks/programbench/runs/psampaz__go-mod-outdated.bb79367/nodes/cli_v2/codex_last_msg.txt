@@ -1,0 +1,11 @@
+Implemented and verified `Outdated.Cli.parse`. All 42 checks passed, including every supplied transcript, exact stderr formatting with caller-provided `argv0`, and positional stopping behavior.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Outdated/Cli.lean
+WITNESS=
+LOJITA_RESULT_END
+```

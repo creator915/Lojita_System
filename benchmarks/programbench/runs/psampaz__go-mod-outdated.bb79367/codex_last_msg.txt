@@ -1,0 +1,22 @@
+Implemented and kernel-verified `Outdated.Main.app` in pure Lean 4. The sealed static ELF is staged at `.node/testbed/executable`.
+
+All 470 differential tests matched the reference exit code. Stdout and stderr matched byte-for-byte in 453 cases; the remaining differences were executable paths, a clock tick, or elided native Go traceback addresses and arguments.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Outdated/Main.lean
+WITNESS=
+DEP=src/Outdated/Types.lean
+DEP=src/Outdated/JsonRead.lean
+DEP=src/Outdated/Time.lean
+DEP=src/Outdated/Zone.lean
+DEP=src/Outdated/Cli.lean
+DEP=src/Outdated/Decode.lean
+DEP=src/Outdated/Report.lean
+DEP=src/Outdated/WidthData.lean
+DEP=src/Outdated/Width.lean
+DEP=src/Outdated/Render.lean
+DEP=src/Outdated/Driver.lean
+LOJITA_RESULT_END

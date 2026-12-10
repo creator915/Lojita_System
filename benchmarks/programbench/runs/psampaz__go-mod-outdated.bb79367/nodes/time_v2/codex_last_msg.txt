@@ -1,0 +1,9 @@
+Implemented `parseTime` and `logStamp` in `src/Outdated/Time.lean` with no local dependencies. Kernel verification passed, and all 16 supplied transcript cases matched. Additional checks covered pre-epoch timestamps, long fractions, and Gregorian leap-year boundaries.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Outdated/Time.lean
+WITNESS=
+LOJITA_RESULT_END
