@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **4**
+- Completed records: **5**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -8,3 +8,4 @@
 | `cmatsuoka__figlet.202a0a8` | T0 | DONE | 96.8% (1011/1044) | 2009s / 80s |  |
 | `wfxr__csview.8ac4de0` | T0 | DONE | 99.1% (345/348) | 1249s / 44s |  |
 | `psampaz__go-mod-outdated.bb79367` | T1 | DONE | 97.6% (334/342) | 1259s / 120s |  |
+| `wfxr__code-minimap.0ddeea5` | T1 | DONE | 99.4% (367/369) | 1289s / 43s |  |

@@ -1,0 +1,20 @@
+Implemented the minimap CLI in pure Lean 4 and sealed the static ELF at `.node/testbed/executable`. The final build matched the oracle in all 1,074 regression cases, normalizing process IDs in panic diagnostics.
+
+Binary seal: `5928ac4a36c5b9265680349a41628cf97a43a549f1ac63367a3597675e169388`
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Minimap/Main.lean
+WITNESS=
+DEP=src/Minimap/Types.lean
+DEP=src/Minimap/Decode.lean
+DEP=src/Minimap/Rows.lean
+DEP=src/Minimap/Completions.lean
+DEP=src/Minimap/Numbers.lean
+DEP=src/Minimap/Display.lean
+DEP=src/Minimap/Cli.lean
+DEP=src/Minimap/Raster.lean
+DEP=src/Minimap/Driver.lean
+LOJITA_RESULT_END

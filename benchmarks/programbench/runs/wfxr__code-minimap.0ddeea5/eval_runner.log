@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 10 files:   0%|          | 0/10 [00:00<?, ?it/s][AFetching 10 files: 100%|██████████| 10/10 [00:00<00:00, 1840.17it/s]
+Evaluating: 100%|█████████████████████████████████████████████████████| 1/1 [00:42<00:00, 42.31s/it]                                                                                                    
+               Evaluation Summary               
+ Instance                    Score  Comment     
+ wfxr__code-minimap.0ddeea5     99  313 tests   
+ Average                        99  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

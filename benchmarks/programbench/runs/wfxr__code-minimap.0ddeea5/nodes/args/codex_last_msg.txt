@@ -1,0 +1,10 @@
+Verified `Minimap.Cli.parse` against the unchanged `Minimap.Types`. Closed evaluation matched all 232 new probes and preserved the results of all 50 original transcripts.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Minimap/Cli.lean
+WITNESS=Minimap.Cli.parse
+DEP=src/Minimap/Types.lean
+LOJITA_RESULT_END

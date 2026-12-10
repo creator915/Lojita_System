@@ -1,0 +1,13 @@
+`Minimap.Numbers.parseScale` verified standalone without IO or Mathlib. It accepts the [Rust `f64::from_str` grammar](https://doc.rust-lang.org/std/primitive.f64.html#method.from_str), preserves signed zero, and rounds directly to binary64 using ties-to-even.
+
+`eval_closed` passed syntax and rounding edge cases, including exact underflow and overflow boundaries. All 128 differential comparisons matched.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Minimap/Numbers.lean
+WITNESS=Minimap.Numbers.parseScale
+LOJITA_RESULT_END
+```

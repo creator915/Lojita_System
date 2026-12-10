@@ -1,0 +1,10 @@
+Implemented and verified `Minimap.Raster.render`. All 22 closed evaluation cases passed, including the supplied oracle examples. A positive-infinite horizontal scale yields zero dot width because it has no finite extent.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Minimap/Raster.lean
+WITNESS=Minimap.Raster.render
+DEP=src/Minimap/Types.lean
+LOJITA_RESULT_END
