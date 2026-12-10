@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 13 files:   0%|          | 0/13 [00:00<?, ?it/s][AFetching 13 files: 100%|██████████| 13/13 [00:00<00:00, 2890.94it/s]
+Evaluating: 100%|█████████████████████████████████████████████████████| 1/1 [01:15<00:00, 75.08s/it]                                                                                                    
+             Evaluation Summary              
+ Instance                 Score  Comment     
+ sharkdp__pastel.b60e899     99  1114 tests  
+ Average                     99  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

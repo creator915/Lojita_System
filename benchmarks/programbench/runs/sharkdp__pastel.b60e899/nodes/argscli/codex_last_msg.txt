@@ -1,0 +1,11 @@
+Implemented and verified `Pastel.Cli.parse`. It preserves raw positional arguments, records supplied options under canonical names, and leaves runtime numeric validation to the parent. The final parser matched the oracle on 1,094 mixed-token and edge-case tests.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Pastel/Cli.lean
+WITNESS=Pastel.Cli.parse
+LOJITA_RESULT_END
+```

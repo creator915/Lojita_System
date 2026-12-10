@@ -1,0 +1,28 @@
+Implemented and kernel-verified `Pastel.Main.app` in pure Lean 4. The static ELF is staged at `.node/testbed/executable` with its `.seal`.
+
+The final differential suite matched the oracle’s stdout, stderr, and exit status in all 190 deterministic cases. Random generation was tested separately. The picker’s no-tool path was verified; live graphical selection was not exercised.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Pastel/Main.lean
+WITNESS=
+DEP=src/Pastel/Core.lean
+DEP=src/Pastel/Args.lean
+DEP=src/Pastel/Help.lean
+DEP=src/Pastel/Names.lean
+DEP=src/Pastel/PickTool.lean
+DEP=src/Pastel/Runtime.lean
+DEP=src/Pastel/Panels.lean
+DEP=src/Pastel/View.lean
+DEP=src/Pastel/SpacesImpl.lean
+DEP=src/Pastel/Parser.lean
+DEP=src/Pastel/Format.lean
+DEP=src/Pastel/Transform.lean
+DEP=src/Pastel/Generate.lean
+DEP=src/Pastel/Commands.lean
+DEP=src/Pastel/Cli.lean
+LOJITA_RESULT_END
+```

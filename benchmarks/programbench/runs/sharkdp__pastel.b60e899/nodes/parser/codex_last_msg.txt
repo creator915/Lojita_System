@@ -1,0 +1,9 @@
+Implemented and kernel-verified `Pastel.Parser.parse` in `src/Pastel/Parser.lean`. The final 216-case regression set matched the reference oracle with no differences. Sent the complete verified source to the parent in checkpoint `SOURCE1`.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Pastel/Parser.lean
+WITNESS=Pastel.Parser.parse
+LOJITA_RESULT_END

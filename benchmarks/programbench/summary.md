@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **28**
+- Completed records: **29**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -32,3 +32,4 @@
 | `sstadick__hck.b66c751` | T1 | DONE | 99.2% (877/884) | 3060s / 69s |  |
 | `brocode__fblog.3b54330` | T1 | DONE | 99.3% (1120/1127) | 1625s / 82s |  |
 | `nikoladucak__caps-log.2cf2d1e` | T1 | FAILED | 0.0% (0/0) | 1550s / 1800s | EVAL_NO_JSON_RC_124 |
+| `sharkdp__pastel.b60e899` | T1 | DONE | 99.2% (1247/1256) | 1571s / 76s |  |

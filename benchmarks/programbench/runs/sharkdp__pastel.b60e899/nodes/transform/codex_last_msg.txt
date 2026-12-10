@@ -1,0 +1,13 @@
+Implemented and verified `src/Pastel/Transform.lean`. The complete source was sent to the parent in the final `SOURCE1` checkpoint.
+
+HSL edits clamp saturation and lightness and preserve alpha. `textcolor` and `to-gray` return opaque colors. `mix` clamps the fraction of the base color and interpolates alpha. The caller must validate profile, property, and space names, and reject gradients with fewer than two stops or fewer than two output colors.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Pastel/Transform.lean
+WITNESS=Pastel.Transform.change
+LOJITA_RESULT_END
+```

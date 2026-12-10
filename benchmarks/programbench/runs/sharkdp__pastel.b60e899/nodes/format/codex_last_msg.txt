@@ -1,0 +1,11 @@
+Implemented all 38 format types and exported `Pastel.Format.ansi8`. Kernel verification passed, and the complete source was sent in checkpoint `SOURCE1`.
+
+Oracle comparisons matched all 256 grayscale ANSI mappings, 320 translucent HSL samples across ten formats, and 300 CMYK rounding cases.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Pastel/Format.lean
+WITNESS=Pastel.Format.format
+LOJITA_RESULT_END
