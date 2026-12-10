@@ -1,9 +1,0 @@
-Implemented and kernel-verified `Elfcat.Parser.parse`. All 26 closed tests passed, covering both ELF classes and byte orders, header ordering, raw PT_NOTE data and padding, and deterministic errors for truncated inputs. The full verified source was sent in two checkpoints.
-
-LOJITA_RESULT_BEGIN
-STATUS=OK
-ROLE=solve
-NODE_ROLE=leaf_closed
-FILE=src/Elfcat/Parser.lean
-WITNESS=Elfcat.Parser.parse
-LOJITA_RESULT_END

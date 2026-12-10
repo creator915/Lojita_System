@@ -39,3 +39,4 @@
 {"iid":"riquito__tuc.16fb471","tier":1,"status":"DONE","score_pct":"98.3","passed":1228,"total":1249,"solve_sec":2873,"eval_sec":67,"error_code":"","note":"main=Tuc.Main mods=22"}
 {"iid":"epistates__treemd.825c6dd","tier":1,"status":"DONE","score_pct":"88.1","passed":1726,"total":1958,"solve_sec":3032,"eval_sec":1457,"error_code":"","note":"main=Tmd.Main mods=23"}
 {"iid":"sharkdp__hyperfine.327d5f4","tier":2,"status":"DONE","score_pct":"93.2","passed":278,"total":298,"solve_sec":1882,"eval_sec":196,"error_code":"","note":"main=Fine.Main mods=17"}
+{"iid":"rbakbashev__elfcat.52f8cc7","tier":1,"status":"DONE","score_pct":"98.6","passed":637,"total":646,"solve_sec":1434,"eval_sec":33,"error_code":"","note":"main=Elfcat.Main mods=8"}

@@ -1,11 +1,14 @@
-Implemented and verified `Elfcat.Dump.render`. Both full samples and the NOTE/NOBITS tail matched exactly, including tag order and newlines.
+Implemented and kernel-verified `Elfcat.Dump.dump` in `src/Elfcat/Dump.lean`. All four complete samples matched byte-for-byte, including indentation and final newlines. The overlapping-note fragment also matched. Escaping checks passed for all 256 byte values and for HTML metacharacters in the magic field.
 
-Each visible range needs only two index updates, and rendering visits each byte once. A 1 MiB input with 4,096 overlapping segments produced the expected 5,945,625 output bytes. The full source was sent in three checkpoints.
+Unsampled cases to diff:
+- A segment starting at offset zero is omitted even if it covers only part of the file. NULL and NOBITS payloads are also omitted.
+- Header and table spans use declared sizes and clip at EOF.
+- Crossing spans close and reopen to preserve valid nesting; identical note ranges render once.
 
 LOJITA_RESULT_BEGIN
 STATUS=OK
 ROLE=solve
-NODE_ROLE=leaf_closed
+NODE_ROLE=leaf_workbench
 FILE=src/Elfcat/Dump.lean
-WITNESS=
+WITNESS=Elfcat.Dump.dump
 LOJITA_RESULT_END

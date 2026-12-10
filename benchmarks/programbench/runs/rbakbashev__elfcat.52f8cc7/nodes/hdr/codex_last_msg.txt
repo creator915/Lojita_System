@@ -1,0 +1,14 @@
+Implemented and kernel-verified `Elfcat.Summary.summary` in `src/Elfcat/Summary.lean`. All five tables matched byte-for-byte, including indentation and final newline. All 30 field-mapping tuples matched. Filename escaping and nonzero header counts and offsets also passed checks.
+
+Cases to diff against the reference:
+- `identVersion = 1, version = 2` produces no version warning; the renderer uses `identVersion`.
+- Unlisted codes use numeric fallbacks. For example, type `0xff01` renders as `Unknown 65281`.
+- Size rounding uses ties-to-even: 1280 bytes renders as `1.2 KiB (1280 B)`. At 1048576 bytes, the unit changes to `1.0 MiB (1048576 B)`.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Elfcat/Summary.lean
+WITNESS=Elfcat.Summary.summary
+LOJITA_RESULT_END

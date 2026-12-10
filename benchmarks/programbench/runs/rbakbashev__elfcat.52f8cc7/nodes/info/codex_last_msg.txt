@@ -1,0 +1,11 @@
+Implemented and verified `Elfcat.Tables.tables` in `src/Elfcat/Tables.lean` using the shared types. Both complete samples matched byte-for-byte, including indentation and final newline. All supplied variation rows matched. Escaping and out-of-bounds checks also passed.
+
+Remaining diff targets are cases the samples don’t settle: unlisted type and flag names, spacing before `Interpreter:`, multiple or non-build-ID notes, and malformed string tables. Generic notes use `Description:`, and unterminated strings stop at the section boundary.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Elfcat/Tables.lean
+WITNESS=Elfcat.Tables.tables
+LOJITA_RESULT_END
