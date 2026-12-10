@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **9**
+- Completed records: **10**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -13,3 +13,4 @@
 | `tomnomnom__gron.88a6234` | T1 | DONE | 96.1% (224/233) | 1453s / 105s |  |
 | `ecumene__rust-sloth.051c559` | T1 | DONE | 95.8% (435/454) | 1532s / 139s |  |
 | `mfridman__tparse.2416b4b` | T1 | DONE | 94.4% (525/556) | 1624s / 75s |  |
+| `altdesktop__i3-style.f93821b` | T1 | DONE | 66.6% (500/750) | 1113s / 294s |  |

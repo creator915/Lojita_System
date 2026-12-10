@@ -1,0 +1,25 @@
+Built and sealed the static Lean executable at `.node/testbed/executable`.
+
+All 1,541 CLI comparisons produced behavior observed from the oracle. All three supplied config fixtures matched, and a native integration test confirmed that failed validation leaves the destination unchanged.
+
+The oracle lacks `i3`, so successful apply, export, and reload paths were tested with a local validator fixture. Built-in palettes other than `solarized` and `purple` are reconstructions, not verified exact matches.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/I3Style/Main.lean
+WITNESS=
+DEP=src/I3Style/Types.lean
+DEP=src/I3Style/Cli.lean
+DEP=src/I3Style/ConfigSyntax.lean
+DEP=src/I3Style/Config.lean
+DEP=src/I3Style/ThemeSyntax.lean
+DEP=src/I3Style/ThemeYaml.lean
+DEP=src/I3Style/ThemeCodec.lean
+DEP=src/I3Style/ThemePalettes.lean
+DEP=src/I3Style/Platform.lean
+DEP=src/I3Style/Validator.lean
+DEP=src/I3Style/Effects.lean
+DEP=src/I3Style/Application.lean
+LOJITA_RESULT_END

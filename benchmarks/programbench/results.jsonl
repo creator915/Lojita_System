@@ -7,3 +7,4 @@
 {"iid":"tomnomnom__gron.88a6234","tier":1,"status":"DONE","score_pct":"96.1","passed":224,"total":233,"solve_sec":1453,"eval_sec":105,"error_code":"","note":"main=Gron.Main mods=13"}
 {"iid":"ecumene__rust-sloth.051c559","tier":1,"status":"DONE","score_pct":"95.8","passed":435,"total":454,"solve_sec":1532,"eval_sec":139,"error_code":"","note":"main=Sloth.Main mods=13"}
 {"iid":"mfridman__tparse.2416b4b","tier":1,"status":"DONE","score_pct":"94.4","passed":525,"total":556,"solve_sec":1624,"eval_sec":75,"error_code":"","note":"main=Tparse.Main mods=14"}
+{"iid":"altdesktop__i3-style.f93821b","tier":1,"status":"DONE","score_pct":"66.6","passed":500,"total":750,"solve_sec":1113,"eval_sec":294,"error_code":"","note":"main=I3Style.Main mods=13"}

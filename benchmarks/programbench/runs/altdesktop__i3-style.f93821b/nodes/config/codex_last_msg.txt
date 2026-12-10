@@ -1,0 +1,15 @@
+Implemented and kernel-verified `I3Style.Config.applyTheme` and `I3Style.Config.extract`. All three fixture outputs matched byte-for-byte on reconstructed inputs, and reapplication was idempotent across 84 config/theme pairs.
+
+Applying a theme updates every bar. When extracting from bars with conflicting settings, the last value wins per key.
+
+Exact source was sent in six numbered checkpoints. `Types.lean` is unchanged.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/I3Style/Config.lean
+WITNESS=I3Style.Config.applyTheme
+DEP=src/I3Style/Types.lean
+DEP=src/I3Style/ConfigSyntax.lean
+LOJITA_RESULT_END

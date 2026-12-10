@@ -1,0 +1,18 @@
+Implemented and verified `I3Style.Themes.builtin`, `decode`, and `encode`. All 19 listed themes round-trip through the YAML codec. Solarized and purple match every supplied fixture directive, including purple’s trailing spaces; a custom YAML input reproduces the testtheme fixture.
+
+The other 17 palettes are reconstructions, not oracle-verified matches. All source files were sent in numbered checkpoints.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/I3Style/Themes.lean
+WITNESS=I3Style.Themes.builtin
+DEP=src/I3Style/Types.lean
+DEP=src/I3Style/ThemeSyntax.lean
+DEP=src/I3Style/ThemeYaml.lean
+DEP=src/I3Style/ThemeCodec.lean
+DEP=src/I3Style/ThemePalettes.lean
+LOJITA_RESULT_END
+```
