@@ -1,0 +1,16 @@
+Implemented and verified `RunKit.Repl.repl lang canonical detect runPlan batch` in `src/RunKit/Repl.lean`.
+
+An explicit native language starts immediately with inherited terminal I/O and fixed executable arguments—no wrapper shell. With no language specified, Enter selects persistent Python. The selector also accepts a language name or `:auto` for per-line detection. In line mode, `:lang NAME` switches sessions and `:line NAME` runs each line independently.
+
+`RunKit.Repl.repl_native_observe` proves that an explicit native session has the same finite POSIX observations and exit status as `runPlan`. Simulated transcripts checked terminal handoff without consuming typeahead, language switching, EOF, and I/O failures.
+
+**Limits:** No live TTY test was available. The caller must provide a blocking foreground terminal and perform PATH lookup. Native support depends on installed interpreters; Perl uses its debugger. Line mode has no cross-line state.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/RunKit/Repl.lean
+WITNESS=RunKit.Repl.repl
+DEP=src/RunKit/Types.lean
+LOJITA_RESULT_END

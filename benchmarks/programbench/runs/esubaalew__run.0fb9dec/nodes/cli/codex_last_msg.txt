@@ -1,0 +1,10 @@
+Implemented and verified `RunKit.Cli.parse`. Extensions classify files without setting `Request.lang`. All 75 parser-action checks passed, covering the 62 supplied examples and 13 additional edge cases.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/RunKit/Cli.lean
+WITNESS=RunKit.Cli.parse
+DEP=src/RunKit/Types.lean
+LOJITA_RESULT_END

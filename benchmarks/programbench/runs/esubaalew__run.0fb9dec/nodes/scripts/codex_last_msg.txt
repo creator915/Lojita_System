@@ -1,0 +1,10 @@
+Implemented and kernel-verified `RunKit.Scripts.plan` for all 13 languages using direct interpreter argv, without shell glue. All 46 in-memory plan checks passed, covering stdin handling, Perl’s path behavior, and the supplied missing-runtime diagnostics. No live interpreters were invoked.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/RunKit/Scripts.lean
+WITNESS=RunKit.Scripts.plan
+DEP=src/RunKit/Types.lean
+LOJITA_RESULT_END
