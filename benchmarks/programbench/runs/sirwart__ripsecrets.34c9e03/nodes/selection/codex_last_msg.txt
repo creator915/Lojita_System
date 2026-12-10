@@ -1,0 +1,18 @@
+Implemented and verified `Rip.Filter.values` in `src/Rip/Filter.lean`. Lean matched the oracle on **8,800/8,800 synthetic cases**, including 1,000 near the decision threshold, and passed all 54 parent fixtures.
+
+Only the lowest-numbered participating inner capture is tested for randomness. URL passwords and assignment values use the same test; whole matches without an inner capture bypass it. At 16 bytes, hex and uppercase-alphanumeric captures switch to specialized models. The general model also scores adjacent byte pairs. Captures over 170 UTF-8 bytes pass.
+
+One correction: the pragma is checked **after the first selected span**. With `ZZ-(foo)`, `pragma: allowlist secret ZZ-foo` reports `foo`; `ZZ-foo pragma: allowlist secret` does not.
+
+These are empirical compatibility results, not a proof of oracle equivalence. Exact ignores were tested in memory; ignore-file loading and empty subgroup matches were not probed.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+DEP=src/Rip/Filter.lean
+WITNESS=Solution.values
+LOJITA_RESULT_END
+```

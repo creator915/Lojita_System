@@ -1,0 +1,29 @@
+Built and kernel-verified the pure Lean 4 scanner. The static ELF and its seal are staged at `.node/testbed/executable` and `.node/testbed/executable.seal`.
+
+The final binary matched the oracle’s stdout, stderr, and exit code on **121 differential cases**. Eleven directory checks also passed when compared without inter-file ordering, as did fresh and duplicate pre-commit installation checks.
+
+Known compatibility limits: malformed UTF-8 lines are skipped, and some uncommon Unicode regex properties, such as `Age`, are unsupported.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Rip/Main.lean
+WITNESS=
+DEP=src/Rip/Types.lean
+DEP=src/Rip/Platform.lean
+DEP=src/Rip/Properties.lean
+DEP=src/Rip/CharSet.lean
+DEP=src/Rip/Parser.lean
+DEP=src/Rip/Matcher.lean
+DEP=src/Rip/Plan.lean
+DEP=src/Rip/Rules.lean
+DEP=src/Rip/Filter.lean
+DEP=src/Rip/Cli.lean
+DEP=src/Rip/Ignore.lean
+DEP=src/Rip/Walk.lean
+DEP=src/Rip/Files.lean
+DEP=src/Rip/Install.lean
+LOJITA_RESULT_END
+```

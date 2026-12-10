@@ -1,0 +1,14 @@
+Implemented and kernel-verified `Rip.Walk.collect` in `src/Rip/Walk.lean`. It depends on `src/Rip/Types.lean` and `src/Rip/Ignore.lean`. Complete sources were sent by checkpoint.
+
+Closed POSIX tests covered recursive ignore rules, strict explicit paths, symlinks, `/dev/stdin`, missing paths, and interrupted reads. Only ignore files were opened for content, and no descriptors leaked.
+
+No black-box oracle was mounted. The walk preserves native directory-entry order, skips hidden descendants unless explicitly unignored, and applies `.gitignore` only inside a repository. Non-UTF-8 entry names are skipped because the interface requires `String`.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Rip/Walk.lean
+WITNESS=Rip.Walk.collect
+DEP=src/Rip/Ignore.lean
+LOJITA_RESULT_END

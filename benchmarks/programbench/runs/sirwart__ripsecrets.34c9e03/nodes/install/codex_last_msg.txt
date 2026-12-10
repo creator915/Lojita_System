@@ -1,0 +1,17 @@
+Implemented and verified `Rip.Install.run` in `src/Rip/Install.lean`.
+
+Sealed tests matched the reference for conflict precedence, missing `.git`, silent installation, and duplicate detection. A new hook contained the exact 77-byte command with mode `0744`; appending preserved existing content and permissions. The installer refuses symlinked Git or hook entries and never invokes a shell.
+
+The controlled fixture path was reported to the parent. Test-only fixture sources were removed.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.install
+DEP=src/Rip/Types.lean
+DEP=src/Rip/Install.lean
+LOJITA_RESULT_END
+```

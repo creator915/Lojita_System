@@ -1,0 +1,11 @@
+Implemented and kernel-verified `src/Rip/Matcher.lean`. The matcher uses ordered Thompson instructions with memoized search across unanchored restarts. `Rip.Matcher.compile_size` proves the compiled instruction count is at most 32,768. Oversized counts use an ordered span-table fallback rather than silently dropping alternatives; this can use more memory than the ordinary NFA path.
+
+`src/Rip/MatcherTests.lean` verified and all tests passed, including capture priority, nullable loops, Unicode offsets, huge counts, and a failed `+://` scan over 65,536 letters. The only project dependency is `Rip.Types`. Complete matcher and test sources were sent by checkpoint.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Rip/Matcher.lean
+WITNESS=Rip.Matcher.findAll
+LOJITA_RESULT_END

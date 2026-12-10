@@ -1,0 +1,9 @@
+Implemented and kernel-verified `Rip.Cli.parse` in `src/Rip/Cli.lean`. All 73 help, version, and error cases matched the oracle byte-for-byte. Ten successful parse cases confirmed flag values, argument order, and empty-path handling.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Rip/Cli.lean
+WITNESS=Rip.Cli.parse
+LOJITA_RESULT_END

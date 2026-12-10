@@ -1,0 +1,15 @@
+Updated and kernel-verified `Rip.Parser` and `Rip.CharSet`. The requested byte-mode patterns now compile using whole-scalar approximations. Quantifier padding, bracket and hex error spans, the unknown-boundary diagnostic, and `(?)` now match the supplied cases.
+
+All 34 closed regression checks passed. `Types` is unchanged; duplicate secondary carets remain the renderer’s responsibility. The verified files are ready for integration, and their seals were checkpointed.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Rip/Parser.lean
+WITNESS=Rip.Parser.parse
+DEP=src/Rip/Types.lean
+DEP=src/Rip/CharSet.lean
+LOJITA_RESULT_END
+```
