@@ -1,0 +1,19 @@
+Verified `src/Elfcat/Dump.lean`, exporting `Elfcat.Dump.chunk` with only `Elfcat.Types` as a dependency. The complete renderer and test sources were sent to the parent via checkpoints.
+
+Rows concatenate directly, with no wrapper, newline, or padding. For example:
+
+```html
+<div class="hex-row" data-off="16"><span class="address">00000010</span> <span class="hex">3c 00</span> <span class="ascii">&lt;.</span></div>
+```
+
+`data-off` is decimal. Byte `i` starts at character `3*i` in `.hex` and character `i` in decoded `.ascii` text. Use `white-space: pre` to preserve printable spaces. The exclusive stop clamps to EOF; empty intervals and unaligned starts produce no rows.
+
+All nine checks in `src/Elfcat/DumpChecks.lean` passed. Closed evaluation took 0.69 s for 256 KiB and 1.94 s for 1 MiB, including tool overhead.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Elfcat/Dump.lean
+WITNESS=Elfcat.Dump.chunk
+LOJITA_RESULT_END

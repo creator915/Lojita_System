@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **10**
+- Completed records: **11**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -14,3 +14,4 @@
 | `ecumene__rust-sloth.051c559` | T1 | DONE | 95.8% (435/454) | 1532s / 139s |  |
 | `mfridman__tparse.2416b4b` | T1 | DONE | 94.4% (525/556) | 1624s / 75s |  |
 | `altdesktop__i3-style.f93821b` | T1 | DONE | 66.6% (500/750) | 1113s / 294s |  |
+| `rbakbashev__elfcat.52f8cc7` | T1 | DONE | 48.4% (313/646) | 1163s / 940s |  |

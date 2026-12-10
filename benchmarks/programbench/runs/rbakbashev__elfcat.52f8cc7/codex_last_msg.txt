@@ -1,0 +1,20 @@
+Verified `Elfcat.Main.app` and sealed the static executable at `.node/testbed/executable`.
+
+The final 71-case CLI suite matched the oracle’s stdout, stderr, and exit codes. Independent report checks confirmed byte-accurate hexdumps, valid ranges and links, HTML escaping, and interactive navigation. Byte-for-byte HTML parity was not verified because the oracle does not expose its generated reports. Invalid header sizes produce a diagnostic rather than a panic.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Elfcat/Main.lean
+WITNESS=
+DEP=src/Elfcat/Types.lean
+DEP=src/Elfcat/Cli.lean
+DEP=src/Elfcat/Driver.lean
+DEP=src/Elfcat/Parser.lean
+DEP=src/Elfcat/Dump.lean
+DEP=src/Elfcat/Layout.lean
+DEP=src/Elfcat/Page.lean
+DEP=src/Elfcat/Tables.lean
+DEP=src/Elfcat/Contents.lean
+LOJITA_RESULT_END
