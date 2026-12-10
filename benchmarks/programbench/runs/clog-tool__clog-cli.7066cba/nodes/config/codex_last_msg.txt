@@ -1,0 +1,12 @@
+Updated and kernel-verified `Clog.Config.applyConfig` without changing its interface. The parser now matches the supplied enum, BOM, control-character, date/time, and duplicate-key cases. Repeated section headings keep the last alias list, but an invalid earlier list still causes an error.
+
+All 210 configuration checks passed. The final checkpoint was sent.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Clog/Config.lean
+WITNESS=Clog.Config.applyConfig
+DEP=src/Clog/Types.lean
+LOJITA_RESULT_END

@@ -1,0 +1,12 @@
+Refined `Clog.Cli.parse` without changing its interface or dependency. All 41 new oracle responses matched byte-for-byte, and all 30 earlier cases plus 12 additional checks passed. The module is verified and the checkpoint was pushed.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Clog/Cli.lean
+WITNESS=Clog.Cli.parse
+DEP=src/Clog/Types.lean
+LOJITA_RESULT_END
+```

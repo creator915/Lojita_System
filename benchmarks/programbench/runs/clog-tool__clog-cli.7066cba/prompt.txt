@@ -1,0 +1,83 @@
+# ProgramBench Cleanroom Task: `clog-tool__clog-cli.7066cba`
+
+Build a complete, from-scratch cleanroom implementation of `clog-tool__clog-cli.7066cba` in **pure Lean 4 `Ownership` / `LojitaCtx.Posix.PolyOp`** (`PosixMachine CoreCaps _ UInt32`), verified via `lojita_verify_mod` and compiled into a standalone static Linux ELF via `lojita_seal_deliverable` (staged at `.node/testbed/executable` with its `.seal`).
+
+## Cleanroom Reference Material (Read-Only)
+- `spec/docs/README.md`
+- `spec/docs/changelog.md`
+- `spec/docs/LICENSE`
+- **Execute-only black-box oracle (`lojita_probe_ref_oracle`)**: Wraps the compiled reference binary. Treat it strictly as a black-box behavioral oracle — probe it liberally across flags, stdin/files, edge cases, malformed inputs, stdout, stderr, and exit codes to discover exact behavior.
+
+## Reference CLI `--help` Snapshot (from black-box oracle)
+```text
+a conventional changelog for the rest of us
+
+Usage: executable [OPTIONS]
+
+Options:
+  -r, --repository <URL>  Repository used for generating commit and issue links (without the .git,
+                          e.g. https://github.com/thoughtram/clog)
+  -f, --from <COMMIT>     e.g. 12a8546
+  -T, --format <STR>      The output format, defaults to markdown [default: markdown] [possible
+                          values: markdown, json]
+  -M, --major             Increment major version by one (Sets minor and patch to 0)
+  -g, --git-dir <PATH>    Local .git directory (defaults to "$(pwd)/.git")
+  -w, --work-tree <PATH>  Local working tree of the git project (defaults to "$(pwd)")
+  -m, --minor             Increment minor version by one (Sets patch to 0)
+  -p, --patch             Increment patch version by one
+  -s, --subtitle <STR>    
+  -t, --to <COMMIT>       e.g. 8057684 [default: HEAD]
+  -o, --outfile <PATH>    Where to write the changelog (Defaults to stdout when omitted)
+  -c, --config <COMMIT>   The Clog Configuration TOML file to use [default: .clog.toml]
+  -i, --infile <PATH>     A changelog to append to, but *NOT* write to (Useful in conjunction with
+                          --outfile)
+      --setversion <VER>  e.g. 1.0.1
+  -F, --from-latest-tag   use latest tag as start (instead of --from)
+  -l, --link-style <STR>  The style of repository link to generate [default: github] [possible
+                          values: github, gitlab, stash, cgit]
+  -C, --changelog <PATH>  A previous changelog to prepend new changes to (this is like using the
+                          same file for both --infile and --outfile and should not be used in
+                          conjunction with either)
+  -h, --help              Print help
+  -V, --version           Print version
+
+
+If your .git directory is a child of your project directory (most common, such as /myproject/.git)
+AND not in the current working directory (i.e you need to use --work-tree or --git-dir) you only
+need to specify either the --work-tree (i.e. /myproject) OR --git-dir (i.e. /myproject/.git), you
+don't need to use both.
+
+If using the --config to specify a clog configuration TOML file NOT in the current working directory
+(meaning you need to use --work-tree or --git-dir) AND the TOML file is inside your project
+directory (i.e. /myproject/.clog.toml) you do not need to use --work-tree or --git-dir.
+
+```
+
+## Engineering & Architectural Requirements
+1. **100% Pure Lean 4 `Ownership` / Frozen POSIX IO** (zero `sorry`, zero `partial`, zero `unsafe`, zero `IO.*`, zero shell):
+   - Inspect `LojitaCtx/Posix/PolyOp.lean`, `LojitaCtx/Io/Buf.lean`, `LojitaCtx/Io/FsLib.lean`, and `Ownership/PosixFunctor.lean` via `lojita_read_file` as needed.
+   - **Important `lojita-kerneld` Lean 4 tip**: On nested/mutually recursive AST inductive types, attach `deriving Inhabited` and do NOT attach `deriving BEq` (Lean's auto-derived `BEq` on nested inductives emits `._unsafe_rec`, which `lojita-kerneld` rejects as `UNSAFE_VIOLATION`). Write explicit structural equality functions instead.
+   - Keep all deliverable modules under `src/` free of `Mathlib.*` so `lojita_seal_deliverable` links a slim (`~7-9 MB`) static Linux ELF quickly.
+   - Put all modules in a clean namespace under `src/<Pkg>/...` (for example `src/App/Types.lean`, ..., `src/App/Main.lean` exporting `def app := ... : PosixMachine CoreCaps _ UInt32`).
+   - **Do NOT create `src/Main.lean`**: the submission packager generates `src/Main.lean` wrapping your `<Pkg>.Main.app` automatically.
+
+2. **Parallel Fractal Decomposition & Milestone Checkpoints**:
+   - Once shared core types verify, use `lojita_node_spawn` + `lojita_node_wait` / `lojita_node_poll` to fan out independent modules concurrently across `nodes/<submod>` (`leaf_closed` or `leaf_workbench`).
+   - Push periodic progress milestones via `lojita_report_checkpoint` whenever a major module verifies or a differential test milestone passes.
+
+3. **Build Early, Seal, & Differentially Verify**:
+   - Build and seal `.node/testbed/executable` via `lojita_seal_deliverable(mainFile="src/<Pkg>/Main.lean", entry="<Pkg>.Main.app", outRel="executable", deps=[...])`.
+   - Run thorough differential tests comparing `lojita_test_sealed_exe` against `lojita_probe_ref_oracle` on normal, boundary, error, and flag-combination cases until stdout, stderr, and exit codes match faithfully.
+
+4. **Mandatory Final Output Receipt**:
+   - List every local `src/...` dependency module in topological order as `DEP=...`, and set `FILE=src/<Pkg>/Main.lean`:
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/<Pkg>/Main.lean
+WITNESS=
+DEP=src/<Pkg>/Types.lean
+LOJITA_RESULT_END
+```

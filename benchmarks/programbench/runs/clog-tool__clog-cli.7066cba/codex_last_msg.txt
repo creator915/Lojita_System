@@ -1,0 +1,20 @@
+Verified `Clog.Main.app` and sealed the static ELF at `.node/testbed/executable`. It invokes Git directly without a shell.
+
+All 175 final differential tests passed after normalizing elapsed times and process IDs. Seven file-output scenarios also matched the reference byte-for-byte.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Clog/Main.lean
+WITNESS=
+DEP=src/Clog/Types.lean
+DEP=src/Clog/Platform.lean
+DEP=src/Clog/Effects.lean
+DEP=src/Clog/History.lean
+DEP=src/Clog/Cli.lean
+DEP=src/Clog/Config.lean
+DEP=src/Clog/TextClass.lean
+DEP=src/Clog/Subject.lean
+DEP=src/Clog/Render.lean
+LOJITA_RESULT_END

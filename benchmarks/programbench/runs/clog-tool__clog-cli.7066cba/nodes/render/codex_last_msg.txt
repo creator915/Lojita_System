@@ -1,0 +1,12 @@
+Implemented and verified `Clog.Render.render` without changing its interface. All seven supplied outputs matched byte-for-byte, and all five edge checks passed. Lean also verified that an empty section configuration makes the result independent of commit history.
+
+The caller should pass `opts.patch = true` only for an automatic patch bump, and `false` for an explicit `--setversion`.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Clog/Render.lean
+WITNESS=Clog.Render.render
+DEP=src/Clog/Types.lean
+LOJITA_RESULT_END
