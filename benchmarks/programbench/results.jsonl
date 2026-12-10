@@ -9,3 +9,4 @@
 {"iid":"mfridman__tparse.2416b4b","tier":1,"status":"DONE","score_pct":"94.4","passed":525,"total":556,"solve_sec":1624,"eval_sec":75,"error_code":"","note":"main=Tparse.Main mods=14"}
 {"iid":"altdesktop__i3-style.f93821b","tier":1,"status":"DONE","score_pct":"66.6","passed":500,"total":750,"solve_sec":1113,"eval_sec":294,"error_code":"","note":"main=I3Style.Main mods=13"}
 {"iid":"rbakbashev__elfcat.52f8cc7","tier":1,"status":"DONE","score_pct":"48.4","passed":313,"total":646,"solve_sec":1163,"eval_sec":940,"error_code":"","note":"main=Elfcat.Main mods=10"}
+{"iid":"drew-alleman__datasurgeon.d257cee","tier":1,"status":"DONE","score_pct":"81.5","passed":460,"total":564,"solve_sec":1751,"eval_sec":110,"error_code":"","note":"main=Surgeon.Main mods=22"}

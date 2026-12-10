@@ -1,0 +1,17 @@
+`Surgeon.Plugins` is implemented and verified. It exports `startup`, `rules`, and `manage`. The caller should prepend `startup` once; `manage` returns only the command’s diagnostics. Initialize a writable registry with `[]` before adding plugins.
+
+`Surgeon.PluginChecks.allChecks` evaluated to `true`, covering missing-registry fixtures, atomic persistence, batch updates, and bounded HTTP transport with synthetic replies. No live network requests were made. All source modules were sent in numbered checkpoint chunks.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Surgeon/Plugins.lean
+WITNESS=Surgeon.Plugins.manage
+DEP=src/Surgeon/Types.lean
+DEP=src/Surgeon/PluginJson.lean
+DEP=src/Surgeon/PluginRegistry.lean
+DEP=src/Surgeon/PluginHttp.lean
+LOJITA_RESULT_END
+```

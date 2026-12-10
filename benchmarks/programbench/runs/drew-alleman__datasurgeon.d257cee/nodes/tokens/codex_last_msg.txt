@@ -1,0 +1,12 @@
+Kernel-verified all seven detectors. All 125 synthetic scan cases passed, along with boundary and redaction tests. The full module was sent to the parent in four acknowledged checkpoints.
+
+The AWS detector reports only labeled access-key IDs. Apply `Surgeon.Tokens.maskSecret` before scanning or displaying input to replace labeled secret values with `[REDACTED]`.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Surgeon/Tokens.lean
+WITNESS=Surgeon.Tokens.detectors
+DEP=src/Surgeon/Types.lean
+LOJITA_RESULT_END

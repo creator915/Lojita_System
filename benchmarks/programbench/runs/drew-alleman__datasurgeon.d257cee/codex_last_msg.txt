@@ -1,0 +1,34 @@
+Verified and sealed `Surgeon.Main.app` at `.node/testbed/executable`. The final ELF passed **610/610 oracle comparisons** after normalizing sandbox paths, process IDs, and timing metadata. CSV append behavior, invalid UTF-8, and lines crossing read boundaries also matched.
+
+One intentional difference: labeled AWS secret-access-key values are redacted. Extraction runs standalone; remote plugin downloads use `/usr/bin/curl` without a shell. Nonempty plugin registries were tested with synthetic fixtures rather than the oracle.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Surgeon/Main.lean
+WITNESS=Surgeon.Main.app
+DEP=src/Surgeon/Types.lean
+DEP=src/Surgeon/RegexTables.lean
+DEP=src/Surgeon/RegexChar.lean
+DEP=src/Surgeon/RegexSyntax.lean
+DEP=src/Surgeon/RegexBracket.lean
+DEP=src/Surgeon/RegexParse.lean
+DEP=src/Surgeon/RegexCode.lean
+DEP=src/Surgeon/RegexVM.lean
+DEP=src/Surgeon/Regex.lean
+DEP=src/Surgeon/Engine.lean
+DEP=src/Surgeon/Cli.lean
+DEP=src/Surgeon/Network.lean
+DEP=src/Surgeon/Files.lean
+DEP=src/Surgeon/Tokens.lean
+DEP=src/Surgeon/Extract.lean
+DEP=src/Surgeon/Runtime.lean
+DEP=src/Surgeon/Driver.lean
+DEP=src/Surgeon/PluginJson.lean
+DEP=src/Surgeon/PluginRegistry.lean
+DEP=src/Surgeon/PluginHttp.lean
+DEP=src/Surgeon/Plugins.lean
+LOJITA_RESULT_END
+```

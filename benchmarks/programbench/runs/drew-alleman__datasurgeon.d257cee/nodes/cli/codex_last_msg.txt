@@ -1,0 +1,10 @@
+Implemented and kernel-verified `Surgeon.Cli.parse` and `parseWith`. All 19 closed checks passed, including exact help text and the supplied error diagnostics. The complete module source was sent in three ordered checkpoints.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Surgeon/Cli.lean
+WITNESS=Surgeon.Cli.parse
+DEP=src/Surgeon/Types.lean
+LOJITA_RESULT_END

@@ -1,0 +1,22 @@
+Implemented `Surgeon.Regex.compile`, `isMatch`, and `findAll`. The pure Lean matcher preserves leftmost-first alternation, greedy and lazy quantifiers, and Rust-style empty-match progression without backtracking or suffix rescans.
+
+All modules verified. Closed evaluation passed 45 API cases and the stress tests; 13,104 differential comparisons found no mismatches. Full sources and dependency order were sent in the final checkpoints.
+
+Local verification used a namespace-only stand-in for the unmounted `Surgeon.Types`. The implementation imports it but references none of its declarations.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Surgeon/Regex.lean
+WITNESS=Surgeon.Regex.compile
+DEP=src/Surgeon/RegexTables.lean
+DEP=src/Surgeon/RegexChar.lean
+DEP=src/Surgeon/RegexSyntax.lean
+DEP=src/Surgeon/RegexBracket.lean
+DEP=src/Surgeon/RegexParse.lean
+DEP=src/Surgeon/RegexCode.lean
+DEP=src/Surgeon/RegexVM.lean
+LOJITA_RESULT_END
+```

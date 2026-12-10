@@ -1,0 +1,10 @@
+Implemented and kernel-verified all six detectors. They preserve match order, case, and duplicates. All 94 supplied probe lines and 22 additional raw-scan checks passed. The complete module source was sent in four acknowledged checkpoints.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Surgeon/Network.lean
+WITNESS=Surgeon.Network.detectors
+DEP=src/Surgeon/Types.lean
+LOJITA_RESULT_END

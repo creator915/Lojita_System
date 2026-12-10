@@ -1,0 +1,10 @@
+Implemented and verified `Surgeon.Files.detectors`. Closed tests passed all six probe lines and all 43 supplied suffixes, including checks for suffix-prefix matches and duplicate preservation. The complete module source was sent to the parent in one checkpoint.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Surgeon/Files.lean
+WITNESS=Surgeon.Files.detectors
+DEP=src/Surgeon/Types.lean
+LOJITA_RESULT_END

@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **11**
+- Completed records: **12**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -15,3 +15,4 @@
 | `mfridman__tparse.2416b4b` | T1 | DONE | 94.4% (525/556) | 1624s / 75s |  |
 | `altdesktop__i3-style.f93821b` | T1 | DONE | 66.6% (500/750) | 1113s / 294s |  |
 | `rbakbashev__elfcat.52f8cc7` | T1 | DONE | 48.4% (313/646) | 1163s / 940s |  |
+| `drew-alleman__datasurgeon.d257cee` | T1 | DONE | 81.5% (460/564) | 1751s / 110s |  |
