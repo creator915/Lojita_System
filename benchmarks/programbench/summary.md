@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **20**
+- Completed records: **21**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -24,3 +24,4 @@
 | `shashwatah__jot.a92aad8` | T1 | DONE | 82.0% (694/846) | 1390s / 140s |  |
 | `sclevine__yj.8016400` | T1 | DONE | 99.2% (819/825) | 1975s / 65s |  |
 | `chmln__sd.87d1ba5` | T1 | DONE | 99.1% (862/869) | 2004s / 65s |  |
+| `nikolassv__bartib.6b9b5ce` | T1 | DONE | 93.8% (872/929) | 1739s / 271s |  |

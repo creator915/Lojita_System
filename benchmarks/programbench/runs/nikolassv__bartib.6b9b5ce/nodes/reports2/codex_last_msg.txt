@@ -1,0 +1,9 @@
+Implemented and verified `Bartib.Reports.run` in `src/Bartib/Reports.lean`. All 27 supplied transcripts matched exactly, and 10 additional calendar and filtering checks passed. The module is ready to collect.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Bartib/Reports.lean
+WITNESS=
+LOJITA_RESULT_END

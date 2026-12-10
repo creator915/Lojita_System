@@ -1,0 +1,11 @@
+Implemented and verified `Bartib.LogFormat.parse`. The supplied transcript produced 17 activities in file order, 14 matching issues, and 5 precision warnings. Line-ending checks passed.
+
+The transcript does not establish how to handle mixed-precision intervals; the parser currently requires both endpoints to use the same precision.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Bartib/LogFormat.lean
+WITNESS=
+LOJITA_RESULT_END

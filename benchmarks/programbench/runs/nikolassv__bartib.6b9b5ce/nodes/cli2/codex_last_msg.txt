@@ -1,0 +1,9 @@
+Implemented and kernel-verified `Bartib.Cli.parse`. All 102 parser checks passed. The module is ready to collect.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Bartib/Cli.lean
+WITNESS=
+LOJITA_RESULT_END

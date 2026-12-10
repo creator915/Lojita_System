@@ -1,0 +1,25 @@
+Verified `Bartib.Main.app` and sealed the static Linux executable at `.node/testbed/executable` with its `.seal`.
+
+The final build matched the reference on 90 CLI cases and 144 overlap-warning cases, including tied timestamps in 1,024-entry logs. A real-file test also passed for starting, changing, stopping, continuing, canceling, and reporting activities.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Bartib/Main.lean
+WITNESS=
+DEP=src/Bartib/Types.lean
+DEP=src/Bartib/Help.lean
+DEP=src/Bartib/Cli.lean
+DEP=src/Bartib/LogFormat.lean
+DEP=src/Bartib/SanityOrder.lean
+DEP=src/Bartib/Actions.lean
+DEP=src/Bartib/Display.lean
+DEP=src/Bartib/Table.lean
+DEP=src/Bartib/Views.lean
+DEP=src/Bartib/Reports.lean
+DEP=src/Bartib/Zone.lean
+DEP=src/Bartib/Runtime.lean
+LOJITA_RESULT_END
+```

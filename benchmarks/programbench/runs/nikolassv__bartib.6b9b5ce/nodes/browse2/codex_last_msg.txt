@@ -1,0 +1,11 @@
+Implemented and verified `Bartib.Views.run`. Closed evaluation matched all 20 supplied transcripts, including whitespace, warnings, and error output. Checkpoint sent.
+
+The samples do not distinguish a default `last` limit; the implementation uses 10.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Bartib/Views.lean
+WITNESS=
+LOJITA_RESULT_END

@@ -1,0 +1,9 @@
+Implemented and verified `Bartib.Actions.run` for all seven commands. All 46 closed tests passed, checking stdout, stderr, exit codes, and rewritten file contents. The module is ready to collect.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Bartib/Actions.lean
+WITNESS=
+LOJITA_RESULT_END

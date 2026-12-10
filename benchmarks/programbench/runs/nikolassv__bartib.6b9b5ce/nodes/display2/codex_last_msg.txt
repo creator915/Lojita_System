@@ -1,0 +1,9 @@
+Implemented and verified `Bartib.Display.wrap` and `Bartib.Display.lower`. Wrapping matched all 22 supplied column splits. Unicode lowercase tests passed, including contextual Greek sigma and dotted İ.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Bartib/Display.lean
+WITNESS=
+LOJITA_RESULT_END

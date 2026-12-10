@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 15 files:   0%|          | 0/15 [00:00<?, ?it/s][AFetching 15 files: 100%|██████████| 15/15 [00:00<00:00, 2833.73it/s]
+Evaluating: 100%|████████████████████████████████████████████████████| 1/1 [04:30<00:00, 270.51s/it]                                                                                                    
+              Evaluation Summary               
+ Instance                   Score  Comment     
+ nikolassv__bartib.6b9b5ce     98  721 tests   
+ Average                       98  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.
