@@ -1,0 +1,14 @@
+Verified `src/Tparse/Failures.lean` and sent the final checkpoint. The module passed 23 byte-for-byte panel comparisons and 5 stream/diagnostic comparisons against the oracle.
+
+Integration notes:
+- Call `stream o events` before aggregation, and write `buildStderr o events` separately to **stderr**. Insert `panels o pkgs` between the test tables and summary without adding newlines.
+- Apply `keepEvent o e` before aggregation. Preserve package event order for panic traces; `isPanicEvent` identifies packages whose test tables should be suppressed.
+- Follow echoes malformed **preamble** lines to its selected destination with a terminating LF and no timestamp. Use `legacyBuild?` there for raw build/setup failures. A malformed line **after** the first valid event is not echoed: retain prior stream output, omit the report, and exit 1 with stderr `no parsable events: Make sure to run go test with -json flag\n`.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Tparse/Failures.lean
+WITNESS=Tparse.Failures.panels
+LOJITA_RESULT_END

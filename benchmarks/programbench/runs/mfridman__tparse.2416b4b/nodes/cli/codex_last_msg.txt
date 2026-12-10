@@ -1,0 +1,13 @@
+Implemented and kernel-verified `Tparse.Cli.parse` in `src/Tparse/Cli.lean`. It performs no I/O. Help goes to stdout, matching [upstream tparse](https://github.com/mfridman/tparse/blob/master/main.go).
+
+All 241 checks passed, including signed 64-bit boundaries and exact diagnostics. The final checkpoint was accepted.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Tparse/Cli.lean
+WITNESS=Tparse.Cli.parse
+LOJITA_RESULT_END
+```

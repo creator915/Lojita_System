@@ -1,0 +1,12 @@
+Implemented and verified `Tparse.Parser.event?`. It validates the entire line, including ignored nested fields, checks RFC3339 timestamps, decodes Unicode escapes, and rounds `Elapsed` to binary64 with ties to even.
+
+All closed tests passed, including `0.105`, subnormal and overflow boundaries, malformed JSON, nesting limits, and a 64 KiB payload. The final checkpoint was reported.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Tparse/Parser.lean
+WITNESS=Tparse.Parser.event?
+DEP=src/Tparse/JsonLex.lean
+LOJITA_RESULT_END

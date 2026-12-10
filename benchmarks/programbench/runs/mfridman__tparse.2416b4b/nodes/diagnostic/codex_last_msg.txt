@@ -1,0 +1,11 @@
+Implemented and kernel-verified `Tparse.Diagnostic.message`. A syntax error anywhere in the line takes precedence over field or timestamp errors. Messages have no trailing newline.
+
+All 67 exact-output tests, 580 JSON grammar comparisons, and both nesting-limit checks passed. No live tparse oracle was mounted; the [Go JSON decoder](https://go.dev/src/encoding/json/decode.go) and [time parser](https://go.dev/src/time/format.go) served as references.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Tparse/Diagnostic.lean
+WITNESS=Tparse.Diagnostic.message
+LOJITA_RESULT_END

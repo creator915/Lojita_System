@@ -1,0 +1,24 @@
+Implemented `tparse` in pure Lean 4 and sealed the static ELF at `.node/testbed/executable`.
+
+The final build matched the oracle’s stdout, stderr, and exit code across 258 differential cases. One case required an oracle rerun because tied packages can appear in different orders. A separate pipe test confirmed that `-follow` emits output before EOF.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Tparse/Main.lean
+WITNESS=
+DEP=src/Tparse/Types.lean
+DEP=src/Tparse/Cli.lean
+DEP=src/Tparse/JsonLex.lean
+DEP=src/Tparse/Parser.lean
+DEP=src/Tparse/Diagnostic.lean
+DEP=src/Tparse/Model.lean
+DEP=src/Tparse/Adjust.lean
+DEP=src/Tparse/Cells.lean
+DEP=src/Tparse/Follow.lean
+DEP=src/Tparse/Tables.lean
+DEP=src/Tparse/Failures.lean
+DEP=src/Tparse/Runtime.lean
+DEP=src/Tparse/Feed.lean
+LOJITA_RESULT_END

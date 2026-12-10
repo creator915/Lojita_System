@@ -1,0 +1,13 @@
+Implemented and verified `Tparse.Tables.testTables` and `Tparse.Tables.summaryTable` in `src/Tparse/Tables.lean`. Oracle comparisons covered all three formats, sorting, filtering, subtests, cached results, and panic summaries.
+
+No additional model fields are needed. Panic packages should use `Package.action = "panic"`. Final checkpoint sent.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Tparse/Tables.lean
+WITNESS=Tparse.Tables.testTables
+LOJITA_RESULT_END
+```

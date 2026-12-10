@@ -1,0 +1,13 @@
+Implemented and verified `Tparse.Model.packages` in `src/Tparse/Model.lean`. All 80 differential traces matched the oracle, and the final checkpoint was sent.
+
+The caller should exit `1` if no packages remain, any package action is `"fail"` or `"panic"`, or `Tparse.Model.hasDataRace` is true for any package. A nonzero test `failCount` alone does not change the exit code.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Tparse/Model.lean
+WITNESS=Tparse.Model.packages
+LOJITA_RESULT_END
+```
