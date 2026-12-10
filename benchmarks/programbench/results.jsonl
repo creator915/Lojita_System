@@ -27,3 +27,4 @@
 {"iid":"brocode__fblog.3b54330","tier":1,"status":"DONE","score_pct":"99.3","passed":1120,"total":1127,"solve_sec":1625,"eval_sec":82,"error_code":"","note":"main=Fblog.Main mods=22"}
 {"iid":"nikoladucak__caps-log.2cf2d1e","tier":1,"status":"FAILED","score_pct":"0.0","passed":0,"total":0,"solve_sec":1550,"eval_sec":1800,"error_code":"EVAL_NO_JSON_RC_124","note":"main=CapsLog.Main mods=22"}
 {"iid":"sharkdp__pastel.b60e899","tier":1,"status":"DONE","score_pct":"99.2","passed":1247,"total":1256,"solve_sec":1571,"eval_sec":76,"error_code":"","note":"main=Pastel.Main mods=16"}
+{"iid":"rbakbashev__elfcat.52f8cc7","tier":1,"status":"FAILED","score_pct":"0.0","passed":0,"total":0,"solve_sec":1786,"eval_sec":0,"error_code":"CANNOT_DETERMINE_MAIN_MOD","note":""}

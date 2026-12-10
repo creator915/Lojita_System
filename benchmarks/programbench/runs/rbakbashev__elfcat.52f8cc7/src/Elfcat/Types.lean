@@ -1,15 +1,44 @@
 import LojitaCtx.Posix.Types
 namespace Elfcat.Types
 
-/-- All ELF offsets and unsigned fields are decoded to natural numbers. Bounds
-    calculations therefore do not wrap at the word width of the input. -/
-structure Header where
-  cls : Nat
-  encoding : Nat
-  identVersion : Nat
-  osabi : Nat
-  abiVersion : Nat
-  fileType : Nat
+structure Note where
+  off : Nat
+  size : Nat
+  kind : Nat
+  name : ByteArray
+  desc : ByteArray
+  deriving Inhabited
+
+structure Phdr where
+  kind : Nat
+  flags : Nat
+  off : Nat
+  vaddr : Nat
+  paddr : Nat
+  filesz : Nat
+  memsz : Nat
+  align : Nat
+  notes : Array Note := #[]
+  deriving Inhabited
+
+structure Shdr where
+  name : Nat
+  kind : Nat
+  flags : Nat
+  addr : Nat
+  off : Nat
+  size : Nat
+  link : Nat
+  info : Nat
+  align : Nat
+  entsize : Nat
+  deriving Inhabited
+
+structure Elf where
+  bytes : ByteArray
+  is64 : Bool
+  bigEndian : Bool
+  kind : Nat
   machine : Nat
   version : Nat
   entry : Nat
@@ -22,82 +51,41 @@ structure Header where
   shentsize : Nat
   shnum : Nat
   shstrndx : Nat
-  deriving Inhabited, Repr
-
-structure Segment where
-  index : Nat
-  headerOffset : Nat
-  pType : Nat
-  flags : Nat
-  offset : Nat
-  vaddr : Nat
-  paddr : Nat
-  filesz : Nat
-  memsz : Nat
-  align : Nat
-  deriving Inhabited, Repr
-
-structure Section where
-  index : Nat
-  headerOffset : Nat
-  nameOffset : Nat
-  name : String
-  shType : Nat
-  flags : Nat
-  addr : Nat
-  offset : Nat
-  size : Nat
-  link : Nat
-  info : Nat
-  addralign : Nat
-  entsize : Nat
-  deriving Inhabited, Repr
-
-structure ElfFile where
-  data : ByteArray
-  header : Header
-  segments : Array Segment
-  sections : Array Section
+  ph : Array Phdr
+  sh : Array Shdr
   deriving Inhabited
 
-def byteAt (b : ByteArray) (pos : Nat) : Nat := (b[pos]?.getD 0).toNat
+def byte (bs : ByteArray) (i : Nat) : Nat := bs[i]!.toNat
 
-/-- Decode a field whose width and byte order are specified by the ELF class
-    and data encoding, not by the machine running elfcat. -/
-def uintAt (b : ByteArray) (little : Bool) (pos width : Nat) : Nat := Id.run do
-  let mut n := 0
-  for i in [:width] do
-    n := n * 256 + byteAt b (pos + (if little then width - 1 - i else i))
-  return n
+def getByte (bs : ByteArray) (i : Nat) : Nat :=
+  if h : i < bs.size then bs[i].toNat else 0
 
-def hexDigit (n : Nat) : Char :=
-  Char.ofNat (if n % 16 < 10 then 48 + n % 16 else 87 + n % 16)
+def readN (bs : ByteArray) (bigEndian : Bool) (off width : Nat) : Nat := Id.run do
+  let mut r := 0
+  for j in [:width] do
+    let k := if bigEndian then j else width - 1 - j
+    r := 256 * r + getByte bs (off+k)
+  return r
 
-private def natHexAux (fuel n : Nat) (acc : List Char) : List Char :=
-  match fuel with
-  | 0 => acc
-  | fuel + 1 =>
-    let acc' := hexDigit n :: acc
-    if n < 16 then acc' else natHexAux fuel (n / 16) acc'
+def digit (n : Nat) : Char := Char.ofNat (if n < 10 then 48 + n else 87 + n)
 
-def hex (n : Nat) : String := String.ofList (natHexAux (n.log2 / 4 + 1) n [])
+def hex (n : Nat) : String :=
+  if h : n < 16 then String.singleton (digit n)
+  else have : n / 16 < n := Nat.div_lt_self (by omega) (by omega)
+       (hex (n / 16)).push (digit (n % 16))
+termination_by n
 
-def hexPad (width n : Nat) : String :=
-  let s := hex n
-  String.ofList (List.replicate (width - s.length) '0') ++ s
+def hexByte (n : Nat) : String := String.ofList [digit (n / 16 % 16), digit (n % 16)]
 
-def hex0x (n : Nat) : String := "0x" ++ hex n
+def escapeChar (c : Char) : String :=
+  match c with
+  | '&' => "&amp;"
+  | '<' => "&lt;"
+  | '>' => "&gt;"
+  | '"' => "&quot;"
+  | '\'' => "&apos;"
+  | _ => String.singleton c
 
-def escapeHtml (s : String) : String := Id.run do
-  let mut out := ""
-  for c in s.toList do
-    out := match c with
-      | '&' => out ++ "&amp;"
-      | '<' => out ++ "&lt;"
-      | '>' => out ++ "&gt;"
-      | '"' => out ++ "&quot;"
-      | '\'' => out ++ "&#39;"
-      | _ => out.push c
-  return out
+def escape (s : String) : String := s.foldl (fun a c => a ++ escapeChar c) ""
 
 end Elfcat.Types

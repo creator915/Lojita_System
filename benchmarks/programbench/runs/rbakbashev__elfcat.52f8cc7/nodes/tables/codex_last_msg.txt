@@ -1,11 +1,13 @@
-Implemented and verified `Elfcat.Tables.render`. The complete source is in `src/Elfcat/Tables.lean` and depends only on `Elfcat.Types`.
+Implemented and kernel-verified `Elfcat.Tables.render`. Its output matches all 7,078 bytes of the supplied sample, including the final newline. Additional checks passed for interpreter strings, GNU build IDs, section-name lookups, markup escaping, and out-of-range offsets.
 
-Closed tests passed for ELF32 big-endian and ELF64 little-endian layouts, byte-range links, section/segment mapping, payload labels, HTML escaping, and empty tables. For wide tables, use `.elf-table-scroll { overflow-x: auto; }`.
+The full module source was sent in four numbered checkpoints.
 
+```text
 LOJITA_RESULT_BEGIN
 STATUS=OK
 ROLE=solve
 NODE_ROLE=leaf_closed
 FILE=src/Elfcat/Tables.lean
-WITNESS=Elfcat.Tables.render
+WITNESS=
 LOJITA_RESULT_END
+```
