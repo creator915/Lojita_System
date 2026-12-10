@@ -1,0 +1,13 @@
+Implemented and kernel-verified `src/Fine/Control.lean`. `parse` supports nested `if`/`elif`/`else`, explicit `for … in` lists, and `while`/`until`. `machine` yields between loop steps without an iteration limit. It passes a clause to `Actions` only when selected, preserving quoted, escaped, substitution, arithmetic, and comment text in leaves. `case` and functions are explicitly rejected.
+
+`Fine.Control.Checks.all` evaluated to `true`, including all 32 three-clause `&&`/`||` combinations, nested loop traces, branch suppression, malformed syntax, and suspension. No host commands were executed.
+
+One API limitation: when the last body status is nonzero and differs from the terminating test’s status, `machine` returns the saved body state. Workers that must also retain final-test state changes can use `machineWithExitCode` with their status setter.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Fine/Control.lean
+WITNESS=Fine.Control.machine
+LOJITA_RESULT_END

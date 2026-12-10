@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 3 files:   0%|          | 0/3 [00:00<?, ?it/s][AFetching 3 files: 100%|██████████| 3/3 [00:00<00:00, 2264.74it/s]
+Evaluating: 100%|████████████████████████████████████████████████████| 1/1 [03:16<00:00, 196.03s/it]                                                                                                    
+               Evaluation Summary               
+ Instance                    Score  Comment     
+ sharkdp__hyperfine.327d5f4     93  291 tests   
+ Average                        93  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

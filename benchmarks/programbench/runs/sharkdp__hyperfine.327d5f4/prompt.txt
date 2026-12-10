@@ -1,0 +1,124 @@
+# ProgramBench Cleanroom Task: `sharkdp__hyperfine.327d5f4`
+
+Build a complete, from-scratch cleanroom implementation of `sharkdp__hyperfine.327d5f4` in **pure Lean 4 `Ownership` / `LojitaCtx.Posix.PolyOp`** (`PosixMachine CoreCaps _ UInt32`), verified via `lojita_verify_mod` and compiled into a standalone static Linux ELF via `lojita_seal_deliverable` (staged at `.node/testbed/executable` with its `.seal`).
+
+## Cleanroom Reference Material (Read-Only)
+- `spec/docs/README.md`
+- `spec/docs/doc/`
+- `spec/docs/LICENSE-MIT`
+- `spec/docs/LICENSE-APACHE`
+- **Execute-only black-box oracle (`lojita_probe_ref_oracle`)**: Wraps the compiled reference binary. Treat it strictly as a black-box behavioral oracle — probe it liberally across flags, stdin/files, edge cases, malformed inputs, stdout, stderr, and exit codes to discover exact behavior.
+
+## Reference CLI `--help` Snapshot (from black-box oracle)
+```text
+A command-line benchmarking tool.
+
+Usage: executable [OPTIONS] <command>...
+
+Arguments:
+  <command>...
+          The command to benchmark. This can be the name of an executable, a
+          command line like "grep -i todo" or a shell command like "sleep 0.5 &&
+          echo test". The latter is only available if the shell is not
+          explicitly disabled via '--shell=none'. If multiple commands are
+          given, hyperfine will show a comparison of the respective runtimes.
+
+Options:
+  -w, --warmup <NUM>
+          Perform NUM warmup runs before the actual benchmark. This can be used
+          to fill (disk) caches for I/O-heavy programs.
+  -m, --min-runs <NUM>
+          Perform at least NUM runs for each command (default: 10).
+  -M, --max-runs <NUM>
+          Perform at most NUM runs for each command. By default, there is no
+          limit.
+  -r, --runs <NUM>
+          Perform exactly NUM runs for each command. If this option is not
+          specified, hyperfine automatically determines the number of runs.
+  -s, --setup <CMD>
+          Execute CMD before each set of timing runs. This is useful for
+          compiling your software with the provided parameters, or to do any
+          other work that should happen once before a series of benchmark runs,
+          not every time as would happen with the --prepare option.
+      --reference <CMD>
+          The reference command for the relative comparison of results. If this
+          is unset, results are compared with the fastest command as reference.
+      --reference-name <CMD>
+          Give a meaningful name to the reference command.
+  -p, --prepare <CMD>
+          Execute CMD before each timing run. This is useful for clearing disk
+          caches, for example.
+          The --prepare option can be specified once for all commands or
+          multiple times, once for each command. In the latter case, each
+          preparation command will be run prior to the corresponding benchmark
+          command.
+  -C, --conclude <CMD>
+          Execute CMD after each timing run. This is useful for killing
+          long-running processes started (e.g. a web server started in
+          --prepare), for example.
+          The --conclude option can be specified once for all commands or
+          multiple times, once for each command. In the latter case, each
+          conclude command will be run after the corresponding benchmark
+          command.
+  -c, --cleanup <CMD>
+          Execute CMD after the completion of all benchmarking runs for each
+          individual command to be benchmarked. This is useful if the commands
+          to be benchmarked produce artifacts that need to be cleaned up.
+  -P, --parameter-scan <VAR> <MIN> <MAX>
+          Perform benchmark runs for each value in the range MIN..MAX. Replaces
+          the string '{VAR}' in each command by the current parameter value.
+          
+            Example:  hyperfine -P threads 1 8 'make -j {threads}'
+          
+          This performs benchmarks for 'make -j 1', 'make -j 2', …, 'make -j 8'.
+          
+          To have the value increase following different patterns, use shell
+          arithmetics.
+          
+            Example: hyperfine -P size 0 3 'sleep $((2**{size}))'
+          
+          This performs benchmarks with power of 2 increases: 'sleep 1', 'sleep
+          2', 'sleep 4', …
+          The exact syntax may vary depending on your shell and OS.
+  -D, --parameter-step-size <DELTA>
+          This argument requires --parameter-scan to be specified as well.
+          Traverse the range MIN..MAX in steps of DELTA.
+          
+            Example:  hyperfine -P delay 0.3 0.7 -D 0.2 'sleep {delay}'
+          
+          This performs benchmarks for 'sleep 0.3', 'sleep 0.5' and 'sleep 0.7'.
+  -L, --parameter-list <VAR> <VALUES>
+          Perform benchmark runs for each value in the comma-separated list
+          VALUES. Replaces the string '{VAR}' in each command by the current
+          parameter value.
+   
+```
+
+## Engineering & Architectural Requirements
+1. **100% Pure Lean 4 `Ownership` / Frozen POSIX IO** (zero `sorry`, zero `partial`, zero `unsafe`, zero `IO.*`, zero shell):
+   - Inspect `LojitaCtx/Posix/PolyOp.lean`, `LojitaCtx/Io/Buf.lean`, `LojitaCtx/Io/FsLib.lean`, and `Ownership/PosixFunctor.lean` via `lojita_read_file` as needed.
+   - **Important `lojita-kerneld` Lean 4 tip**: On nested/mutually recursive AST inductive types, attach `deriving Inhabited` and do NOT attach `deriving BEq` (Lean's auto-derived `BEq` on nested inductives emits `._unsafe_rec`, which `lojita-kerneld` rejects as `UNSAFE_VIOLATION`). Write explicit structural equality functions instead.
+   - Keep all deliverable modules under `src/` free of `Mathlib.*` so `lojita_seal_deliverable` links a slim (`~7-9 MB`) static Linux ELF quickly.
+   - Put all modules in a clean namespace under `src/<Pkg>/...` (for example `src/App/Types.lean`, ..., `src/App/Main.lean` exporting `def app := ... : PosixMachine CoreCaps _ UInt32`).
+   - **Do NOT create `src/Main.lean`**: the submission packager generates `src/Main.lean` wrapping your `<Pkg>.Main.app` automatically.
+
+2. **Parallel Fractal Decomposition & Milestone Checkpoints**:
+   - Once shared core types verify, use `lojita_node_spawn` + `lojita_node_wait` / `lojita_node_poll` to fan out independent modules concurrently across `nodes/<submod>` (`leaf_closed` or `leaf_workbench`).
+   - Push periodic progress milestones via `lojita_report_checkpoint` whenever a major module verifies or a differential test milestone passes.
+
+3. **Build Early, Seal, & Differentially Verify**:
+   - Build and seal `.node/testbed/executable` via `lojita_seal_deliverable(mainFile="src/<Pkg>/Main.lean", entry="<Pkg>.Main.app", outRel="executable", deps=[...])`.
+   - Run thorough differential tests comparing `lojita_test_sealed_exe` against `lojita_probe_ref_oracle` on normal, boundary, error, and flag-combination cases until stdout, stderr, and exit codes match faithfully.
+
+4. **Mandatory Final Output Receipt**:
+   - List every local `src/...` dependency module in topological order as `DEP=...`, and set `FILE=src/<Pkg>/Main.lean`:
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/<Pkg>/Main.lean
+WITNESS=
+DEP=src/<Pkg>/Types.lean
+LOJITA_RESULT_END
+```

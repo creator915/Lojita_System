@@ -1,0 +1,29 @@
+Built and verified `Fine.Main.app` and sealed the static Linux executable at `.node/testbed/executable`.
+
+The executable matched the oracle on 59 deterministic cases. Live benchmark tests also checked all five export formats and confirmed that the JSON statistics agreed with the individual measurements.
+
+Two compatibility gaps remain: interactive progress rendering is not fully replicated, and the built-in command interpreter supports common shell syntax but not every POSIX shell construct. Use `-S sh` for commands that need the host shell.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Fine/Main.lean
+WITNESS=
+DEP=src/Fine/Types.lean
+DEP=src/Fine/Script.lean
+DEP=src/Fine/Help.lean
+DEP=src/Fine/Cli.lean
+DEP=src/Fine/Planner.lean
+DEP=src/Fine/Support.lean
+DEP=src/Fine/Builtins.lean
+DEP=src/Fine/Process.lean
+DEP=src/Fine/Syntax.lean
+DEP=src/Fine/Control.lean
+DEP=src/Fine/Glob.lean
+DEP=src/Fine/Subst.lean
+DEP=src/Fine/Worker.lean
+DEP=src/Fine/Payload.lean
+DEP=src/Fine/Report.lean
+DEP=src/Fine/Engine.lean
+LOJITA_RESULT_END

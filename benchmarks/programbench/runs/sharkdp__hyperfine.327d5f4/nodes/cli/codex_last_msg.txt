@@ -1,0 +1,13 @@
+Implemented and verified `Fine.Cli.parse` in `nodes/cli/src/Fine/Cli.lean`. All 45 supplied examples matched at the parser boundary, and 12 additional cases passed. Planner-level errors remain deferred.
+
+Integrate only `Fine/Cli.lean`; keep the parent’s `Fine.Types` and `Fine.Help`.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Fine/Cli.lean
+WITNESS=Fine.Cli.parse
+LOJITA_RESULT_END
+```

@@ -1,0 +1,11 @@
+Implemented and kernel-verified `Fine.Glob.expand` in `src/Fine/Glob.lean`. It expands unquoted pathname patterns and HOME tildes, preserves unmatched patterns and path spelling, and emits sorted, shell-quoted filenames without invoking a shell.
+
+Closed tests passed for nested paths, dotfiles, embedded apostrophes, interrupted directory reads, and descriptor cleanup. The optional pure `Fine.Glob.expandFor` helper also passed its tests.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Fine/Glob.lean
+WITNESS=Fine.Glob.expand
+LOJITA_RESULT_END

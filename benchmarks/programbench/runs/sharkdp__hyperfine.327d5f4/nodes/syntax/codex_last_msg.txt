@@ -1,0 +1,13 @@
+Implemented and verified `Fine.Syntax.words` and `Fine.Syntax.script` in `src/Fine/Syntax.lean`. Both are pure Lean parsers; neither invokes a shell.
+
+`script` preserves pipeline and redirection order and supports quoting, variable and integer arithmetic expansion, assignment prefixes, and command guards. Unsupported constructs such as command substitution and background execution return errors.
+
+`Fine.SyntaxChecks.ok` evaluated to `true`, including exact AST checks and 400 quoted-argument round trips through both APIs.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Fine/Syntax.lean
+WITNESS=Fine.Syntax.script
+LOJITA_RESULT_END

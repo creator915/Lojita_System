@@ -1,0 +1,11 @@
+Implemented and kernel-verified `Fine.Process.invoke` in `src/Fine/Process.lean`. It launches executables directly through `spawnChild`, runs pipeline stages concurrently, closes and reaps their handles, and records monotonic elapsed time and child resource usage. No implicit host shell is used.
+
+All 13 closed syscall-trace checks and the VFS file probe passed. File output currently truncates once per invocation and shares one offset between stdout and stderr. That behavior was tested in the VFS model; no native hyperfine reference was available on this leaf.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Fine/Process.lean
+WITNESS=Fine.Process.invoke
+LOJITA_RESULT_END

@@ -1,0 +1,13 @@
+Implemented and kernel-verified `Fine.Subst.expand`. It runs substitutions through `/proc/self/exe --internal-command` without a host shell and stores captured output in fresh bindings, never as command text.
+
+All 10 closed syscall-trace test groups passed, covering quoting and nesting, worker environment and descriptor inheritance, short reads, NUL and trailing-newline handling, and cleanup on failure. The integrated CLI was not run.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Fine/Subst.lean
+WITNESS=Fine.Subst.expand
+LOJITA_RESULT_END
+```
