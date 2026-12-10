@@ -1,0 +1,33 @@
+Built and kernel-verified the pure Lean 4 implementation. The sealed static ELF is staged at `.node/testbed/executable`.
+
+The final executable matched the reference’s exit code, stdout, and stderr in **601/601 differential tests**. All **61 terminal-model checks** passed. Interactive rendering was tested through the model, not compared pixel-for-pixel with the reference.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Tmd/Main.lean
+WITNESS=
+DEP=src/Tmd/Unicode.lean
+DEP=src/Tmd/Types.lean
+DEP=src/Tmd/Runtime.lean
+DEP=src/Tmd/HelpText.lean
+DEP=src/Tmd/Args.lean
+DEP=src/Tmd/Completions.lean
+DEP=src/Tmd/CliStyle.lean
+DEP=src/Tmd/Preferences.lean
+DEP=src/Tmd/Driver.lean
+DEP=src/Tmd/Head.lean
+DEP=src/Tmd/Blocks.lean
+DEP=src/Tmd/Syntax.lean
+DEP=src/Tmd/Numbers.lean
+DEP=src/Tmd/Query.lean
+DEP=src/Tmd/Links.lean
+DEP=src/Tmd/QSelect.lean
+DEP=src/Tmd/QFuncs.lean
+DEP=src/Tmd/ScreenInk.lean
+DEP=src/Tmd/Picture.lean
+DEP=src/Tmd/Png.lean
+DEP=src/Tmd/Graphics.lean
+DEP=src/Tmd/Tui.lean
+LOJITA_RESULT_END

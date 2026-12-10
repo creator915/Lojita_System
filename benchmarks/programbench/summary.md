@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **39**
+- Completed records: **40**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -43,3 +43,4 @@
 | `sigoden__argc.04a08f1` | T1 | DONE | 88.7% (1251/1410) | 2259s / 105s |  |
 | `pemistahl__grex.fa3e8ed` | T1 | DONE | 99.9% (1517/1518) | 2694s / 61s |  |
 | `riquito__tuc.16fb471` | T1 | DONE | 98.3% (1228/1249) | 2873s / 67s |  |
+| `epistates__treemd.825c6dd` | T1 | DONE | 88.1% (1726/1958) | 3032s / 1457s |  |

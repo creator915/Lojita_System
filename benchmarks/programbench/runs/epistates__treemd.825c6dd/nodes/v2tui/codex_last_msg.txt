@@ -1,0 +1,12 @@
+Press `e` on a table row in the content pane to open the grid. Use arrows or `hjkl` to move across the header and body. `Enter` edits a cell; `Enter` again commits it in memory, while `Esc` discards the draft. Only `w` saves to disk. The new keys are listed under `?`.
+
+Verified that edits preserve escaped pipes, untouched cells, alignment rows, and CRLF endings. The viewer and picker APIs are unchanged, and the existing non-TTY diagnostic and terminal-restoration checks still pass.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Tmd/Tui.lean
+WITNESS=Tmd.Tui.viewer
+DEP=src/Tmd/Types.lean
+LOJITA_RESULT_END

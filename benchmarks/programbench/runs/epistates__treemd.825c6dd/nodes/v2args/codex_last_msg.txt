@@ -1,0 +1,13 @@
+Implemented and verified `Tmd.Args.parse`. All 42 parser checks passed, including exact stderr comparisons for the supplied errors. Level `500` is accepted, matching the observation.
+
+Integrate only `src/Tmd/Args.lean`; retain the parent’s `Tmd.HelpText` for the actual help and version strings.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Tmd/Args.lean
+WITNESS=Tmd.Args.parse
+DEP=src/Tmd/Types.lean
+DEP=src/Tmd/HelpText.lean
+LOJITA_RESULT_END

@@ -1,0 +1,11 @@
+Verified `Tmd.Picture.thumbnail` with `Std` as its only import. It decodes GIF87a/89a first frames, uncompressed BMP at 1/4/8/16/24/32 bits, and P3/P6 PPM. PNG is unsupported.
+
+Thumbnails preserve aspect without upscaling. Both the source image and the padded half-block output are capped at 2,000,000 pixels. All 27 closed tests passed, including GIF dictionary saturation, interlacing, transparency, and truncated input.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Tmd/Picture.lean
+WITNESS=Tmd.Picture.thumbnail
+LOJITA_RESULT_END

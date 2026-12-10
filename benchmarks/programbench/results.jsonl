@@ -37,3 +37,4 @@
 {"iid":"sigoden__argc.04a08f1","tier":1,"status":"DONE","score_pct":"88.7","passed":1251,"total":1410,"solve_sec":2259,"eval_sec":105,"error_code":"","note":"main=Argc.Main mods=27"}
 {"iid":"pemistahl__grex.fa3e8ed","tier":1,"status":"DONE","score_pct":"99.9","passed":1517,"total":1518,"solve_sec":2694,"eval_sec":61,"error_code":"","note":"main=Grex.Main mods=15"}
 {"iid":"riquito__tuc.16fb471","tier":1,"status":"DONE","score_pct":"98.3","passed":1228,"total":1249,"solve_sec":2873,"eval_sec":67,"error_code":"","note":"main=Tuc.Main mods=22"}
+{"iid":"epistates__treemd.825c6dd","tier":1,"status":"DONE","score_pct":"88.1","passed":1726,"total":1958,"solve_sec":3032,"eval_sec":1457,"error_code":"","note":"main=Tmd.Main mods=23"}

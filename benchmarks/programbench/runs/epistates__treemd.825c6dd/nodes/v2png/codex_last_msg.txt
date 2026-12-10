@@ -1,0 +1,13 @@
+Implemented and kernel-verified `Tmd.Png.thumbnail` in `src/Tmd/Png.lean`, with only `Std` imported.
+
+It supports all three DEFLATE block types, all five PNG filters, and non-interlaced 8-bit grayscale, RGB, indexed, grayscale-alpha, and RGBA images. Packed 1/2/4-bit grayscale and indexed images are also supported. Alpha is composited onto black.
+
+The decoder checks chunk CRCs, Adler-32, and output bounds, and limits both source and sampled pixels to 2 million. All 44 end-to-end PNG checks and 11 inflate checks passed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Tmd/Png.lean
+WITNESS=Tmd.Png.thumbnail
+LOJITA_RESULT_END

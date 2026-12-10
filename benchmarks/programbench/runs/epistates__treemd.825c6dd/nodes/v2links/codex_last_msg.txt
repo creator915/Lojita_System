@@ -1,0 +1,10 @@
+Implemented and verified `Tmd.Links.links`. All five supplied samples matched exactly, including link order, JSON fields, and UTF-8 byte offsets. Seven additional boundary tests passed. The extractor uses a partial HTML5 named-entity table and limited Unicode case folding for reference labels.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Tmd/Links.lean
+WITNESS=Tmd.Links.links
+DEP=src/Tmd/Types.lean
+LOJITA_RESULT_END

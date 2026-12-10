@@ -1,0 +1,12 @@
+Implemented `Tmd.QSelect.build` and `Tmd.QSelect.run`. The module passed kernel verification, replay checks against both supplied documents, and 14 additional edge-case checks.
+
+Seal: `3959f9810f84f013481103d9d371bb6994f0fe73d8a68c374ae7b8a82bfa9735`
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Tmd/QSelect.lean
+WITNESS=Tmd.QSelect.run
+DEP=src/Tmd/Types.lean
+LOJITA_RESULT_END

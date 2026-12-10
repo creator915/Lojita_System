@@ -1,0 +1,12 @@
+Implemented `Tmd.Head.scan` and `Tmd.Head.run` in `src/Tmd/Head.lean`. Kernel verification succeeded with the supplied `Tmd.Types` as the only local dependency.
+
+All 18 checks passed, including CLI precedence and all five sample JSON outlines. A diagnostic block callback confirmed the exact body text and base line passed for each section.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Tmd/Head.lean
+WITNESS=Tmd.Head.run
+DEP=src/Tmd/Types.lean
+LOJITA_RESULT_END

@@ -1,0 +1,10 @@
+Revised `Tmd.QFuncs.applyArgs` in place without changing its signature or `Tmd.Types`. Kernel verification passed. Both the original checks and the new differential regression checks returned zero failures, including the full grouped-heading text output.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Tmd/QFuncs.lean
+WITNESS=Tmd.QFuncs.applyArgs
+DEP=src/Tmd/Types.lean
+LOJITA_RESULT_END

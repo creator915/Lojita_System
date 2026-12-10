@@ -1,0 +1,12 @@
+Updated and verified `Tmd.Blocks.parse`. All 18 new fixtures and all 8 original fixtures matched exactly. The ATX heading-image check passed, and the verified module was checkpointed.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Tmd/Blocks.lean
+WITNESS=Tmd.Blocks.parse
+DEP=src/Tmd/Types.lean
+LOJITA_RESULT_END
+```

@@ -1,0 +1,131 @@
+# ProgramBench Cleanroom Task: `epistates__treemd.825c6dd`
+
+Build a complete, from-scratch cleanroom implementation of `epistates__treemd.825c6dd` in **pure Lean 4 `Ownership` / `LojitaCtx.Posix.PolyOp`** (`PosixMachine CoreCaps _ UInt32`), verified via `lojita_verify_mod` and compiled into a standalone static Linux ELF via `lojita_seal_deliverable` (staged at `.node/testbed/executable` with its `.seal`).
+
+## Cleanroom Reference Material (Read-Only)
+- `spec/docs/README.md`
+- `spec/docs/LICENSE`
+- `spec/docs/assets/`
+- **Execute-only black-box oracle (`lojita_probe_ref_oracle`)**: Wraps the compiled reference binary. Treat it strictly as a black-box behavioral oracle — probe it liberally across flags, stdin/files, edge cases, malformed inputs, stdout, stderr, and exit codes to discover exact behavior.
+
+## Reference CLI `--help` Snapshot (from black-box oracle)
+```text
+treemd - A modern markdown viewer combining tree-based navigation with interactive TUI.
+
+Launch without flags for interactive mode with dual-pane interface, vim-style navigation,
+syntax highlighting, and real-time search. Use flags for CLI mode to extract, filter,
+and analyze markdown structure.
+
+Examples:
+  treemd README.md              # Interactive TUI mode
+  treemd -l README.md           # List all headings
+  treemd --tree README.md       # Show heading tree
+  treemd -s Installation doc.md # Extract section
+  treemd --setup-completions    # Set up shell completions
+
+Usage: executable [OPTIONS] [FILE]... [COMMAND]
+
+Commands:
+  at-line  Show heading at specific line number
+  help     Print this message or the help of the given subcommand(s)
+
+Arguments:
+  [FILE]...
+          Markdown file(s) to view (.md or .markdown), directory, or '-' for stdin
+          
+          Path to the markdown file(s) to open. Use '-' to read from stdin. If a directory is specified, opens file picker in that directory. Multiple files can be specified for the file picker. If no file is specified and stdin is piped, input is read from stdin.
+          
+          Examples: treemd README.md         # Open file treemd .                 # Open file picker in current directory treemd docs/             # Open file picker in docs directory treemd *.md              # Open file picker with matched files treemd -                 # Read from stdin cat doc.md | treemd -l   # Pipe markdown
+
+Options:
+  -l, --list
+          List all headings in the document (non-interactive)
+          
+          Displays all headings with their level indicators (# for h1, ## for h2, etc.). Combine with --filter or --level to narrow results.
+
+      --tree
+          Show heading tree structure with box-drawing characters (non-interactive)
+          
+          Renders the document structure as a visual tree using Unicode box-drawing. Shows parent-child relationships between headings hierarchically.
+
+      --filter <PATTERN>
+          Filter headings by text pattern (case-insensitive)
+          
+          Only shows headings containing the specified text. Works with --list or --tree modes.
+          
+          Example: --filter "install" matches "Installation" and "Installing"
+
+  -L, --level <LEVEL>
+          Show only headings at specific level (1-6)
+          
+          Filters headings by their level: 1 = # (h1), 2 = ## (h2), 3 = ### (h3), etc.
+          
+          Example: -L 2 shows only ## headings
+
+  -o, --output <OUTPUT>
+          Output format for --list and --tree modes
+          
+          Controls how headings are displayed: plain - Human-readable text (default) json  - JSON array for scripting/parsing tree  - Box-drawing tree structure
+
+          Possible values:
+          - plain: Plain text output
+          - json:  JSON output
+          - tree:  Tree format with box-drawing
+          
+          [default: plain]
+
+  -s, --section <HEADING>
+          Extract specific section by heading name
+          
+          Extracts content from a heading until the next heading of same or higher level. Useful for pulling specific sections from large documents.
+          
+          Example: -s "Usage" extracts the Usage section
+
+      --count
+          Count headings by level (shows statistics)
+          
+          Displays a summary showing how many headings exist at each level (h1-h6) and the total count.
+
+      --setup-completions
+          Set up shell completions interactively
+          
+          Interactive helper to configure tab completion for your shell (bash/zsh/fish). Detects your shell, finds the config file, and offers to add completion setup. Completions intelligently filter to show only .md/.markdown files.
+
+      --theme <THEME>
+          Set theme for TUI mode
+          
+          Override the saved theme preference. Available themes: OceanDark, Nord, Dracula, Solarized, Monokai, Gruvbox, TokyoNight, CatppuccinMocha
+          
+          Example: --theme Nord
+
+      --c
+```
+
+## Engineering & Architectural Requirements
+1. **100% Pure Lean 4 `Ownership` / Frozen POSIX IO** (zero `sorry`, zero `partial`, zero `unsafe`, zero `IO.*`, zero shell):
+   - Inspect `LojitaCtx/Posix/PolyOp.lean`, `LojitaCtx/Io/Buf.lean`, `LojitaCtx/Io/FsLib.lean`, and `Ownership/PosixFunctor.lean` via `lojita_read_file` as needed.
+   - **Important `lojita-kerneld` Lean 4 tip**: On nested/mutually recursive AST inductive types, attach `deriving Inhabited` and do NOT attach `deriving BEq` (Lean's auto-derived `BEq` on nested inductives emits `._unsafe_rec`, which `lojita-kerneld` rejects as `UNSAFE_VIOLATION`). Write explicit structural equality functions instead.
+   - Keep all deliverable modules under `src/` free of `Mathlib.*` so `lojita_seal_deliverable` links a slim (`~7-9 MB`) static Linux ELF quickly.
+   - Put all modules in a clean namespace under `src/<Pkg>/...` (for example `src/App/Types.lean`, ..., `src/App/Main.lean` exporting `def app := ... : PosixMachine CoreCaps _ UInt32`).
+   - **Do NOT create `src/Main.lean`**: the submission packager generates `src/Main.lean` wrapping your `<Pkg>.Main.app` automatically.
+
+2. **Parallel Fractal Decomposition & Milestone Checkpoints**:
+   - Once shared core types verify, use `lojita_node_spawn` + `lojita_node_wait` / `lojita_node_poll` to fan out independent modules concurrently across `nodes/<submod>` (`leaf_closed` or `leaf_workbench`).
+   - Push periodic progress milestones via `lojita_report_checkpoint` whenever a major module verifies or a differential test milestone passes.
+
+3. **Build Early, Seal, & Differentially Verify**:
+   - Build and seal `.node/testbed/executable` via `lojita_seal_deliverable(mainFile="src/<Pkg>/Main.lean", entry="<Pkg>.Main.app", outRel="executable", deps=[...])`.
+   - Run thorough differential tests comparing `lojita_test_sealed_exe` against `lojita_probe_ref_oracle` on normal, boundary, error, and flag-combination cases until stdout, stderr, and exit codes match faithfully.
+
+4. **Mandatory Final Output Receipt**:
+   - List every local `src/...` dependency module in topological order as `DEP=...`, and set `FILE=src/<Pkg>/Main.lean`:
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/<Pkg>/Main.lean
+WITNESS=
+DEP=src/<Pkg>/Types.lean
+LOJITA_RESULT_END
+```

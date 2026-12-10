@@ -1,0 +1,11 @@
+Implemented and verified `src/Tmd/Numbers.lean`. It exports `Tmd.Numbers.format` and `Tmd.Numbers.arithmetic`, uses only `Std`, and bounds exponent processing without sacrificing ties-to-even rounding.
+
+All supplied examples and retained boundary checks passed. Independent differential checks also matched both output strings for 8,188 binary64 inputs and 540 arithmetic results.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Tmd/Numbers.lean
+WITNESS=Tmd.Numbers.format
+LOJITA_RESULT_END
