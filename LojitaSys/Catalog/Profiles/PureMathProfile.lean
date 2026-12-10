@@ -39,6 +39,14 @@ private def closedLeafTools : List DeclRef :=
 
 private def architectOrchRefs : List DeclRef := [
   { moduleName := "LojitaSys.Catalog.FractalOrchTools"
+    declName   := "LojitaSys.Catalog.FractalOrchTools.nodeSpawnTool" },
+  { moduleName := "LojitaSys.Catalog.FractalOrchTools"
+    declName   := "LojitaSys.Catalog.FractalOrchTools.nodePollTool" },
+  { moduleName := "LojitaSys.Catalog.FractalOrchTools"
+    declName   := "LojitaSys.Catalog.FractalOrchTools.nodeWaitTool" },
+  { moduleName := "LojitaSys.Catalog.FractalOrchTools"
+    declName   := "LojitaSys.Catalog.FractalOrchTools.nodeAbortTool" },
+  { moduleName := "LojitaSys.Catalog.FractalOrchTools"
     declName   := "LojitaSys.Catalog.FractalOrchTools.nodeWakeTool" },
   { moduleName := "LojitaSys.Catalog.FractalOrchTools"
     declName   := "LojitaSys.Catalog.FractalOrchTools.nodeRaceTool" },

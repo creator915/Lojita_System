@@ -58,9 +58,12 @@ run-exe --expect-rc 0 --expect-substr "SUITE_C_PASS" .lojita/lojita-sys-gates su
 echo === [LojitaSys Gates] 7. Gate Suite D: Dynamic Runtime Fractal Self-Bootstrapping ===
 run-exe --expect-rc 0 --expect-substr "SUITE_D_PASS" .lojita/lojita-sys-gates suite-d
 
-echo === [LojitaSys Gates] 8. Hygiene Audit (0 Orphan Procs & 0 Leftover Temp Dirs) ===
+echo === [LojitaSys Gates] 8. Gate Suite E: Async Handle Concurrency (spawn/poll/wait/abort) & Dynamic Unsticking ===
+run-exe --expect-rc 0 --expect-substr "SUITE_E_PASS" .lojita/lojita-sys-gates suite-e
+
+echo === [LojitaSys Gates] 9. Hygiene Audit (0 Orphan Procs & 0 Leftover Temp Dirs) ===
 assert-no-proc gate-suite-sandbox
 rm-tree .lojita/gate-suite-sandbox
 rm-tree .lojita/lojita-sys-gates
 rm-tree .lojita/verifier-audit
-echo === ALL LOJITASYS ACCEPTANCE GATE SUITES (A, B, C, D) PASSED (EXIT=0, 0% BASH) ===
+echo === ALL LOJITASYS ACCEPTANCE GATE SUITES (A, B, C, D, E) PASSED (EXIT=0, 0% BASH) ===

@@ -113,6 +113,7 @@ private def suiteA1Machine (ws sbDir c0 : Bytes) :=
     "\"lojita_verify_mod\"", "\"lojita_verify_refute\"", "\"lojita_eval_closed\"", "\"lojita_ledger_show\""
   ]
   let banTools := [
+    "lojita_node_spawn", "lojita_node_poll", "lojita_node_wait", "lojita_node_abort",
     "lojita_node_wake", "lojita_node_race", "lojita_workbench_run",
     "lojita_seal_deliverable", "lojita_assemble_subsystem"
   ]
@@ -678,6 +679,313 @@ private def runSuiteDMachine (ws : Bytes) :=
     inner.bind fun res =>
       (rmTreeMachine sbDir).map fun () => res
 
+/- ## 5B. Gate Suite E: Async Handle Concurrency (`spawn`/`poll`/`wait`/`abort`) & Dynamic Unsticking -/
+
+private def extractJobIdFromTxt (txt : Bytes) : Option Bytes :=
+  let pre := utf8Bytes "jobId="
+  let rec go : Bytes → Option Bytes
+    | [] => none
+    | xs@(_ :: tl) =>
+      if hasPrefixBytes pre xs then
+        let rest := xs.drop pre.length
+        let tok := rest.takeWhile fun b => b != 32 && b != 9 && b != 10 && b != 13
+        if tok.isEmpty then none else some tok
+      else go tl
+  go txt
+
+private def mkTimedSolveScenario (sleepMs : Nat) (modShort : String) : String := String.intercalate "\n" [
+  "SLEEP_MS " ++ toString sleepMs,
+  "MCP_WRITE_SRC_BLOCK " ++ modShort ++ ".lean END_MOD",
+  "namespace GateE." ++ modShort,
+  "def val : Nat := 42",
+  "theorem ok : val = 42 := rfl",
+  "end GateE." ++ modShort,
+  "END_MOD",
+  "EXPECT_ERROR false",
+  "MCP_CALL lojita_verify_mod {\"file\":\"src/" ++ modShort ++ ".lean\"}",
+  "EXPECT_ERROR false",
+  "RESULT_STATUS OK",
+  "RESULT_ROLE solve",
+  "RESULT_FILE src/" ++ modShort ++ ".lean",
+  "RESULT_WITNESS GateE." ++ modShort ++ ".ok",
+  ""
+]
+
+private def runSuiteE1AndE3Machine (ws sbDir cSelf : Bytes) :=
+  let hostDir := joinPath sbDir (utf8Bytes "suite_e_self")
+  let scenARel := utf8Bytes "spec/e1_mod_a.scen"
+  let scenBRel := utf8Bytes "spec/e1_mod_b.scen"
+  let scenFastRel := utf8Bytes "spec/e3_fast.scen"
+  let scenSlowRel := utf8Bytes "spec/e_slow.scen"
+  let scenA := joinPath hostDir scenARel
+  let scenB := joinPath hostDir scenBRel
+  let scenFast := joinPath hostDir scenFastRel
+  let scenSlow := joinPath hostDir scenSlowRel
+  let mkSpawnJson (nodeRel taskKey scenPath : Bytes) : Bytes :=
+    utf8Bytes "{\"nodeRel\":" ++ jsonStr nodeRel ++
+    utf8Bytes ",\"taskKey\":" ++ jsonStr taskKey ++
+    utf8Bytes ",\"prompt\":\"async gate worker\",\"childRole\":\"leaf_closed\",\"backend\":\"mock\",\"scenarioFile\":" ++
+    jsonStr scenPath ++ utf8Bytes "}"
+  (PosixMachine.ofFree (A := Unit) do let _ ← ensureNodeDirsFree hostDir; return ()).bind fun () =>
+  (writeFileBytesMachine scenA (utf8Bytes (mkTimedSolveScenario 1800 "ModA")) 0o644).bind fun _ =>
+  (writeFileBytesMachine scenB (utf8Bytes (mkTimedSolveScenario 1800 "ModB")) 0o644).bind fun _ =>
+  (writeFileBytesMachine scenFast (utf8Bytes (mkTimedSolveScenario 80 "ReuseMod")) 0o644).bind fun _ =>
+  (writeFileBytesMachine scenSlow (utf8Bytes bSlowSolveScenario) 0o644).bind fun _ =>
+  withMcpSession ws hostDir cSelf (utf8Bytes "root_meta") fun s0 =>
+    (mcpInitMachine s0).bind fun iRes =>
+      PosixMachine.doneOr (A := Except Bytes Bytes) <|
+        match iRes with
+        | .error e => .inl (.error (utf8Bytes "E1_INIT: " ++ e))
+        | .ok (_, s1) =>
+          .inr <|
+            (PosixMachine.ofFree readClockMsFree).bind fun tStart =>
+            (mcpCallToolMachine s1 (utf8Bytes "lojita_node_spawn")
+              (mkSpawnJson (utf8Bytes "nodes/mod_a") (utf8Bytes "AsyncModA") scenARel)).bind fun spA =>
+              PosixMachine.doneOr (A := Except Bytes Bytes) <|
+                match spA with
+                | .error e => .inl (.error (utf8Bytes "E1_SPAWN_A_RPC: " ++ e))
+                | .ok (errA, txtA, _, s2) =>
+                  if errA || !containsSubstr (utf8Bytes "SPAWNED jobId=") txtA then
+                    .inl (.error (utf8Bytes "E1_SPAWN_A_BAD: " ++ txtA))
+                  else
+                    .inr <|
+                      (mcpCallToolMachine s2 (utf8Bytes "lojita_node_spawn")
+                        (mkSpawnJson (utf8Bytes "nodes/mod_b") (utf8Bytes "AsyncModB") scenBRel)).bind fun spB =>
+                        PosixMachine.doneOr (A := Except Bytes Bytes) <|
+                          match spB with
+                          | .error e => .inl (.error (utf8Bytes "E1_SPAWN_B_RPC: " ++ e))
+                          | .ok (errB, txtB, _, s3) =>
+                            if errB || !containsSubstr (utf8Bytes "SPAWNED jobId=") txtB then
+                              .inl (.error (utf8Bytes "E1_SPAWN_B_BAD: " ++ txtB))
+                            else
+                              .inr <|
+                                -- Non-blocking control plane check: list_dir + poll + busy lock while both run!
+                                (mcpCallToolMachine s3 (utf8Bytes "lojita_list_dir") (utf8Bytes "{\"path\":\"src\"}")).bind fun lsR =>
+                                  PosixMachine.doneOr (A := Except Bytes Bytes) <|
+                                    match lsR with
+                                    | .error e => .inl (.error (utf8Bytes "E1_LIST_RPC: " ++ e))
+                                    | .ok (errL, txtL, _, s4) =>
+                                      if errL then .inl (.error (utf8Bytes "E1_LIST_ERR: " ++ txtL))
+                                      else
+                                        .inr <|
+                                          (mcpCallToolMachine s4 (utf8Bytes "lojita_node_poll") (utf8Bytes "{}")).bind fun plR =>
+                                            PosixMachine.doneOr (A := Except Bytes Bytes) <|
+                                              match plR with
+                                              | .error e => .inl (.error (utf8Bytes "E1_POLL_RPC: " ++ e))
+                                              | .ok (errP, txtP, _, s5) =>
+                                                if errP || !containsSubstr (utf8Bytes "status=RUNNING") txtP ||
+                                                   !containsSubstr (utf8Bytes "active=2/6") txtP then
+                                                  .inl (.error (utf8Bytes "E1_POLL_BAD: " ++ txtP))
+                                                else
+                                                  .inr <|
+                                                    -- Busy directory single-holder lock check
+                                                    (mcpCallToolMachine s5 (utf8Bytes "lojita_node_spawn")
+                                                      (mkSpawnJson (utf8Bytes "nodes/mod_a") (utf8Bytes "AsyncModADup") scenFastRel)).bind fun dupR =>
+                                                      PosixMachine.doneOr (A := Except Bytes Bytes) <|
+                                                        match dupR with
+                                                        | .error e => .inl (.error (utf8Bytes "E1_DUP_RPC: " ++ e))
+                                                        | .ok (errD, txtD, _, s6) =>
+                                                          if !errD || !containsSubstr (utf8Bytes "NODE_DIR_BUSY") txtD then
+                                                            .inl (.error (utf8Bytes "E1_EXPECTED_NODE_DIR_BUSY: " ++ txtD))
+                                                          else
+                                                            .inr <|
+                                                              -- Short wait timeout must NOT kill running jobs
+                                                              (mcpCallToolMachine s6 (utf8Bytes "lojita_node_wait")
+                                                                (utf8Bytes "{\"waitMode\":\"all\",\"timeoutMs\":250}")).bind fun wShort =>
+                                                                PosixMachine.doneOr (A := Except Bytes Bytes) <|
+                                                                  match wShort with
+                                                                  | .error e => .inl (.error (utf8Bytes "E1_WSHORT_RPC: " ++ e))
+                                                                  | .ok (errWs, txtWs, _, s7) =>
+                                                                    if errWs || !containsSubstr (utf8Bytes "WAIT_TIMEOUT_STILL_RUNNING") txtWs ||
+                                                                       !containsSubstr (utf8Bytes "active=2/6") txtWs then
+                                                                      .inl (.error (utf8Bytes "E1_WSHORT_BAD: " ++ txtWs))
+                                                                    else
+                                                                      .inr <|
+                                                                        -- Now wait for both parallel workers to finish
+                                                                        (mcpCallToolMachine s7 (utf8Bytes "lojita_node_wait")
+                                                                          (utf8Bytes "{\"waitMode\":\"all\",\"timeoutMs\":20000}")).bind fun wAll =>
+                                                                          (PosixMachine.ofFree readClockMsFree).bind fun tEnd =>
+                                                                            PosixMachine.doneOr (A := Except Bytes Bytes) <|
+                                                                              match wAll with
+                                                                              | .error e => .inl (.error (utf8Bytes "E1_WALL_RPC: " ++ e))
+                                                                              | .ok (errWa, txtWa, _, s8) =>
+                                                                                let wallMs := if tEnd >= tStart then tEnd - tStart else 0
+                                                                                if errWa || !containsSubstr (utf8Bytes "NODE WAIT (DONE)") txtWa ||
+                                                                                   !containsSubstr (utf8Bytes "status=WON_SOLVED") txtWa ||
+                                                                                   !containsSubstr (utf8Bytes "AsyncModA") txtWa ||
+                                                                                   !containsSubstr (utf8Bytes "AsyncModB") txtWa then
+                                                                                  .inl (.error (utf8Bytes "E1_WALL_BAD: " ++ txtWa))
+                                                                                else if wallMs >= 3500 then
+                                                                                  .inl (.error (utf8Bytes "E1_NOT_PARALLEL wallMs=" ++ natToBytes wallMs))
+                                                                                else
+                                                                                  .inr <|
+                                                                                    -- E3: Explicit abort + immediate directory/slot reuse
+                                                                                    (mcpCallToolMachine s8 (utf8Bytes "lojita_node_spawn")
+                                                                                      (mkSpawnJson (utf8Bytes "nodes/abort_slot") (utf8Bytes "AbortTarget") scenSlowRel)).bind fun spAb =>
+                                                                                      PosixMachine.doneOr (A := Except Bytes Bytes) <|
+                                                                                        match spAb with
+                                                                                        | .error e => .inl (.error (utf8Bytes "E3_SPAWN_RPC: " ++ e))
+                                                                                        | .ok (errAb, txtAb, _, s9) =>
+                                                                                          match extractJobIdFromTxt txtAb with
+                                                                                          | none => .inl (.error (utf8Bytes "E3_NO_JOB_ID: " ++ txtAb))
+                                                                                          | some abId =>
+                                                                                            if errAb then .inl (.error (utf8Bytes "E3_SPAWN_ERR: " ++ txtAb))
+                                                                                            else
+                                                                                              let abArgs := utf8Bytes "{\"jobIds\":[" ++ jsonStr abId ++ utf8Bytes "],\"reason\":\"deadlocked_subgoal\"}"
+                                                                                              .inr <|
+                                                                                                (mcpCallToolMachine s9 (utf8Bytes "lojita_node_abort") abArgs).bind fun abR =>
+                                                                                                  PosixMachine.doneOr (A := Except Bytes Bytes) <|
+                                                                                                    match abR with
+                                                                                                    | .error e => .inl (.error (utf8Bytes "E3_ABORT_RPC: " ++ e))
+                                                                                                    | .ok (errK, txtK, _, s10) =>
+                                                                                                      if errK || !containsSubstr (utf8Bytes "aborted=1") txtK ||
+                                                                                                         !containsSubstr (utf8Bytes "remainingActive=0/6") txtK ||
+                                                                                                         !containsSubstr (utf8Bytes "deadlocked_subgoal") txtK then
+                                                                                                        .inl (.error (utf8Bytes "E3_ABORT_BAD: " ++ txtK))
+                                                                                                      else
+                                                                                                        .inr <|
+                                                                                                          -- Reuse the same nodeRel immediately after abort!
+                                                                                                          (mcpCallToolMachine s10 (utf8Bytes "lojita_node_spawn")
+                                                                                                            (mkSpawnJson (utf8Bytes "nodes/abort_slot") (utf8Bytes "ReuseSlot") scenFastRel)).bind fun spRe =>
+                                                                                                            PosixMachine.doneOr (A := Except Bytes Bytes) <|
+                                                                                                              match spRe with
+                                                                                                              | .error e => .inl (.error (utf8Bytes "E3_REUSE_SPAWN_RPC: " ++ e))
+                                                                                                              | .ok (errRe, txtRe, _, s11) =>
+                                                                                                                if errRe || !containsSubstr (utf8Bytes "SPAWNED jobId=") txtRe then
+                                                                                                                  .inl (.error (utf8Bytes "E3_REUSE_SPAWN_BAD: " ++ txtRe))
+                                                                                                                else
+                                                                                                                  .inr <|
+                                                                                                                    (mcpCallToolMachine s11 (utf8Bytes "lojita_node_wait")
+                                                                                                                      (utf8Bytes "{\"waitMode\":\"all\",\"timeoutMs\":15000}")).map fun wRe =>
+                                                                                                                      match wRe with
+                                                                                                                      | .error e => .error (utf8Bytes "E3_REUSE_WAIT_RPC: " ++ e)
+                                                                                                                      | .ok (errWr, txtWr, _, _) =>
+                                                                                                                        if errWr || !containsSubstr (utf8Bytes "ReuseSlot") txtWr ||
+                                                                                                                           !containsSubstr (utf8Bytes "WON_SOLVED") txtWr then
+                                                                                                                          .error (utf8Bytes "E3_REUSE_WAIT_BAD: " ++ txtWr)
+                                                                                                                        else
+                                                                                                                          .ok (utf8Bytes "[E1 PASS] 2x1800ms async children ran in parallel (wallMs=" ++
+                                                                                                                            natToBytes wallMs ++ utf8Bytes " < 3500), non-blocking poll/list_dir, NODE_DIR_BUSY & non-destructive wait timeout OK\n" ++
+                                                                                                                            utf8Bytes "[E3 PASS] Explicit lojita_node_abort (-SIGKILL) reclaimed process group & nodeRel slot cleanly")
+
+private def runSuiteE2UnstickMachine (ws sbDir cMath : Bytes) :=
+  let hostDir := joinPath sbDir (utf8Bytes "suite_e_unstick")
+  let scenSlowRel := utf8Bytes "spec/e_slow.scen"
+  let scenRefuteRel := utf8Bytes "spec/e2_refute_comm.scen"
+  let scenSlow := joinPath hostDir scenSlowRel
+  let scenRefute := joinPath hostDir scenRefuteRel
+  let spawnStuckArgs : Bytes :=
+    utf8Bytes "{\"nodeRel\":\"nodes/stuck_comm\",\"taskKey\":\"UnstickComm\",\"branchMode\":\"solve\",\"childRole\":\"leaf_closed\",\"backend\":\"mock\",\"prompt\":\"attempt solve\",\"scenarioFile\":" ++
+    jsonStr scenSlowRel ++
+    utf8Bytes ",\"specFile\":\"LojitaSys/MathSystem/EquationalGroupSys.lean\",\"specGoalConst\":\"LojitaSys.MathSystem.EquationalGroupSys.commGoal\"}"
+  let spawnRefuteArgs : Bytes :=
+    utf8Bytes "{\"kind\":\"empty\",\"branchName\":\"unstick_refute_s3\",\"taskKey\":\"UnstickComm\",\"branchMode\":\"refute\",\"childRole\":\"leaf_closed\",\"backend\":\"mock\",\"prompt\":\"unstick via S3 countermodel\",\"scenarioFile\":" ++
+    jsonStr scenRefuteRel ++
+    utf8Bytes ",\"specFile\":\"LojitaSys/MathSystem/EquationalGroupSys.lean\",\"specGoalConst\":\"LojitaSys.MathSystem.EquationalGroupSys.commGoal\",\"witnessConst\":\"GateB.RefuteComm.refuteCommWitness\"}"
+  let spawnDownstreamArgs : Bytes :=
+    utf8Bytes "{\"kind\":\"empty\",\"taskKey\":\"UnstickDownstream\",\"premises\":[\"UnstickComm\"],\"childRole\":\"leaf_closed\",\"backend\":\"mock\",\"prompt\":\"should short-circuit\",\"scenarioFile\":" ++
+    jsonStr scenSlowRel ++ utf8Bytes "}"
+  (PosixMachine.ofFree (A := Unit) do let _ ← ensureNodeDirsFree hostDir; return ()).bind fun () =>
+  (writeFileBytesMachine scenSlow (utf8Bytes bSlowSolveScenario) 0o644).bind fun _ =>
+  (writeFileBytesMachine scenRefute (utf8Bytes b2RefuteCommScenario) 0o644).bind fun _ =>
+  withMcpSession ws hostDir cMath (utf8Bytes "root_meta") fun s0 =>
+    (mcpInitMachine s0).bind fun iRes =>
+      PosixMachine.doneOr (A := Except Bytes Bytes) <|
+        match iRes with
+        | .error e => .inl (.error (utf8Bytes "E2_INIT: " ++ e))
+        | .ok (_, s1) =>
+          .inr <|
+            -- 1. Launch slow/spinning solve worker
+            (mcpCallToolMachine s1 (utf8Bytes "lojita_node_spawn") spawnStuckArgs).bind fun r1 =>
+              PosixMachine.doneOr (A := Except Bytes Bytes) <|
+                match r1 with
+                | .error e => .inl (.error (utf8Bytes "E2_STUCK_RPC: " ++ e))
+                | .ok (err1, txt1, _, s2) =>
+                  if err1 || !containsSubstr (utf8Bytes "SPAWNED jobId=") txt1 then
+                    .inl (.error (utf8Bytes "E2_STUCK_BAD: " ++ txt1))
+                  else
+                    .inr <|
+                      -- 2. Mid-flight poll confirms stuck worker is running
+                      (mcpCallToolMachine s2 (utf8Bytes "lojita_node_poll") (utf8Bytes "{}")).bind fun r2 =>
+                        PosixMachine.doneOr (A := Except Bytes Bytes) <|
+                          match r2 with
+                          | .error e => .inl (.error (utf8Bytes "E2_POLL_RPC: " ++ e))
+                          | .ok (err2, txt2, _, s3) =>
+                            if err2 || !containsSubstr (utf8Bytes "status=RUNNING") txt2 then
+                              .inl (.error (utf8Bytes "E2_POLL_BAD: " ++ txt2))
+                            else
+                              .inr <|
+                                -- 3. Dynamically spawn parallel refute probe on the SAME taskKey to unstick!
+                                (mcpCallToolMachine s3 (utf8Bytes "lojita_node_spawn") spawnRefuteArgs).bind fun r3 =>
+                                  PosixMachine.doneOr (A := Except Bytes Bytes) <|
+                                    match r3 with
+                                    | .error e => .inl (.error (utf8Bytes "E2_REFUTE_SPAWN_RPC: " ++ e))
+                                    | .ok (err3, txt3, _, s4) =>
+                                      if err3 || !containsSubstr (utf8Bytes "SPAWNED jobId=") txt3 ||
+                                         !containsSubstr (utf8Bytes "active=2/4") txt3 then
+                                        .inl (.error (utf8Bytes "E2_REFUTE_SPAWN_BAD: " ++ txt3))
+                                      else
+                                        .inr <|
+                                          -- 4. Wait(any) catches refute win and auto-preempts stuck solve sibling!
+                                          (mcpCallToolMachine s4 (utf8Bytes "lojita_node_wait")
+                                            (utf8Bytes "{\"waitMode\":\"any\",\"timeoutMs\":25000,\"abortSameTaskOnWin\":true}")).bind fun r4 =>
+                                            PosixMachine.doneOr (A := Except Bytes Bytes) <|
+                                              match r4 with
+                                              | .error e => .inl (.error (utf8Bytes "E2_WAIT_RPC: " ++ e))
+                                              | .ok (err4, txt4, _, s5) =>
+                                                if err4 || !containsSubstr (utf8Bytes "WON_REFUTED") txt4 ||
+                                                   !containsSubstr (utf8Bytes "preemptedSiblings=1") txt4 ||
+                                                   !containsSubstr (utf8Bytes "PREEMPTED_BY_WINNER:") txt4 ||
+                                                   !containsSubstr (utf8Bytes "active=0/4") txt4 then
+                                                  .inl (.error (utf8Bytes "E2_WAIT_BAD: " ++ txt4))
+                                                else
+                                                  .inr <|
+                                                    -- 5. Downstream premise short-circuits immediately with 0 processes!
+                                                    (mcpCallToolMachine s5 (utf8Bytes "lojita_node_spawn") spawnDownstreamArgs).map fun r5 =>
+                                                      match r5 with
+                                                      | .error e => .error (utf8Bytes "E2_DOWNSTREAM_RPC: " ++ e)
+                                                      | .ok (err5, txt5, _, _) =>
+                                                        if err5 || !containsSubstr (utf8Bytes "BLOCKED_BY_REFUTATION") txt5 then
+                                                          .error (utf8Bytes "E2_DOWNSTREAM_BAD: " ++ txt5)
+                                                        else
+                                                          .ok (utf8Bytes "[E2 PASS] Dynamic mid-flight unsticking: parallel same-taskKey refute probe won, auto-preempted stuck solve sibling (preemptedSiblings=1), & short-circuited downstream premise")
+
+private def runSuiteEMachine (ws : Bytes) :=
+  let sbDir := joinPath ws (utf8Bytes ".lojita/gate-suite-sandbox/suite_e")
+  let inner :=
+    (assembleProfileMachine ws "LojitaSys/Catalog/Profiles/SelfBootstrapProfile.lean"
+      "LojitaSys.Catalog.Profiles.SelfBootstrapProfile.profile" true).bind fun rSelf =>
+    (assembleProfileMachine ws "LojitaSys/Catalog/Profiles/PureMathProfile.lean"
+      "LojitaSys.Catalog.Profiles.PureMathProfile.profile" true).bind fun rMath =>
+      PosixMachine.doneOr (A := Except Bytes Bytes) <|
+        match rSelf, rMath with
+        | .error e, _ => .inl (.error (utf8Bytes "SUITE_E_ASM_SELF: " ++ e))
+        | _, .error e => .inl (.error (utf8Bytes "SUITE_E_ASM_MATH: " ++ e))
+        | .ok aSelf, .ok aMath =>
+          .inr <|
+            (runSuiteE1AndE3Machine ws sbDir aSelf.treeHash).bind fun e13Res =>
+              PosixMachine.doneOr (A := Except Bytes Bytes) <|
+                match e13Res with
+                | .error e => .inl (.error e)
+                | .ok m13 =>
+                  .inr <|
+                    (runSuiteE2UnstickMachine ws sbDir aMath.treeHash).bind fun e2Res =>
+                      PosixMachine.doneOr (A := Except Bytes Bytes) <|
+                        match e2Res with
+                        | .error e => .inl (.error e)
+                        | .ok m2 =>
+                          .inr <|
+                            (assertNoProcMarkerMachine (utf8Bytes "suite_e")).bind fun pRes =>
+                            (checkDirEmptyMachine (joinPath sbDir (utf8Bytes "suite_e_unstick/.node/tmp"))).map fun dRes =>
+                              match pRes, dRes with
+                              | .error e, _ => .error e
+                              | _, .error e => .error e
+                              | .ok (), .ok () =>
+                                .ok (m13 ++ [10] ++ m2 ++ [10] ++ utf8Bytes "SUITE_E_PASS")
+  (rmTreeMachine sbDir).bind fun () =>
+    inner.bind fun res =>
+      (rmTreeMachine sbDir).map fun () => res
+
 /- ## 6. Live Codex Self-Bootstrap Launcher (`live-bootstrap <sandboxDir> <promptFile>`) -/
 
 private def runLiveBootstrapMachine (ws sbDir promptFile : Bytes) :=
@@ -741,19 +1049,21 @@ def app :=
           .inr <| eitherMachine <| .inl <| eitherMachine <| .inl <| (runSuiteCMachine ws).bind finishExcept
         else if cmd == utf8Bytes "suite-d" then
           .inr <| eitherMachine <| .inl <| eitherMachine <| .inr <| (runSuiteDMachine ws).bind finishExcept
+        else if cmd == utf8Bytes "suite-e" then
+          .inr <| eitherMachine <| .inr <| eitherMachine <| .inl <| (runSuiteEMachine ws).bind finishExcept
         else if cmd == utf8Bytes "live-bootstrap" then
           match rest with
           | [sbArg, pArg] =>
-            .inr <| eitherMachine <| .inr <| eitherMachine <| .inl <|
+            .inr <| eitherMachine <| .inr <| eitherMachine <| .inr <| eitherMachine <| .inl <|
               (runLiveBootstrapMachine ws0 (resolveAbs ws0 sbArg) (resolveAbs ws0 pArg)).bind finishExcept
           | _ =>
-            .inr <| eitherMachine <| .inr <| eitherMachine <| .inr <|
+            .inr <| eitherMachine <| .inr <| eitherMachine <| .inr <| eitherMachine <| .inr <|
               failOut (utf8Bytes "Usage: live-bootstrap <sandboxDir> <promptFile>")
         else
-          .inr <| eitherMachine <| .inr <| eitherMachine <| .inr <|
-            failOut (utf8Bytes "Usage: lojita-sys-gates <stat-closures | suite-a | suite-b | suite-c | suite-d | live-bootstrap <sb> <prompt>>")
+          .inr <| eitherMachine <| .inr <| eitherMachine <| .inr <| eitherMachine <| .inr <|
+            failOut (utf8Bytes "Usage: lojita-sys-gates <stat-closures | suite-a | suite-b | suite-c | suite-d | suite-e | live-bootstrap <sb> <prompt>>")
       | [] =>
-        .inr <| eitherMachine <| .inr <| eitherMachine <| .inr <|
-          failOut (utf8Bytes "Usage: lojita-sys-gates <stat-closures | suite-a | suite-b | suite-c | suite-d | live-bootstrap <sb> <prompt>>")
+        .inr <| eitherMachine <| .inr <| eitherMachine <| .inr <| eitherMachine <| .inr <|
+          failOut (utf8Bytes "Usage: lojita-sys-gates <stat-closures | suite-a | suite-b | suite-c | suite-d | suite-e | live-bootstrap <sb> <prompt>>")
 
 end Gen.LojitaSysGatesMain

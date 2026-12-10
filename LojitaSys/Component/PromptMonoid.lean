@@ -693,6 +693,14 @@ def renderScopeSection (r : RoleSpec) : PromptDoc :=
   let childLine :=
     if r.allowedChildRoles.isEmpty then []
     else ["- Available child configurations for delegation: `" ++ String.intercalate "`, `" r.allowedChildRoles ++ "`."]
+  let orchLines :=
+    if !r.allowedScopeKinds.contains .metaOrch then []
+    else [
+      "- **Asynchronous Concurrency & Dynamic Unsticking (`lojita_node_spawn` / `poll` / `wait` / `abort`)**:",
+      "  - Prefer `lojita_node_spawn` (returns `jobId` immediately without blocking the MCP channel) over blocking `lojita_node_wake` whenever delegating multiple independent modules or continuing local verification/probing while children run.",
+      "  - Concurrency is not only for throughput — use it actively to **unstick** stalled or dubious work: poll with `lojita_node_poll` or bounded `lojita_node_wait(waitMode=\"any\", timeoutMs=...)` (wait timeouts never kill running children). If a child spins on a suspicious subgoal or dead-end approach, keep it alive and call `lojita_node_spawn` on the **same `taskKey`** with `branchMode=\"refute\"` or an alternative strategy (`kind=\"empty\"` or a disjoint `nodeRel`); the first branch verified by `lojita-kerneld` seals `taskKey` and automatically `-SIGKILL`-preempts its losing same-`taskKey` siblings. Call `lojita_node_abort` to cleanly reclaim deadlocked jobs and salvage sealed ledger entries.",
+      "  - Before emitting `LOJITA_RESULT_BEGIN`, ensure every spawned async job has finished (`lojita_node_wait`) or been explicitly terminated (`lojita_node_abort`)."
+    ]
   let objLine :=
     if r.objectEnv.objServiceSpecs.isEmpty then
       ["- Object-layer deliverables: pure closed-world Lean 4 modules under `src/` (`ModRef`), verified via `lojita_verify_mod` and simulated in memory via `lojita_eval_closed`."]
@@ -703,6 +711,7 @@ def renderScopeSection (r : RoleSpec) : PromptDoc :=
     [ "- Workspace view: read-only `spec/` and ambient libraries (`LojitaCtx/`, `Ownership/`, `LojitaKernel/`, `LojitaSys/`, `.lake/packages/mathlib/`); mutable source tree strictly under `$LOJITA_NODE_DIR/src/`."
     , "- Mounted operational surface: all live I/O, verification, and orchestration run through the `lojita_sys` MCP tools documented below." ] ++
     childLine ++
+    orchLines ++
     objLine
   )
   singleton "Workspace View & Object vs. Operational Layers" body

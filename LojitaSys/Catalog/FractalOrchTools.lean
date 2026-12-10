@@ -13,12 +13,13 @@ import LojitaSys.Component.Spec
 import LojitaSys.Chassis.JsonRpc
 import LojitaSys.Chassis.McpLoop
 import LojitaSys.Chassis.OrchEngine
+import LojitaSys.Chassis.AsyncJobs
 
 namespace LojitaSys.Catalog.FractalOrchTools
 open LojitaCtx.Posix LojitaCtx.Oracle
 open LojitaSys.Scope.ScopedPath LojitaSys.Scope.ScopedFs
 open LojitaSys.Closure.Spec LojitaSys.Component.Spec
-open LojitaSys.Chassis.JsonRpc LojitaSys.Chassis.McpLoop LojitaSys.Chassis.OrchEngine
+open LojitaSys.Chassis.JsonRpc LojitaSys.Chassis.McpLoop LojitaSys.Chassis.OrchEngine LojitaSys.Chassis.AsyncJobs
 
 private def utf8 (s : String) : Bytes :=
   s.toUTF8.data.toList
@@ -198,10 +199,9 @@ private def nodeWakeRun (ctx : NodeRuntimeCtx) (args : NodeWakeArgs) :=
                             (wakeChildMachine cfg ctx.nodeDir childAbs taskKeyBs
                               (args.premises.map utf8) depAbs br).map raceOutcomeToToolOutcome
 
-/-- Wake or resume a persistent fractal child node under `$LOJITA_NODE_DIR/<nodeRel>` via `OrchEngine`.
-    Combine delegation dynamically with `lojita_node_race`, `lojita_node_audit`, and `Transport` rather than rigid bureaucratic workflows:
-    - When module boundaries are clear, verify concise `*Base/*Spec` files early and dispatch independent submodules across disjoint `nodes/<name>` directories (passing upstream `taskKey`s in `premises` for automatic refutation short-circuiting).
-    - Because `.node/ledger` is strictly monotonic (re-using a `solved` `taskKey` immediately returns `ALREADY_SOLVED`), when revising or evolving a child's work allocate a new versioned `taskKey` (e.g. `layer1_v2`) with `sessionMode = "resume"`, letting the child reuse sealed assets via `LojitaKernel.transportPro` or Morita `ProarrowSquareCommutes`.
+/-- Blocking convenience wrapper that wakes or resumes a single persistent fractal child node under `$LOJITA_NODE_DIR/<nodeRel>` via `OrchEngine` and waits until it finishes.
+    **IMPORTANT**: Because the stdio MCP loop serves one request at a time, calling `lojita_node_wake` blocks this node's MCP channel until that child exits. For parallel multi-node delegation, concurrent work alongside verification/probing, or mid-run unsticking ("脱困"), **always prefer `lojita_node_spawn` + `lojita_node_wait` / `lojita_node_poll` / `lojita_node_abort`**.
+    - Because `.node/ledger` is strictly monotonic (re-using a `solved` `taskKey` immediately returns `ALREADY_SOLVED`), when revising a child's work allocate a new versioned `taskKey` (e.g. `layer1_v2`) with `sessionMode = "resume"`.
     - Host independently re-verifies the child's witness against `specFile` / `specGoalConst` via `lojita-kerneld`. -/
 def nodeWakeTool :=
   NativeToolDef.mk "lojita_node_wake" .metaOrch
@@ -210,6 +210,202 @@ def nodeWakeTool :=
       spawnsProcesses    := true
       requiresParentAuth := false }
     nodeWakeRun
+
+/-- Arguments for non-blocking asynchronous child node spawning (`lojita_node_spawn`). -/
+structure NodeSpawnArgs where
+  /-- Monotonic ledger key identifying this subtask. Multiple concurrent jobs MAY share the same `taskKey` (using disjoint `nodeRel`s or `kind = "empty"`) to race an unsticking `refute` probe or alternative strategy against an already-running worker. -/
+  taskKey       : String
+  /-- Natural-language and formal task prompt delivered to the child node. -/
+  prompt        : String
+  /-- Sandbox mode: `persist` (retains `nodeRel` directory & session; default) or `empty` (ephemeral auto-cleaned sandbox ideal for parallel `refute` probes or exploratory unsticking branches). -/
+  kind          : String := "persist"
+  /-- Safe relative persistent child directory strictly under `$LOJITA_NODE_DIR` (e.g. `nodes/mdread`). Required when `kind = "persist"`; must not collide with another active job (`NODE_DIR_BUSY`). -/
+  nodeRel       : String := ""
+  /-- Optional short label identifying this branch in poll/wait reports (defaults to `nodeRel` or `branch`). -/
+  branchName    : String := ""
+  /-- Target closure role ID for the child (defaults to closure `defaultLeafRole`; enforced against parent `allowedChildRoles`). -/
+  childRole     : String := ""
+  /-- Optional 64-hex `SystemClosure` hash to mount onto the child (defaults to parent closure). -/
+  closureHash   : String := ""
+  /-- Verification gate mode: `solve` (`Prove`) or `refute` (`Refute`). -/
+  branchMode    : String := "solve"
+  /-- Session continuity mode for `kind = "persist"`: `fresh` or `resume`. -/
+  sessionMode   : String := "fresh"
+  /-- Optional adapter backend override (`codex` or `mock`; defaults to child role `defaultBackend`). -/
+  backend       : String := ""
+  /-- Optional parent-owned immutable specification `.lean` file path (e.g. `spec/Goal.lean`). -/
+  specFile      : String := ""
+  /-- Optional fully qualified `MathSystem.Stmt` goal constant independently checked by the host. -/
+  specGoalConst : String := ""
+  /-- Optional default witness declaration constant name. -/
+  witnessConst  : String := ""
+  /-- Optional dependency `.lean` paths in topological order. -/
+  deps          : List String := []
+  /-- Upstream ledger keys whose prior refutation immediately short-circuits this spawn (`BLOCKED_BY_REFUTATION`). -/
+  premises      : List String := []
+  /-- Optional declarative mock scenario file path (used when `backend = mock`). -/
+  scenarioFile  : String := ""
+  /-- Optional per-job hard timeout override in milliseconds (`0` uses child role `defaultTimeoutMs`). -/
+  timeoutMs     : Nat := 0
+  deriving Repr, DecidableEq, Inhabited
+
+private def nodeSpawnRun (ctx : NodeRuntimeCtx) (args : NodeSpawnArgs) :=
+  let taskKeyBs := utf8 args.taskKey
+  let promptBs := utf8 args.prompt
+  let isEmpty := args.kind == "empty"
+  PosixMachine.doneOr (A := ToolOutcome) <|
+    if taskKeyBs.isEmpty || promptBs.isEmpty then
+      .inl (ToolOutcome.errStr "MISSING_ARG: taskKey and prompt are required")
+    else
+      let dirRes : Except Bytes Bytes :=
+        if isEmpty then .ok []
+        else if args.nodeRel.isEmpty then
+          .error (utf8 "MISSING_ARG: nodeRel is required when kind=\"persist\" (or set kind=\"empty\")")
+        else
+          match ScopedRelPath.ofString args.nodeRel with
+          | none => .error (utf8 "NODE_REL_DENIED: must be safe relative child dir: " ++ utf8 args.nodeRel)
+          | some rel =>
+            if rel.hasHiddenSegment then
+              .error (utf8 "NODE_REL_HIDDEN_DENIED: " ++ utf8 args.nodeRel)
+            else
+              .ok (joinPath ctx.nodeDir rel.toBytes)
+      match dirRes with
+      | .error e => .inl (ToolOutcome.err e)
+      | .ok childAbs =>
+        .inr <|
+          (PosixMachine.ofFree (A := Except Bytes (Bytes × Bytes × List Bytes)) do
+            match ← resolveOptNodeOrWsPathFree ctx (utf8 args.specFile) with
+            | .error e => return .error e
+            | .ok specAbs =>
+              match ← resolveOptNodeOrWsPathFree ctx (utf8 args.scenarioFile) with
+              | .error e => return .error e
+              | .ok scenAbs =>
+                match ← resolveOptPathListFree ctx (args.deps.map utf8) with
+                | .error e => return .error e
+                | .ok depAbs => return .ok (specAbs, scenAbs, depAbs)
+          ).bind fun prepRes =>
+            PosixMachine.doneOr (A := ToolOutcome) <|
+              match prepRes with
+              | .error e => .inl (ToolOutcome.err e)
+              | .ok (specAbs, scenAbs, depAbs) =>
+                let cfg := mkOrchCfg ctx args.timeoutMs
+                let effBranchMode := if args.branchMode.isEmpty then "solve" else args.branchMode
+                let effSessionMode := if args.sessionMode.isEmpty then "fresh" else args.sessionMode
+                let effKind := if isEmpty then "empty" else "persist"
+                let effName :=
+                  if !args.branchName.isEmpty then args.branchName
+                  else if !args.nodeRel.isEmpty then args.nodeRel
+                  else "branch"
+                let br : SysBranchSpec := {
+                  name          := utf8 effName
+                  role          := utf8 effBranchMode
+                  childRole     := utf8 args.childRole
+                  closureHash   := utf8 args.closureHash
+                  kind          := utf8 effKind
+                  dir           := childAbs
+                  mode          := utf8 effSessionMode
+                  backend       := utf8 args.backend
+                  promptFile    := []
+                  specFile      := specAbs
+                  specGoalConst := utf8 args.specGoalConst
+                  witness       := utf8 args.witnessConst
+                  deps          := depAbs
+                  scenarioFile  := scenAbs
+                }
+                .inr <|
+                  spawnAsyncJobMachine cfg ctx.nodeDir taskKeyBs promptBs
+                    (args.premises.map utf8) depAbs br
+
+/-- Non-blockingly spawn an isolated child node process group (`adapter` + `codex` + child `mcp-server`) and immediately return a `jobId` handle without blocking this node's MCP channel.
+    Use `lojita_node_spawn` as your primary concurrency primitive:
+    1. **True multi-module fan-out**: Spawn multiple independent submodules (`taskKey = modA_v1`, `modB_v1`, ...) across disjoint `nodeRel` directories up to `maxConcurrency`; keep working locally (`lojita_verify_mod`, `lojita_read_file`, `lojita_probe_ref_oracle`) while children execute in parallel.
+    2. **Dynamic mid-run unsticking**: When `lojita_node_poll` / `lojita_node_wait` shows a running child spinning on a dubious subgoal or stalled approach, keep it alive and call `lojita_node_spawn` on the **same `taskKey`** with `branchMode = "refute"` (or an alternative proof/design strategy in `kind = "empty"` or a disjoint `nodeRel`). The first branch verified by `lojita-kerneld` seals `taskKey` into `.node/ledger` and atomically `-SIGKILL`-preempts its same-`taskKey` siblings.
+    3. **Clean shutdown**: Before emitting `LOJITA_RESULT_BEGIN`, collect or abort all spawned jobs via `lojita_node_wait` / `lojita_node_abort`. -/
+def nodeSpawnTool :=
+  NativeToolDef.mk "lojita_node_spawn" .metaOrch
+    { opClasses          := [.acquire, .observe, .mutate, .getAttr, .setAttr, .release]
+      mutatesOutsideSrc  := true
+      spawnsProcesses    := true
+      requiresParentAuth := false }
+    nodeSpawnRun
+
+/-- Arguments for non-blocking inspection and opportunistic reaping of asynchronous child jobs (`lojita_node_poll`). -/
+structure NodePollArgs where
+  /-- Optional subset of `jobId`s to inspect (empty inspects all jobs for this node). -/
+  jobIds             : List String := []
+  /-- Whether to include already-completed jobs in the report (default `true`). -/
+  includeCompleted   : Bool := true
+  /-- If a polled job finishes and wins (`WON_SOLVED` / `WON_REFUTED`), atomically `-SIGKILL`-preempt other running sibling jobs sharing the exact same `taskKey` (default `true`). -/
+  abortSameTaskOnWin : Bool := true
+  deriving Repr, DecidableEq, Inhabited
+
+private def nodePollRun (ctx : NodeRuntimeCtx) (args : NodePollArgs) :=
+  let cfg := mkOrchCfg ctx 0
+  pollAsyncJobsMachine cfg ctx.nodeDir (args.jobIds.map utf8) args.includeCompleted args.abortSameTaskOnWin
+
+/-- Non-blockingly poll active and completed async child jobs (`timeout = 0`):
+    - Immediately reaps, kernel-verifies (`lojita-kerneld`), and seals into `.node/ledger` any child that has already exited (preempting same-`taskKey` siblings on win when `abortSameTaskOnWin = true`).
+    - Enforces per-job hard deadlines (`TIMEOUT`).
+    - For every still-running child, reports non-intrusive live progress telemetry (`elapsedMs`, `remainingMs`, `srcFiles`, `ledgerBytes`, `eventsBytes`, and latest event tail) without disturbing the child. -/
+def nodePollTool :=
+  NativeToolDef.mk "lojita_node_poll" .metaOrch
+    { opClasses          := [.acquire, .observe, .mutate, .getAttr, .setAttr, .await, .release]
+      mutatesOutsideSrc  := true
+      spawnsProcesses    := false
+      requiresParentAuth := false }
+    nodePollRun
+
+/-- Arguments for multiplexed `ppoll` waiting over asynchronous child jobs (`lojita_node_wait`). -/
+structure NodeWaitArgs where
+  /-- Optional list of `jobId`s to wait on (empty waits on all currently running jobs). -/
+  jobIds             : List String := []
+  /-- Wait policy: `"any"` (default; returns as soon as at least one target job finishes) or `"all"` (waits until all target jobs finish or `timeoutMs` elapses). -/
+  waitMode           : String := "any"
+  /-- Maximum wait duration in milliseconds (default `60000`, cap `600000`). Expiring `timeoutMs` NEVER kills running children — it returns `WAIT_TIMEOUT_STILL_RUNNING` with live progress telemetry so you can inspect progress, spawn parallel unsticking branches, or explicitly abort. -/
+  timeoutMs          : Nat := 60000
+  /-- When a awaited job wins its `taskKey`, atomically `-SIGKILL`-preempt any other running sibling jobs sharing that exact same `taskKey` (default `true`; jobs on different `taskKey`s keep running undisturbed). -/
+  abortSameTaskOnWin : Bool := true
+  deriving Repr, DecidableEq, Inhabited
+
+private def nodeWaitRun (ctx : NodeRuntimeCtx) (args : NodeWaitArgs) :=
+  let cfg := mkOrchCfg ctx 0
+  let waitAll := args.waitMode == "all"
+  waitAsyncJobsMachine cfg ctx.nodeDir (args.jobIds.map utf8) waitAll args.timeoutMs args.abortSameTaskOnWin
+
+/-- Multiplexed kernel `ppoll` wait over async child jobs spawned via `lojita_node_spawn`.
+    - Returns the moment any target job completes (`waitMode = "any"`, ideal for reactive fan-out and dynamic unsticking) or when all target jobs finish (`waitMode = "all"`), independently kernel-verifying winners and sealing `.node/ledger`.
+    - When `timeoutMs` elapses, still-running children stay alive and undisturbed; the tool returns `WAIT_TIMEOUT_STILL_RUNNING` with fresh progress telemetry so you can decide whether to continue waiting, launch a parallel `refute`/alternative `lojita_node_spawn` to unstick a spinning child, or call `lojita_node_abort`. -/
+def nodeWaitTool :=
+  NativeToolDef.mk "lojita_node_wait" .metaOrch
+    { opClasses          := [.acquire, .observe, .mutate, .getAttr, .setAttr, .await, .release]
+      mutatesOutsideSrc  := true
+      spawnsProcesses    := false
+      requiresParentAuth := false }
+    nodeWaitRun
+
+/-- Arguments for explicitly aborting running asynchronous child jobs (`lojita_node_abort`). -/
+structure NodeAbortArgs where
+  /-- Specific `jobId`(s) to terminate. -/
+  jobIds : List String := []
+  /-- If `true` (and `jobIds` empty), abort ALL currently running async jobs owned by this node. -/
+  all    : Bool := false
+  /-- Optional reason recorded in job history (e.g. `"stuck_on_subgoal"` or `"cleanup_before_exit"`). -/
+  reason : String := ""
+  deriving Repr, DecidableEq, Inhabited
+
+private def nodeAbortRun (ctx : NodeRuntimeCtx) (args : NodeAbortArgs) :=
+  let cfg := mkOrchCfg ctx 0
+  abortAsyncJobsMachine cfg ctx.nodeDir (args.jobIds.map utf8) args.all (utf8 args.reason)
+
+/-- Explicitly terminate one or more running async child jobs (or all running jobs with `all = true`).
+    Atomically sends `-SIGKILL` to each target child's isolated process group (`adapter` + `codex` + child `mcp-server`), reaps its `pidfd`, closes IPC handles, removes ephemeral (`kind = "empty"`) sandboxes, frees `maxConcurrency` slots & `nodeRel` ownership, and reports any salvaged sealed ledger entries in persistent child directories for `Transport` reuse. -/
+def nodeAbortTool :=
+  NativeToolDef.mk "lojita_node_abort" .metaOrch
+    { opClasses          := [.acquire, .observe, .mutate, .getAttr, .setAttr, .release]
+      mutatesOutsideSrc  := true
+      spawnsProcesses    := false
+      requiresParentAuth := false }
+    nodeAbortRun
 
 /-- Single branch specification inside a concurrent `lojita_node_race` call. -/
 structure RaceBranchArgs where

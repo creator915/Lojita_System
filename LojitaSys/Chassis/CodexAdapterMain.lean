@@ -261,45 +261,72 @@ private def sendErrReceipt (branchMode sessionRef msg : Bytes) :=
       let _ ← FreeSys.call (PolyOp.release (.fd 3)).toSys hIo
       return 0
 
-private def runCodexChildFree (nodeDir promptPath jsonlPath errPath : Bytes) (argv : List Bytes) :
-    FreeSys CoreCaps (Except Bytes Nat) := do
-  let rFlags : OpenFlags := { access := .readOnly, cloexec := true }
-  let wFlags : OpenFlags := { access := .writeOnly, create := true, trunc := true, cloexec := true }
-  let pRes : Ret Fd ← FreeSys.call (PolyOp.acquire (.openFile none promptPath rFlags 0)).toSys hFs
-  let jRes : Ret Fd ← FreeSys.call (PolyOp.acquire (.openFile none jsonlPath wFlags 0o644)).toSys hFs
-  let eRes : Ret Fd ← FreeSys.call (PolyOp.acquire (.openFile none errPath wFlags 0o644)).toSys hFs
-  match pRes, jRes, eRes with
-  | .ok pfd, .ok jfd, .ok efd =>
-    let spec : SpawnSpec := {
-      program         := utf8Bytes "codex"
-      argv            := argv
-      envOverride     := none
-      cwd             := some nodeDir
-      fdMap           := [(pfd, 0), (jfd, 1), (efd, 2)]
-      -- Inherit adapter's process group so host -SIGKILL atomically reaps codex + MCP server!
-      newProcessGroup := false
-    }
-    let chRes : Ret Fd ← FreeSys.call (PolyOp.acquire (.spawnChild spec)).toSys hProc
-    let _ ← FreeSys.call (PolyOp.release (.fd pfd)).toSys hIo
-    let _ ← FreeSys.call (PolyOp.release (.fd jfd)).toSys hIo
-    let _ ← FreeSys.call (PolyOp.release (.fd efd)).toSys hIo
-    match chRes with
-    | .ok cfd =>
+private def waitCodexOrParentDeathMachine (cfd : Fd) :=
+  let pollOp : SysOp := (PolyOp.await (.poll [{ fd := cfd, events := 1 }, { fd := 3, events := 1 }] none false)).toSys
+  (PosixMachine.unfold (none : Option Bool) fun
+    | some codexExited => .done codexExited
+    | none =>
+      .ask pollOp hIo fun (res : Ret (List Nat)) =>
+        match res with
+        | .err .EINTR => none
+        | .ok (m0 :: m1 :: _) =>
+          if m0 != 0 then some true
+          else if m1 != 0 then some false
+          else none
+        | _ => some true
+  ).bind fun codexExited =>
+    PosixMachine.ofFree (A := Except Bytes Nat) do
+      if !codexExited then
+        let _ ← FreeSys.call (PolyOp.mutate (.signalChild cfd 9 false)).toSys hProc
+        pure ()
       let reapRes : Ret (Option ChildReap) ←
         FreeSys.call (PolyOp.observe (.childReap cfd false)).toSys hProc
       let _ ← FreeSys.call (PolyOp.release (.fd cfd)).toSys hIo
-      match reapRes with
-      | .ok (some cr) =>
-        match cr.status with
-        | .exited code  => return .ok code
-        | .signaled sig => return .ok (128 + sig)
-      | _ => return .ok 1
-    | _ => return .error (utf8Bytes "SPAWN_CODEX_FAILED")
-  | rp, rj, re =>
-    match rp with | .ok fd => let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo; pure () | _ => pure ()
-    match rj with | .ok fd => let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo; pure () | _ => pure ()
-    match re with | .ok fd => let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo; pure () | _ => pure ()
-    return .error (utf8Bytes "OPEN_CODEX_IO_FAILED")
+      if !codexExited then
+        return .error (utf8Bytes "PARENT_DISCONNECTED")
+      else
+        match reapRes with
+        | .ok (some cr) =>
+          match cr.status with
+          | .exited code  => return .ok code
+          | .signaled sig => return .ok (128 + sig)
+        | _ => return .ok 1
+
+private def runCodexChildMachine (nodeDir promptPath jsonlPath errPath : Bytes) (argv : List Bytes) :=
+  let spawnAct : FreeSys CoreCaps (Except Bytes Fd) := do
+    let rFlags : OpenFlags := { access := .readOnly, cloexec := true }
+    let wFlags : OpenFlags := { access := .writeOnly, create := true, trunc := true, cloexec := true }
+    let pRes : Ret Fd ← FreeSys.call (PolyOp.acquire (.openFile none promptPath rFlags 0)).toSys hFs
+    let jRes : Ret Fd ← FreeSys.call (PolyOp.acquire (.openFile none jsonlPath wFlags 0o644)).toSys hFs
+    let eRes : Ret Fd ← FreeSys.call (PolyOp.acquire (.openFile none errPath wFlags 0o644)).toSys hFs
+    match pRes, jRes, eRes with
+    | .ok pfd, .ok jfd, .ok efd =>
+      let spec : SpawnSpec := {
+        program         := utf8Bytes "codex"
+        argv            := argv
+        envOverride     := none
+        cwd             := some nodeDir
+        fdMap           := [(pfd, 0), (jfd, 1), (efd, 2)]
+        -- Inherit adapter's process group so host -SIGKILL atomically reaps codex + MCP server!
+        newProcessGroup := false
+      }
+      let chRes : Ret Fd ← FreeSys.call (PolyOp.acquire (.spawnChild spec)).toSys hProc
+      let _ ← FreeSys.call (PolyOp.release (.fd pfd)).toSys hIo
+      let _ ← FreeSys.call (PolyOp.release (.fd jfd)).toSys hIo
+      let _ ← FreeSys.call (PolyOp.release (.fd efd)).toSys hIo
+      match chRes with
+      | .ok cfd => return .ok cfd
+      | _       => return .error (utf8Bytes "SPAWN_CODEX_FAILED")
+    | rp, rj, re =>
+      match rp with | .ok fd => let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo; pure () | _ => pure ()
+      match rj with | .ok fd => let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo; pure () | _ => pure ()
+      match re with | .ok fd => let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo; pure () | _ => pure ()
+      return .error (utf8Bytes "OPEN_CODEX_IO_FAILED")
+  (PosixMachine.ofFree spawnAct).bind fun spRes =>
+    PosixMachine.doneOr (A := Except Bytes Nat) <|
+      match spRes with
+      | .error e => .inl (.error e)
+      | .ok cfd  => .inr (waitCodexOrParentDeathMachine cfd)
 
 private def readFileHeadFree (path : Bytes) (maxBytes : Nat := 8192) : FreeSys CoreCaps Bytes := do
   let rFlags : OpenFlags := { access := .readOnly, cloexec := true }
@@ -402,7 +429,7 @@ def app :=
                                       prepCat.bind fun effCatPath =>
                                         let argv := buildCodexArgv nodeDir workspace kernelSock casDir orchBin asmBin
                                           closureHash roleId roleDir codexHome effort serviceTier effCatPath refOracle mode prevSes model lastMsgPath
-                                        (PosixMachine.ofFree (runCodexChildFree nodeDir tmpPrompt jsonlPath errPath argv)).bind fun runRes =>
+                                        (runCodexChildMachine nodeDir tmpPrompt jsonlPath errPath argv).bind fun runRes =>
                                           eitherMachine <|
                                             match runRes with
                                             | .error e => .inl (sendErrReceipt branchMode prevSes e)

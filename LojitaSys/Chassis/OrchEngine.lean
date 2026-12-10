@@ -869,20 +869,20 @@ private def indexListAux {α : Type} (idx : Nat) : List α → List (Nat × α)
   | []      => []
   | x :: xs => (idx, x) :: indexListAux (idx + 1) xs
 
-private def readClockMsFree : FreeSys CoreCaps Nat := do
+def readClockMsFree : FreeSys CoreCaps Nat := do
   let cRes : Ret Nat ← FreeSys.call (PolyOp.getAttr (.clock false)).toSys hClock
   match cRes with
   | .ok ns => return ns / 1000000
   | _      => return 0
 
-private def cleanupTempsMachine (tempDirs : List Bytes) :=
+def cleanupTempsMachine (tempDirs : List Bytes) :=
   PosixMachine.loop tempDirs fun dirs =>
     PosixMachine.doneOr (A := List Bytes ⊕ Unit) <|
       match dirs with
       | []      => .inl (.inr ())
       | d :: ds => .inr ((rmTreeMachine d).map fun () => .inl ds)
 
-private def resolveSingleBranchMachine (cfg : OrchRuntimeCfg) (hostNodeDir : Bytes)
+def resolveSingleBranchMachine (cfg : OrchRuntimeCfg) (hostNodeDir : Bytes)
     (parentRole? : Option RoleManifest) (idx : Nat) (bSpec : SysBranchSpec) :=
   let targetClosure := if bSpec.closureHash.isEmpty then cfg.closureHash else bSpec.closureHash
   PosixMachine.doneOr (A := Except Bytes (Bool × ResolvedBranch)) <|
@@ -961,7 +961,7 @@ private def resolveAllBranchesMachine (cfg : OrchRuntimeCfg) (hostNodeDir : Byte
             | .ok (true, rb) => Sum.inr (true, .error rb.childRole)
             | .ok (false, rb) => Sum.inl (rest, rb :: acc)
 
-private def spawnSysAdapterFree (cfg : OrchRuntimeCfg) (taskKey : Bytes)
+def spawnSysAdapterFree (cfg : OrchRuntimeCfg) (taskKey : Bytes)
     (globalDeps : List Bytes) (rb : ResolvedBranch) (sessionRef : Bytes)
     (ckptSock reportKey : Bytes) : FreeSys CoreCaps (Except Bytes LiveSysBranch) := do
   match ← ensureNodeDirsFree rb.workDir with
@@ -1068,7 +1068,7 @@ private def spawnAllResolvedMachine (cfg : OrchRuntimeCfg) (taskKey : Bytes)
                       (posixAbortMany hIo hProc (liveAcc.map (·.live))).bind fun _ =>
                         (cleanupTempsMachine tmpAcc).map fun () => .inr (.error e)
 
-private def reapSysBranchMachine (br : LiveSysBranch) :=
+def reapSysBranchMachine (br : LiveSysBranch) :=
   (readAll hIo { fd := br.live.ipcFd }).bind fun (rRes, _) =>
     PosixMachine.ofFree do
       let _ ← FreeSys.call (PolyOp.observe (.childReap br.live.childFd false)).toSys hProc
@@ -1078,7 +1078,7 @@ private def reapSysBranchMachine (br : LiveSysBranch) :=
       | .ok bs => return parseSysAdapterReceipt bs
       | _      => return { ok := false, message := utf8Bytes "IPC_READ_FAILED" }
 
-private def persistBranchSessionMachine (br : LiveSysBranch) (newRef : Bytes) :=
+def persistBranchSessionMachine (br : LiveSysBranch) (newRef : Bytes) :=
   PosixMachine.doneOr (A := Unit) <|
     if br.resolved.isTempEmpty || newRef.isEmpty then
       .inl ()
@@ -1089,7 +1089,7 @@ private def persistBranchSessionMachine (br : LiveSysBranch) (newRef : Bytes) :=
             br.resolved.targetClosure br.resolved.childRole)).2
           (saveNodeStateMachine br.resolved.workDir st').map fun _ => ()
 
-private def verifyAndRecordBranchMachine (cfg : OrchRuntimeCfg) (hostNodeDir taskKey : Bytes)
+def verifyAndRecordBranchMachine (cfg : OrchRuntimeCfg) (hostNodeDir taskKey : Bytes)
     (globalDeps : List Bytes) (br : LiveSysBranch) (restActive : List LiveSysBranch)
     (curSt : NodeState) (rec : SysAdapterReceipt) :=
   let LoopNext := (List LiveSysBranch × NodeState × Bytes) ⊕
@@ -1204,7 +1204,7 @@ private def maybeMountCheckpointMachine (cfg : OrchRuntimeCfg) (hostNodeDir : By
               | .ok srvH => return some (iCfg, srvH, keys)
               | .error _ => return none
 
-private def loadParentRoleManifestMachine (cfg : OrchRuntimeCfg) :=
+def loadParentRoleManifestMachine (cfg : OrchRuntimeCfg) :=
   PosixMachine.doneOr (A := Except Bytes (Option RoleManifest)) <|
     if cfg.parentRole.isEmpty then .inl (.ok none)
     else

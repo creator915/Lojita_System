@@ -371,14 +371,20 @@ structure MockExecState where
 
 private def sleepChunkedMachine (totalMs : Nat) :=
   PosixMachine.loop totalMs fun remMs =>
-    PosixMachine.doneOr (A := Nat ⊕ Unit) <|
-      if remMs == 0 then .inl (.inr ())
+    PosixMachine.doneOr (A := Nat ⊕ Bool) <|
+      if remMs == 0 then .inl (.inr false)
       else
         let stepMs := if remMs > 250 then 250 else remMs
         .inr <|
-          PosixMachine.ofFree (A := Nat ⊕ Unit) do
-            let _ ← FreeSys.call (PolyOp.await (.sleep (stepMs * 1000000))).toSys hClock
-            return .inl (remMs - stepMs)
+          PosixMachine.ofFree (A := Nat ⊕ Bool) do
+            let pRes : Ret (List Nat) ←
+              FreeSys.call (PolyOp.await (.poll [{ fd := 3, events := 1 }] (some stepMs) false)).toSys hIo
+            match pRes with
+            | .ok (m :: _) =>
+              if m != 0 then return .inr true
+              else return .inl (remMs - stepMs)
+            | .err .EINTR => return .inl remMs
+            | _ => return .inl (remMs - stepMs)
 
 private def execOneDirectiveMachine (nodeDir workspace kernelSock casDir closureDir
     closureHash roleId orchBin asmBin ckptSock reportKey : Bytes)
@@ -387,7 +393,8 @@ private def execOneDirectiveMachine (nodeDir workspace kernelSock casDir closure
     match dir with
     | .sleepMs ms =>
       .inl <| eitherMachine <| .inl <|
-        (sleepChunkedMachine ms).map fun () => st
+        (sleepChunkedMachine ms).map fun parentDead =>
+          if parentDead then { st with failed? := some (utf8Bytes "PARENT_DISCONNECTED") } else st
     | .checkpoint msg =>
       .inl <| eitherMachine <| .inr <| eitherMachine <| .inl <|
         let expanded := expandVarsM st.vars msg

@@ -68,8 +68,9 @@ set CH6 LojitaSys/Chassis/OrchEngine.lean
 set CH7 LojitaSys/Chassis/OrchMain.lean
 set CH8 LojitaSys/Chassis/CodexAdapterMain.lean
 set CH9 LojitaSys/Chassis/MockAdapterMain.lean
+set CH10 LojitaSys/Chassis/AsyncJobs.lean
 
-echo === [LojitaSys Build] 4. Verify L3 Chassis (9 modules) ===
+echo === [LojitaSys Build] 4. Verify L3 Chassis (10 modules) ===
 verify ${CH1}
 verify --dep ${O1} --dep ${O2} ${CH2}
 verify --dep ${O1} --dep ${O2} --dep ${CH2} ${CH3}
@@ -79,6 +80,7 @@ verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} -
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CH7}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CH8}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CH9}
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CH10}
 
 # L4: Catalog & Profiles
 set CT1 LojitaSys/Catalog/PerceptionTools.lean
@@ -98,7 +100,7 @@ verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${S3} -
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${S4} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CT3}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${S4} --dep ${S5} --dep ${CP1} ${CT4}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${S4} --dep ${CP1} ${CT5}
-verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${S4} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CT6}
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${S4} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH4} --dep ${CH5} --dep ${CH6} --dep ${CH10} ${CT6}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${CP1} ${CT7}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CP1} --dep ${CP2} ${PR1}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CP1} --dep ${CP2} --dep ${PR1} ${PR2}
