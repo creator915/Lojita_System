@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **33**
+- Completed records: **34**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -37,3 +37,4 @@
 | `kyoh86__richgo.313114f` | T1 | DONE | 49.6% (391/787) | 2009s / 594s |  |
 | `nachoparker__dutree.44e877d` | T1 | FAILED | 0.0% (0/0) | 2042s / 0s | CANNOT_DETERMINE_MAIN_MOD |
 | `yoav-lavi__melody.f4af9b4` | T1 | FAILED | 0.0% (0/0) | 2088s / 0s | CANNOT_DETERMINE_MAIN_MOD |
+| `altdesktop__i3-style.f93821b` | T1 | FAILED | 0.0% (0/0) | 2121s / 0s | CANNOT_DETERMINE_MAIN_MOD |

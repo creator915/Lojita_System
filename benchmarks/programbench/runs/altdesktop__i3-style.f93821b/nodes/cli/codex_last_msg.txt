@@ -1,10 +1,15 @@
-Implemented and verified `I3Style.Cli.parse` without application logic. All 70 parser checks passed, including comparisons of output text, ANSI escapes, and final newlines. Sent both source files in numbered checkpoints.
+Implemented and kernel-verified `Style.Cli.parse`. All 48 transcript cases and 21 additional edge cases passed closed evaluation.
 
+Source: `/root/Documents/Codex/handoffs/CodeTransport-730010e3/lojita-slim-exp/.lojita/pb-full-run/runs/altdesktop__i3-style.f93821b/node/nodes/cli/src/Style/Cli.lean`
+
+The full source was also sent through the integration checkpoint.
+
+```text
 LOJITA_RESULT_BEGIN
 STATUS=OK
 ROLE=solve
 NODE_ROLE=leaf_workbench
-FILE=src/I3Style/Cli.lean
-WITNESS=I3Style.Cli.parse
-DEP=src/I3Style/Types.lean
+FILE=src/Style/Cli.lean
+WITNESS=Style.Cli.parse
 LOJITA_RESULT_END
+```
