@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **31**
+- Completed records: **32**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -35,3 +35,4 @@
 | `sharkdp__pastel.b60e899` | T1 | DONE | 99.2% (1247/1256) | 1571s / 76s |  |
 | `rbakbashev__elfcat.52f8cc7` | T1 | FAILED | 0.0% (0/0) | 1786s / 0s | CANNOT_DETERMINE_MAIN_MOD |
 | `kyoh86__richgo.313114f` | T1 | DONE | 49.6% (391/787) | 2009s / 594s |  |
+| `nachoparker__dutree.44e877d` | T1 | FAILED | 0.0% (0/0) | 2042s / 0s | CANNOT_DETERMINE_MAIN_MOD |

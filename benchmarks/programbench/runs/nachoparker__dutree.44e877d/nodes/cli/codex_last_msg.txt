@@ -1,9 +1,13 @@
-Implemented and kernel-verified `Dutree.Cli.parse`. All 70 closed regression cases passed, and the ready checkpoint was sent. The overflow diagnostic uses the transcript’s recorded PID because the parser has no live process state.
+Implemented and verified `Dutree.Cli.parse` in `src/Dutree/Cli.lean`. All 126 closed parser checks passed using the supplied oracle snapshots and additional edge cases; no live oracle was mounted.
 
+`Dutree.Cli.badAggrPaths (args : List String) : List String` returns the positional paths, in order, that main should check before emitting an aggregate error or panic. It returns `[]` for other outcomes. The parser performs no filesystem access.
+
+```text
 LOJITA_RESULT_BEGIN
 STATUS=OK
 ROLE=solve
-NODE_ROLE=leaf_closed
+NODE_ROLE=leaf_workbench
 FILE=src/Dutree/Cli.lean
 WITNESS=Dutree.Cli.parse
 LOJITA_RESULT_END
+```

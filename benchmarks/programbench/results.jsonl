@@ -29,3 +29,4 @@
 {"iid":"sharkdp__pastel.b60e899","tier":1,"status":"DONE","score_pct":"99.2","passed":1247,"total":1256,"solve_sec":1571,"eval_sec":76,"error_code":"","note":"main=Pastel.Main mods=16"}
 {"iid":"rbakbashev__elfcat.52f8cc7","tier":1,"status":"FAILED","score_pct":"0.0","passed":0,"total":0,"solve_sec":1786,"eval_sec":0,"error_code":"CANNOT_DETERMINE_MAIN_MOD","note":""}
 {"iid":"kyoh86__richgo.313114f","tier":1,"status":"DONE","score_pct":"49.6","passed":391,"total":787,"solve_sec":2009,"eval_sec":594,"error_code":"","note":"main=RichGo.Main mods=5"}
+{"iid":"nachoparker__dutree.44e877d","tier":1,"status":"FAILED","score_pct":"0.0","passed":0,"total":0,"solve_sec":2042,"eval_sec":0,"error_code":"CANNOT_DETERMINE_MAIN_MOD","note":""}
