@@ -1,0 +1,11 @@
+Implemented and verified `src/CapsLog/Options.lean`. It parses the documented CLI and INI settings, including both filename-format spellings, annual events, git settings, and fully qualified theme keys. Errors do not echo passwords.
+
+All 52 edge-case checks passed. Lean also proved that a successful configuration cannot enable both encryption and decryption, and that either operation requires a nonempty password after CLI and INI settings are merged.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/CapsLog/Options.lean
+WITNESS=CapsLog.Options.configure
+LOJITA_RESULT_END

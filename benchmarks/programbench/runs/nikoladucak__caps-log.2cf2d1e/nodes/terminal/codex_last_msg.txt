@@ -1,0 +1,10 @@
+Implemented and kernel-verified all seven `CapsLog.Term` APIs. All 17 in-memory checks passed, covering terminal restoration, resize without idle redraw, escape decoding, pipe EOF, password input without echo or over-read, and local-date rollover. The live oracle was not run.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/CapsLog/Term.lean
+WITNESS=CapsLog.Term.rawMode
+DEP=src/CapsLog/Zone.lean
+LOJITA_RESULT_END

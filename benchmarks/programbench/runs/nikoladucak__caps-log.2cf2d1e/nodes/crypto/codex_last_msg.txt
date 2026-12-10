@@ -1,0 +1,15 @@
+Implemented and verified `src/CapsLog/Crypto.lean`. No extra production dependencies beyond shared `CapsLog.Types` and ambient `LojitaCtx.Posix.Types`.
+
+**v1 format:** `0x89 || "CAPSLOG" || 0x01 || salt[16] || IV[16] || AES-256-CTR ciphertext || HMAC-SHA256[32]`. The tag covers every preceding byte. `openLog` compares all 32 tag bytes before decryption. Nonempty truncated markers are recognized as encrypted.
+
+**Key cost:** `derive` performs 600,000 PBKDF2-HMAC-SHA256 iterations for one 32-byte master key, then two labeled HMACs to separate encryption and authentication keys. The caller derives once per repository open, reuses `Keys`, and supplies a fresh random 16-byte IV for every write.
+
+**Verification:** Lean proved round-trip correctness for arbitrary plaintext and rejection of any changed tag on an authenticated body. `CryptoTests.result` returned no failures, including [NIST AES-CTR vectors](https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Standards-and-Guidelines/documents/examples/AES_CTR.pdf), [HMAC](https://www.rfc-editor.org/rfc/rfc4231) and [PBKDF2](https://www.rfc-editor.org/rfc/rfc7914#section-11) vectors, an independent full-cost envelope fixture, wrong-password rejection, and every truncation of that fixture. The one-derivation suite took about two minutes in interpreted bytecode; native runtime was not measured.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/CapsLog/Crypto.lean
+WITNESS=CapsLog.Crypto.open_seal
+LOJITA_RESULT_END

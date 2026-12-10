@@ -1,0 +1,13 @@
+Implemented and verified `src/CapsLog/Process.lean`. The editor receives literal arguments and inherits the foreground terminal. Git sync validates the work tree and branch, pulls fast-forward only, commits only log-subtree changes, and pushes without force.
+
+Call `sshHelper? env args` before normal argument parsing. Parser tests and simulated POSIX traces passed; no live editor or remote was used.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/CapsLog/Process.lean
+WITNESS=CapsLog.Process.push
+LOJITA_RESULT_END
+```

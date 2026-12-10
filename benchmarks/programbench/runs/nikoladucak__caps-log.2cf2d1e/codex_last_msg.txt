@@ -1,0 +1,36 @@
+Implemented and verified the journal in Lean 4. The static ELF and its seal are staged at `.node/testbed/executable` and `.node/testbed/executable.seal`.
+
+Tests passed for terminal navigation and restoration, scratchpad editing, deletion confirmation, encryption round trips, wrong-password and tamper rejection, and Git synchronization with a local test peer. The executable’s `--help` output matches the README exactly.
+
+**Compatibility limit:** Every oracle invocation exited with status 127 because `libgit2.so.1.1` was missing. Exact behavioral parity could not be established. The implementation uses a new authenticated AES format; compatibility with existing encrypted Caps-Log archives is unverified.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/CapsLog/Main.lean
+WITNESS=CapsLog.Main.app
+DEP=src/CapsLog/Types.lean
+DEP=src/CapsLog/Runtime.lean
+DEP=src/CapsLog/Boot.lean
+DEP=src/CapsLog/Filenames.lean
+DEP=src/CapsLog/Options.lean
+DEP=src/CapsLog/Storage.lean
+DEP=src/CapsLog/Editing.lean
+DEP=src/CapsLog/Session.lean
+DEP=src/CapsLog/View/Model.lean
+DEP=src/CapsLog/View/Theme.lean
+DEP=src/CapsLog/View/Canvas.lean
+DEP=src/CapsLog/View/Calendar.lean
+DEP=src/CapsLog/View/Panes.lean
+DEP=src/CapsLog/View.lean
+DEP=src/CapsLog/Process.lean
+DEP=src/CapsLog/Zone.lean
+DEP=src/CapsLog/Term.lean
+DEP=src/CapsLog/Driver.lean
+DEP=src/CapsLog/Crypto.lean
+DEP=src/CapsLog/Vault.lean
+DEP=src/CapsLog/Command.lean
+LOJITA_RESULT_END
+```
