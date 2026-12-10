@@ -462,13 +462,21 @@ private def dirNameOf (p : Bytes) : Bytes :=
   | [] => []
   | _ :: revDir => revDir.reverse
 
+private def stripAppSuffix (ent : Bytes) : Option Bytes :=
+  if endsWithBytes (b ".app") ent then some (ent.take (ent.length - 4))
+  else none
+
 private def extractMainModFromSeal (sealRaw : Bytes) : Option Bytes :=
   let kvs := parseKvLines sealRaw
-  match lookupKv "entry" kvs with
-  | some ent =>
-    if endsWithBytes (b ".app") ent then some (ent.take (ent.length - 4))
-    else none
-  | none => none
+  match lookupKv "entry" kvs >>= stripAppSuffix with
+  | some m => some m
+  | none =>
+    let nonEmpty := (splitByte 10 sealRaw).filterMap fun l =>
+      let t := trimBytes l
+      if t.isEmpty then none else some t
+    match nonEmpty with
+    | _ :: ent :: _ => stripAppSuffix ent
+    | _ => none
 
 private def extractMainFileFromReceipt (lastMsg : Bytes) : Option Bytes :=
   let lines := splitByte 10 lastMsg
@@ -766,6 +774,7 @@ private def gzipOptFileMachine (src dst : Bytes) :=
       else .inr ((gzipFileMachine src dst).map fun _ => ())
 
 private def copyAllLeanSrcToPubMachine (srcRoot dstRoot : Bytes) :=
+  (PosixMachine.ofFree (mkdirIfMissingFree dstRoot)).bind fun _ =>
   (scanLeanFilesMachine srcRoot).bind fun rels =>
     PosixMachine.loop rels fun rem =>
       PosixMachine.doneOr (A := List Bytes ⊕ Unit) <|
