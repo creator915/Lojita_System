@@ -475,10 +475,13 @@ private def stageAndCaptureClosure (ws sockPath casDir : FilePath)
       match modRefMap[mn]? with
       | some r => pure r
       | none   => readModRefInline fp
-    let modSnap := match modSealMap[modName]? with
-      | some ms => fromBytes ms.snapHash
-      | none    => ""
-    let cacheKey := LojitaSys.Closure.Sha256.sha256Str s!"CHASSIS_EXE_V1|{entry}|{modSnap}"
+    let depSnaps := depTopo.map fun (mn, _, _) =>
+      let sn := match modSealMap[mn]? with
+        | some ms => fromBytes ms.snapHash
+        | none    => ""
+      s!"{mn}:{sn}"
+    let depBundle := String.intercalate "|" depSnaps
+    let cacheKey := LojitaSys.Closure.Sha256.sha256Str s!"CHASSIS_EXE_V2|{entry}|{depBundle}"
     let (eSeal, wasBuilt) ← getCachedOrBuildExe casDir sockPath cacheKey modRefs entry
     let blobPath := casDir / "blob" / fromBytes eSeal.binBlobHash
     copyFileWithMode blobPath (stageDir / relOut) 0o755

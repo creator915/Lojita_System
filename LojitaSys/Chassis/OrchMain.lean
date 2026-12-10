@@ -25,6 +25,7 @@ open LojitaSys.Closure.Spec LojitaSys.Closure.CodecImpl
 open LojitaSys.Chassis.JsonRpc LojitaSys.Chassis.LedgerSpec LojitaSys.Chassis.LedgerProofs
 open LojitaSys.Chassis.CheckpointServer LojitaSys.Chassis.McpLoop LojitaSys.Chassis.OrchEngine
 
+/-- CLI flags for `lojita-sys-orch` (v2: polls lazy `CheckpointServer` `pidfd` for deadlock-free multi-wake). -/
 structure CliFlags where
   sock?          : Option Bytes := none
   cas?           : Option Bytes := none

@@ -1151,16 +1151,22 @@ def verifyAndRecordBranchMachine (cfg : OrchRuntimeCfg) (hostNodeDir taskKey : B
 private def pollWorkersWithCheckpointMachine (workers : List LiveSysBranch)
     (ckpt? : Option (PosixIslandConfig × LiveServerHandle)) (timeoutMs? : Option Nat) :=
   let workerHandles := workers.map (·.live)
-  let pollCkpt : Bool :=
+  -- When checkpoint server is sleeping (`childFd? = none`), poll `listenFd` for lazy wake.
+  -- When checkpoint server is awake (`childFd? = some cfd`), poll its `pidfd` (`cfd`) so we
+  -- immediately reap it when it idles out to sleep and resume polling `listenFd` (avoiding
+  -- an infinite-timeout `ppoll` deadlock on the 2nd checkpoint call!).
+  let ckptPollFd? : Option Fd :=
     match ckpt? with
-    | some (_, srv) => srv.childFd?.isNone
-    | none          => false
+    | some (_, srv) =>
+      match srv.childFd? with
+      | none     => some srv.listenFd
+      | some cfd => some cfd
+    | none => none
+  let pollCkpt : Bool := ckptPollFd?.isSome
   let reqs : List PollReq :=
-    (if pollCkpt then
-       match ckpt? with
-       | some (_, srv) => [{ fd := srv.listenFd, events := 1 }]
-       | none          => []
-     else []) ++
+    (match ckptPollFd? with
+     | some fd => [{ fd := fd, events := 1 }]
+     | none    => []) ++
     workerHandles.map (fun w => { fd := w.ipcFd, events := 1 })
   let pollOp : SysOp := (PolyOp.await (.poll reqs timeoutMs? false)).toSys
   PosixMachine.unfold (none : Option (Ret (Option (Option Nat)))) fun
@@ -1340,7 +1346,8 @@ def raceBranchesMachine (cfg : OrchRuntimeCfg) (hostNodeDir taskKey : Bytes)
                                                                               | .err _ | .wouldBlock _ =>
                                                                                 .inl (.inr (active, .failed (utf8Bytes "POLL_ERROR"), ckpt1))
                                                                               | .ok (some none) =>
-                                                                                -- Checkpoint socket incoming connection: lazy wake!
+                                                                                -- Checkpoint event: either awake server exited to idle sleep (reap it),
+                                                                                -- or sleeping listenFd has an incoming connection (lazy wake!).
                                                                                 .inr <|
                                                                                   eitherMachine <|
                                                                                     .inl <|
@@ -1349,9 +1356,13 @@ def raceBranchesMachine (cfg : OrchRuntimeCfg) (hostNodeDir taskKey : Bytes)
                                                                                           match ckpt1 with
                                                                                           | none => pure none
                                                                                           | some (ic, sh) => do
-                                                                                            match ← wakeServerFree hIo hProc ic sh with
-                                                                                            | .ok (sh', _) => pure (some (ic, sh'))
-                                                                                            | .error _ => pure (some (ic, sh))
+                                                                                            if sh.childFd?.isSome then
+                                                                                              let (sh', _) ← reapIfExitedFree hIo hProc sh
+                                                                                              pure (some (ic, sh'))
+                                                                                            else
+                                                                                              match ← wakeServerFree hIo hProc ic sh with
+                                                                                              | .ok (sh', _) => pure (some (ic, sh'))
+                                                                                              | .error _ => pure (some (ic, sh))
                                                                                         return .inl (active, curSt, lastErr, ckpt2)
                                                                               | .ok (some (some idx)) =>
                                                                                 match removeAt idx active with
