@@ -53,7 +53,17 @@ private def tryWriteFile (p : FilePath) (content : String) : IO Bool := do
 
 private def ensureCgroupRoot (cfg : PoolConfig) : IO Bool := do
   try
+    if let some parent := cfg.cgroupRoot.parent then
+      if parent.toString != "/sys/fs/cgroup" && parent.toString != "/" then
+        IO.FS.createDirAll parent
+        discard <| tryWriteFile (parent / "memory.max") "137438953472\n"
+        discard <| tryWriteFile (parent / "memory.swap.max") "0\n"
+        discard <| tryWriteFile (parent / "pids.max") "4096\n"
+        discard <| tryWriteFile (parent / "cgroup.subtree_control") "+memory +cpu +pids\n"
     IO.FS.createDirAll cfg.cgroupRoot
+    discard <| tryWriteFile (cfg.cgroupRoot / "memory.max") "103079215104\n"
+    discard <| tryWriteFile (cfg.cgroupRoot / "memory.swap.max") "0\n"
+    discard <| tryWriteFile (cfg.cgroupRoot / "pids.max") "2048\n"
     discard <| tryWriteFile (cfg.cgroupRoot / "cgroup.subtree_control") "+memory +cpu +pids\n"
     return true
   catch _ =>
