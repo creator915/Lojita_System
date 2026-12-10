@@ -33,8 +33,16 @@ def ComputableGoal.toTask.{u} (g : ComputableGoal.{u}) : Task.{u + 1} where
 def computableSys.{u} : MathSystem.{u + 2, u + 1} :=
   taskMathSystem.{u + 1}.pullback ComputableGoal.toTask.{u}
 
-/-- Universe-0 specialization of `computableSys` for concrete `Type 0` domains
-    (`Nat`, `Bool`, `Nat.Partrec.Code`, `Nat → Bool`, etc.). -/
+/-- Universe-0 computable subcategory world (`computableSys0`, wrapping `LojitaKernel.ComputableRefute`):
+    - **Statements (`ComputableGoal.{0}`, built via `mkDiscreteGoal`)**: pair source/target colored polycategories `S, T`,
+      a `ComputableFun` admissibility structure, and behavioral laws `Laws : BundledColorFunctor S T → Prop`.
+    - **Forward synthesis (`computableSys0.Prove g`)**: construct an explicit `BundledColorFunctor` (e.g. via `discreteFunctor`),
+      witness `IsComputableFunctor F` (`Primrec` / `Computable` / `Partrec` from `Mathlib.Computability.*`), and prove `g.Laws F`.
+    - **Computable refutation (`computableSys0.Refute g`, via `refute_of_refuteComputable`)**:
+      Assume arbitrary `F`, `IsComputableFunctor F`, and `g.Laws F` to derive `False` — using Halting / Rice's theorem
+      (`refute_haltingGoal`, `refute_riceGoal`) on first-order encodable domains, or the finite-prefix modulus of continuity
+      on higher-order stream domains `(Nat → Bool) → β` (extract `⟨M, hMod⟩ ← hCont zero`, perturb at index `M` via
+      `spike n := if n = M then true else false`, deduce `F spike = F zero`, and contradict `hLaws`; see `refute_all_false`). -/
 def computableSys0 : MathSystem.{2, 1} :=
   computableSys.{0}
 

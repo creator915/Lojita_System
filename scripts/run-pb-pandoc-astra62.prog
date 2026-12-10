@@ -1,0 +1,13 @@
+# Pure Prog launcher for ProgramBench pandoc (jgm__pandoc.5caad90) on generic SelfBootstrapProfile + Astra 6.2 Max fast
+echo === [ProgramBench pandoc] 0. Ping resident lojita-kerneld & check prerequisites ===
+ping
+assert-exists .lojita/lojita-run-with-oracle
+assert-exists .lojita/pb-pandoc/ref/executable
+assert-exists .lojita/pb-pandoc-sys-astra62/spec/docs/MANUAL.txt
+assert-exists .lojita/pb-pandoc-sys-astra62/spec/prompt.txt
+assert-exists .lojita/active-closures/741505402f9caba9da5e1f2d5633bb1c7757e01da52509492a6bddca5424d0fb/bin/lojita-sys-orch
+
+echo === [ProgramBench pandoc] 1. Launch root_meta on generic SelfBootstrapProfile (8h outer safety guard, ~6h target) ===
+run-exe .lojita/lojita-run-with-oracle /root/Documents/Codex/handoffs/CodeTransport-730010e3/lojita-slim-exp/.lojita/pb-pandoc/ref/executable /root/Documents/Codex/handoffs/CodeTransport-730010e3/lojita-slim-exp/.lojita/active-closures/741505402f9caba9da5e1f2d5633bb1c7757e01da52509492a6bddca5424d0fb/bin/lojita-sys-orch wake --sock .lojita/kerneld.sock --cas .lojita/cas --closure 741505402f9caba9da5e1f2d5633bb1c7757e01da52509492a6bddca5424d0fb --child-role root_meta --backend codex --mode fresh --model gpt-6.2-astra --timeout 28800000 --dep Ownership/Base.lean --dep Ownership/Spec.lean --dep Ownership/Prog.lean --dep Ownership/ModelFunctor.lean --dep Ownership/PosixLaws.lean --dep Ownership/PosixFunctor.lean .lojita/pb-pandoc-sys-astra62 pb_pandoc_5caad90 .lojita/pb-pandoc-sys-astra62/spec/prompt.txt
+
+echo === [ProgramBench pandoc] DONE ===

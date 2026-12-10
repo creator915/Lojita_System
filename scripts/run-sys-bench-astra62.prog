@@ -1,0 +1,13 @@
+# Pure Prog launcher for 6-way parallel Astra 6.2 Max fast benchmark on upgraded LojitaSys (0% bash)
+echo === [Astra 6.2 Max Fast 6-Way Parallel Bench] 0. Ping resident lojita-kerneld ===
+ping
+assert-exists .lojita/lojita-sys-bench
+assert-exists .lojita/sys-bench-astra62/manifest.tsv
+assert-exists .lojita/active-closures/c2116b81ff2c9d3e550f54b446b330f2f51501a1b608610b9545f202cc93fd6b/roles/root_meta/SYSTEM_PROMPT.md
+
+echo === [Astra 6.2 Max Fast 6-Way Parallel Bench] 1. Launch 6 tasks simultaneously ===
+run-exe .lojita/lojita-sys-bench .lojita/sys-bench-astra62/manifest.tsv c2116b81ff2c9d3e550f54b446b330f2f51501a1b608610b9545f202cc93fd6b root_meta gpt-6.2-astra max fast
+
+echo === [Astra 6.2 Max Fast 6-Way Parallel Bench] 2. Orphan Process Hygiene Check ===
+assert-no-proc sys-bench-astra62
+echo === [Astra 6.2 Max Fast 6-Way Parallel Bench] DONE ===

@@ -199,7 +199,10 @@ private def nodeWakeRun (ctx : NodeRuntimeCtx) (args : NodeWakeArgs) :=
                               (args.premises.map utf8) depAbs br).map raceOutcomeToToolOutcome
 
 /-- Wake or resume a persistent fractal child node under `$LOJITA_NODE_DIR/<nodeRel>` via `OrchEngine`.
-    Enforces monotonic ledger refutation short-circuit, `allowedChildRoles` privilege non-escalation (`ROLE_DELEGATION_DENIED`), `lazy:200` checkpointing, and host-side independent `lojita-kerneld` typed world verification. -/
+    Combine delegation dynamically with `lojita_node_race`, `lojita_node_audit`, and `Transport` rather than rigid bureaucratic workflows:
+    - When module boundaries are clear, verify concise `*Base/*Spec` files early and dispatch independent submodules across disjoint `nodes/<name>` directories (passing upstream `taskKey`s in `premises` for automatic refutation short-circuiting).
+    - Because `.node/ledger` is strictly monotonic (re-using a `solved` `taskKey` immediately returns `ALREADY_SOLVED`), when revising or evolving a child's work allocate a new versioned `taskKey` (e.g. `layer1_v2`) with `sessionMode = "resume"`, letting the child reuse sealed assets via `LojitaKernel.transportPro` or Morita `ProarrowSquareCommutes`.
+    - Host independently re-verifies the child's witness against `specFile` / `specGoalConst` via `lojita-kerneld`. -/
 def nodeWakeTool :=
   NativeToolDef.mk "lojita_node_wake" .metaOrch
     { opClasses          := [.acquire, .observe, .mutate, .getAttr, .setAttr, .await, .release]
@@ -373,8 +376,8 @@ private def nodeRaceRun (ctx : NodeRuntimeCtx) (args : NodeRaceArgs) :=
                             unlinkListFree promptFiles
                             return raceOutcomeToToolOutcome out
 
-/-- Launch concurrent child branches (`solve` vs. `refute`, etc.) under `OrchEngine`.
-    First branch independently verified by `lojita-kerneld` seals into the monotonic ledger, immediately `-SIGKILL`-preempts losing process groups (`posixAbortMany`), and cleans up all temporary sandboxes. -/
+/-- Launch concurrent child branches (`branchMode = "solve"` vs. `"refute"`, or parallel proof strategies) under `OrchEngine`.
+    Whenever a specification appears potentially over-constrained or a `liftTask` commuting square resists alignment, dynamically race a forward construction branch against a `: False` refutation branch. The first branch independently verified by `lojita-kerneld` seals into `.node/ledger`, atomically preempts losing process groups via `posixAbortMany` (`-SIGKILL` + `childReap`), and cleans up temporary sandboxes with zero orphan processes. -/
 def nodeRaceTool :=
   NativeToolDef.mk "lojita_node_race" .metaOrch
     { opClasses          := [.acquire, .observe, .mutate, .getAttr, .setAttr, .await, .release]
@@ -410,7 +413,11 @@ private def nodeAuditRun (ctx : NodeRuntimeCtx) (args : NodeAuditArgs) :=
           .inr <|
             (auditNodeMachine targetDir (utf8 args.checkpointSock) (utf8 args.auditKey)).map ToolOutcome.ok
 
-/-- Non-intrusively audit a node's monotonic ledger, session metadata, and `lazy:200` `CheckpointServer` progress log without disturbing live worker sandboxes. -/
+/-- Non-intrusively inspect a node's monotonic ledger, session metadata, and `lazy:200` `CheckpointServer` (`LoopServer` `s_log → s_log`, 0 processes / 0 RAM when idle; split `.dat` `reportKey` vs. parent-retained `auditKey`) without disturbing active worker sandboxes.
+    When a long-running child runs silently (e.g. 1.5h without feedback), inspect its checkpoint trail first instead of killing blindly:
+    (1) steady convergence -> let it continue and optionally harvest sealed intermediate `ModSeal`s early;
+    (2) spinning on a dubious subgoal -> keep it alive and launch a lightweight parallel `refute` probe on that subgoal;
+    (3) deadlocked/off-track -> reclaim cleanly, salvage verified seals from the ledger, and re-dispatch on a fresh versioned `taskKey` using `Transport`. -/
 def nodeAuditTool :=
   NativeToolDef.mk "lojita_node_audit" .metaOrch
     { opClasses          := [.acquire, .observe, .mutate, .getAttr, .setAttr, .release]

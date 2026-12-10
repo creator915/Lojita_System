@@ -75,7 +75,11 @@ private def searchTextRun (ctx : NodeRuntimeCtx) (args : SearchTextArgs) :=
     (utf8Bytes args.dir) (utf8Bytes args.query) (utf8Bytes args.ext) args.maxHits).map
     exceptToOutcome
 
-/-- Search UTF-8 text files recursively by substring inside `$LOJITA_NODE_DIR/{spec,src}` or read-only `$LOJITA_WORKSPACE` ambient libraries using pinned `DirFd` + `O_NOFOLLOW` (zero external shell/grep). -/
+/-- Search UTF-8 text files recursively by substring inside `$LOJITA_NODE_DIR/{spec,src}` or read-only `$LOJITA_WORKSPACE` ambient libraries via pinned `DirFd` + `O_NOFOLLOW`.
+    Because `#check`/`#print` are disabled in `lojita-kerneld`, use this and `lojita_read_file` to inspect exact definitions and theorems in source:
+    - Categorical core & oracle: `LojitaCtx/ColoredPolycategory/{Core,Functor,Equipment}.lean`, `LojitaCtx/Oracle/{Base,Coalg,Spec,WireFunctor,PosixFunctor}.lean`.
+    - POSIX syscalls, `runPrefix`, buffered I/O & kernel frame theorems: `LojitaCtx/Posix/{PolyOp,Types,ExtTypes,Tty,Program,PolyMeta,PolyHandleLaws}.lean`, `LojitaCtx/Io/{Buf,FsLib}.lean`.
+    - Ownership, sequents & Mathlib: `Ownership/{Base,Spec,Prog,ModelFunctor,PosixLaws,PosixFunctor}.lean`, `LojitaKernel/{Kernel,ComputableRefute}.lean`, `LojitaSys/*`, `.lake/packages/mathlib/Mathlib/...`. -/
 def searchTextTool :=
   NativeToolDef.mk "lojita_search_text" .metaPerception
     { opClasses          := [.acquire, .observe, .getAttr, .release]

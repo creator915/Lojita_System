@@ -1,0 +1,47 @@
+# Pure Prog pipeline: remove temp PandocBenchProfile, update generic SelfBootstrapProfile, build launcher, stage docs
+echo === [SelfBootstrap Update] 0. Remove temporary PandocBenchProfile & ping kerneld ===
+rm-tree LojitaSys/Catalog/Profiles/PandocBenchProfile.lean
+rm-tree scripts/build-pandoc-bench-profile.prog
+ping
+
+set K1 LojitaKernel/Kernel.lean
+set O1 Ownership/Base.lean
+set O2 Ownership/Spec.lean
+set M1 LojitaSys/MathSystem/Base.lean
+set S1 LojitaSys/Scope/Base.lean
+set CL1 LojitaSys/Closure/Sha256.lean
+set CL2 LojitaSys/Closure/Spec.lean
+set CP1 LojitaSys/Component/Spec.lean
+set CP2 LojitaSys/Component/Profile.lean
+set PR1 LojitaSys/Catalog/Profiles/PureMathProfile.lean
+set CT8 LojitaSys/Catalog/ExtRefOracleTool.lean
+set PR3 LojitaSys/Catalog/Profiles/SelfBootstrapProfile.lean
+
+echo === [SelfBootstrap Update] 1. Verify generic ExtRefOracleTool & SelfBootstrapProfile ===
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${CP1} ${CT8}
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CP1} --dep ${CP2} --dep ${PR1} ${PR3}
+
+echo === [SelfBootstrap Update] 2. Build tiny generic oracle-env launcher (.lojita/lojita-run-with-oracle) ===
+rm-tree .lojita/lojita-run-with-oracle.new
+build-exe scripts/RunWithOracleMain.lean Gen.RunWithOracleMain.app .lojita/lojita-run-with-oracle.new
+rm-tree .lojita/lojita-run-with-oracle
+copy-exec .lojita/lojita-run-with-oracle.new .lojita/lojita-run-with-oracle
+rm-tree .lojita/lojita-run-with-oracle.new
+
+echo === [SelfBootstrap Update] 3. Incremental .olean rebuild via .lojita/build-assembler ===
+run-exe --expect-rc 0 --expect-substr "OK build-assembler completed" .lojita/build-assembler
+
+echo === [SelfBootstrap Update] 4. Assemble generic SelfBootstrapProfile into TreeCAS ===
+run-exe --expect-rc 0 --expect-substr "CLOSURE_HASH=" .lojita/lojita-assembler assemble LojitaSys/Catalog/Profiles/SelfBootstrapProfile.lean LojitaSys.Catalog.Profiles.SelfBootstrapProfile.profile --materialize
+
+echo === [SelfBootstrap Update] 5. Stage cleanroom docs into .lojita/pb-pandoc-sys-astra62/spec/docs ===
+mkdir .lojita/pb-pandoc-sys-astra62/spec/docs
+copy .lojita/pb-pandoc/docs/README.md .lojita/pb-pandoc-sys-astra62/spec/docs/README.md
+copy .lojita/pb-pandoc/docs/MANUAL.txt .lojita/pb-pandoc-sys-astra62/spec/docs/MANUAL.txt
+copy .lojita/pb-pandoc/docs/COPYING.md .lojita/pb-pandoc-sys-astra62/spec/docs/COPYING.md
+copy .lojita/pb-pandoc/docs/COPYRIGHT .lojita/pb-pandoc-sys-astra62/spec/docs/COPYRIGHT
+assert-exists .lojita/lojita-run-with-oracle
+assert-exists .lojita/pb-pandoc/ref/executable
+assert-exists .lojita/pb-pandoc-sys-astra62/spec/docs/MANUAL.txt
+assert-exists .lojita/pb-pandoc-sys-astra62/spec/prompt.txt
+echo === [SelfBootstrap Update] READY ===

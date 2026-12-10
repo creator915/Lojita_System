@@ -59,8 +59,10 @@ structure SystemProfile where
   serviceActivations : List ServiceActivationEntry := [
     { serviceId := "checkpoint_srv", policy := .lazySocket (some 200) }
   ]
-  maxConcurrency     : Nat := 4
-  customGlobalPrompt : String := ""
+  maxConcurrency           : Nat := 4
+  /-- Mount the programming-oriented empirical observation, interactive alignment & inter-layer fiber testing prompt (disable in pure fixed-theorem math profiles). -/
+  enableEmpiricalObservation : Bool := true
+  customGlobalPrompt       : String := ""
   deriving Repr, DecidableEq, Inhabited
 
 /- ## Composable Role & Profile Algebra -/

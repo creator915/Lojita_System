@@ -1143,8 +1143,9 @@ private def callToolMachine (nodeDir workspace kernelSock casDir orchBin : Bytes
             let childAbs := joinPath nodeDir nodeRel
             let pFile := joinPath childAbs (asciiBytes ".node/wake_prompt.txt")
             .inr <|
-              (PosixMachine.ofFree (ensureNodeDirsFree childAbs)).bind fun _ =>
-                (writeFileBytesMachine pFile promptBs 0o644).bind fun wRes =>
+              (PosixMachine.ofFree (mkdirParentsFree childAbs)).bind fun _ =>
+                (PosixMachine.ofFree (ensureNodeDirsFree childAbs)).bind fun _ =>
+                  (writeFileBytesMachine pFile promptBs 0o644).bind fun wRes =>
                   PosixMachine.doneOr (A := Bytes) <|
                     match wRes with
                     | .error _ => .inl (mkToolReply idRaw true (asciiBytes "WRITE_WAKE_PROMPT_FAILED"))

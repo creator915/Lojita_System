@@ -52,12 +52,16 @@ def resolveAbs (cwd p : Bytes) : Bytes :=
   else if p.head? == some 47 then p
   else joinPath cwd p
 
-def splitByte (sep : UInt8) : Bytes → List Bytes
-  | [] => [[]]
-  | b :: bs =>
-    let rest := splitByte sep bs
-    if b == sep then [] :: rest
-    else match rest with | [] => [[b]] | r :: rs => (b :: r) :: rs
+def splitByte (sep : UInt8) (bs : Bytes) : List Bytes :=
+  let rec go (rem cur : Bytes) (acc : List Bytes) : List Bytes :=
+    match rem with
+    | [] => (cur.reverse :: acc).reverse
+    | b :: rest =>
+      if b == sep then
+        go rest [] (cur.reverse :: acc)
+      else
+        go rest (b :: cur) acc
+  go bs [] []
 
 def joinLines (xs : List Bytes) : Bytes :=
   xs.foldl (fun acc x => if acc.isEmpty then x else acc ++ [10] ++ x) []
@@ -969,6 +973,7 @@ private def spawnSysAdapterFree (cfg : OrchRuntimeCfg) (taskKey : Bytes)
     let allDeps := dedupBytes ((globalDeps ++ rb.spec.deps).map (resolveAbs cfg.workspace))
     let envRes : Ret (List (Bytes × Bytes)) ← FreeSys.call (PolyOp.getAttr .environ).toSys hEnv
     let parentEnv : List (Bytes × Bytes) := match envRes with | .ok xs => xs | _ => []
+    let effModel := if rb.spec.model.isEmpty then envGet parentEnv "LOJITA_MODEL" else rb.spec.model
     let overrides : List (Bytes × Bytes) := [
       (utf8Bytes "LOJITA_WORKSPACE",           cfg.workspace),
       (utf8Bytes "LOJITA_NODE_DIR",            rb.workDir),
@@ -982,7 +987,7 @@ private def spawnSysAdapterFree (cfg : OrchRuntimeCfg) (taskKey : Bytes)
       (utf8Bytes "LOJITA_BRANCH_MODE",         rb.spec.role),
       (utf8Bytes "LOJITA_MODE",                rb.spec.mode),
       (utf8Bytes "LOJITA_BACKEND",             rb.backend),
-      (utf8Bytes "LOJITA_MODEL",               rb.spec.model),
+      (utf8Bytes "LOJITA_MODEL",               effModel),
       (utf8Bytes "LOJITA_SESSION_REF",         sessionRef),
       (utf8Bytes "LOJITA_TASK_KEY",            taskKey),
       (utf8Bytes "LOJITA_PROMPT_FILE",         promptAbs),

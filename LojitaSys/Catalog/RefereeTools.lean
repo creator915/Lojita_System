@@ -169,7 +169,8 @@ private def verifyModRun (ctx : NodeRuntimeCtx) (args : VerifyModArgs) :=
                       ToolOutcome.err (utf8 "VERIFY_REJECTED: " ++ e)
 
 /-- Verify a Lean 4 module over `AF_UNIX` `lojita-kerneld` (`checkModule`) -> `ModSeal`.
-    When `specGoalConst` and `witnessConst` are provided, also kernel-checks the typed `(<mathSys>).Prove (<specGoalConst>) := <witnessConst>` gate from `role.manifest` (zero raw type-string splicing). -/
+    Ambient imports (`LojitaCtx.*`, `Mathlib.<Sub>.*`, `Std.*`, `Batteries.*`) and `role.manifest` world preludes resolve automatically - pass ONLY extra workspace/node object `.lean` dependencies (e.g. `["spec/Spec.lean", "src/Helper.lean"]`) in topological order in `deps`.
+    When `specGoalConst` and `witnessConst` are provided, also kernel-checks `(<mathSys>).Prove (<specGoalConst>) := <witnessConst>` with full dependent typing and zero raw string splicing. -/
 def verifyModTool :=
   NativeToolDef.mk "lojita_verify_mod" .metaReferee
     { opClasses          := [.acquire, .observe, .mutate, .getAttr, .setAttr, .release]
@@ -301,8 +302,8 @@ private def evalClosedRun (ctx : NodeRuntimeCtx) (args : EvalClosedArgs) :=
                           | .error e =>
                             ToolOutcome.err (utf8 "EVAL_REJECTED: " ++ e)
 
-/-- Evaluate a closed pure Lean 4 declaration inside resident `lojita-kerneld` (`evalFast` with bounded stack/heartbeats, zero host syscalls).
-    Replaces banned `#eval` for in-memory trace simulation and concrete counterexample checking. -/
+/-- Evaluate a closed pure Lean 4 declaration inside resident `lojita-kerneld` (`evalFast`, 64 MiB stack + heartbeat guard, 0 host syscalls).
+    Replaces banned `#eval`: define closed pure test values (`Bool`, `Nat`, `String`, `List ...`, `reprStr (...)`), finite `LojitaCtx.Posix.runPrefix` / `Ownership.ModelFunctor` state-machine traces, or side-by-side mutant-functor comparisons in a `src/*.lean` module and evaluate them here. -/
 def evalClosedTool :=
   NativeToolDef.mk "lojita_eval_closed" .metaReferee
     { opClasses          := [.acquire, .observe, .mutate, .getAttr, .setAttr, .release]

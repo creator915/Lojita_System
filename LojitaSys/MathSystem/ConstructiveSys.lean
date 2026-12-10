@@ -16,8 +16,21 @@ open LojitaSys.MathSystem.Base LojitaSys.MathSystem.Proofs
 def constructiveSys.{v} : MathSystem.{v + 1, v} :=
   taskMathSystem.{v}
 
-/-- Universe-0 specialization of `constructiveSys` for concrete `Type 0` program synthesis
-    and constructive theorem proving tasks. -/
+/-- Universe-0 constructive Lean 4 `Task` & `LojitaKernel` development sequent world (`constructiveSys0`):
+    Organizes software development and theorem proving as a 2-layer `ColoredPolycategory` (`TaskTree`):
+    outer base colors are `Task.{0}` specifications (`Carrier`, `Adm`, `Spec`) and vertical fibers are valid solutions
+    `Points P := Sol P = { x : P.Carrier // P.Adm x ∧ P.Spec x }` (`Task.bot` has carrier `PEmpty`).
+
+    - **Forward construction (`Prove P := Sol P`, via `proveTask` / `proveProp`) & vertical lifting (`LojitaKernel.Kernel.liftTask`)**:
+      Inside a forward or lifting sequent (`Γ ⊢ [Q]`), treat premises and `spec/` as given so effort goes directly into
+      constructing the computable functor/machine (`BundledColorFunctor`, `PosixMachine`, `Ownership.Prog`, or concrete function)
+      together with its behavioral and frame laws (`LojitaCtx.Posix.PolyMeta.nonMutatingClasses_preserve_namespace` / `poly_capsicum_step_frame`).
+    - **Negative refutation (`Refute P := Sol P → False`, via `refuteTask`)**:
+      Conjoin arbitrary `x : P.Carrier`, `P.Adm x`, `P.Spec x`, and premises to derive `False` — e.g., via `VirtualCell`
+      abstract-domain projections (`refute_by_virtual_countermodel`), `PolyArrowMap.edge_eq` non-commuting tight-square counterexamples,
+      or finite counterexample instantiations. By `Kernel.soundness` (`evalChain` cut-elimination), `Prove P` and `Refute P` cannot coexist.
+    - **Asset reuse (`Transport`)**: Adapt verified witnesses across evolved specs via `mapConstructiveSol` (`LojitaKernel.Kernel.transportPro`)
+      or a Morita bimodule square `ProarrowSquareCommutes` + `evalChain`. -/
 def constructiveSys0 : MathSystem.{1, 0} :=
   constructiveSys.{0}
 

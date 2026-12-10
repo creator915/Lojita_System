@@ -99,22 +99,34 @@ private def cleanModelCatalogBytes (raw : Bytes) : Bytes :=
       else if containsSubstr (utf8Bytes "\"multi_agent_reasoning_effort\":") l then
         go ls false (withOptComma "      \"multi_agent_reasoning_effort\": null" l :: acc)
       else if containsSubstr (utf8Bytes "\"default_reasoning_level\": \"ultra\"") l then
-        go ls false (withOptComma "      \"default_reasoning_level\": \"xhigh\"" l :: acc)
+        go ls false (withOptComma "      \"default_reasoning_level\": \"max\"" l :: acc)
       else if containsSubstr (utf8Bytes "\"default\": \"# Collaboration Mode:") l then
         go ls false (withOptComma "          \"default\": null" l :: acc)
       else if containsSubstr (utf8Bytes "\"root\": \"You are `/root`,") l then
         go ls false (withOptComma "            \"root\": null" l :: acc)
       else if containsSubstr (utf8Bytes "\"subagent\": \"You are an agent") l then
         go ls false (withOptComma "            \"subagent\": null" l :: acc)
+      else if containsSubstr (utf8Bytes "\"apply_patch_tool_type\":") l then
+        go ls false (withOptComma "      \"apply_patch_tool_type\": null" l :: acc)
+      else if containsSubstr (utf8Bytes "\"supports_search_tool\": true") l then
+        go ls false (withOptComma "      \"supports_search_tool\": false" l :: acc)
       else if containsSubstr (utf8Bytes "\"limit\": 10000") l then
         go ls false (withOptComma "        \"limit\": 200000" l :: acc)
       else
         go ls false (l :: acc)
   joinLines (go lines false [])
 
+private def effectiveModel (env : List (Bytes × Bytes)) : Bytes :=
+  let raw := trimBytes (envGet env "LOJITA_MODEL")
+  if raw.isEmpty then utf8Bytes "gpt-6.2-astra" else raw
+
 private def effectiveReasoningEffort (env : List (Bytes × Bytes)) : Bytes :=
   let raw := lowerAsciiBytes (trimBytes (envGet env "LOJITA_REASONING_EFFORT"))
-  if raw.isEmpty || raw == utf8Bytes "ultra" then utf8Bytes "xhigh" else raw
+  if raw.isEmpty || raw == utf8Bytes "ultra" then utf8Bytes "max" else raw
+
+private def effectiveServiceTier (env : List (Bytes × Bytes)) : Bytes :=
+  let raw := lowerAsciiBytes (trimBytes (envGet env "LOJITA_SERVICE_TIER"))
+  if raw.isEmpty then utf8Bytes "fast" else raw
 
 private def resolveCodexHome (env : List (Bytes × Bytes)) : Bytes :=
   let ch := envGet env "CODEX_HOME"
@@ -156,7 +168,7 @@ private def buildCombinedPrompt (skillOpt : Option Bytes) (promptBytes : Bytes)
   pre ++ ctx ++ promptBytes
 
 private def closureMcpConfigArgs (nodeDir workspace kernelSock casDir orchBin asmBin
-    closureHash roleId roleDir codexHome reasoningEffort cleanCatPath : Bytes) : List Bytes :=
+    closureHash roleId roleDir codexHome reasoningEffort serviceTier cleanCatPath refOracleBin : Bytes) : List Bytes :=
   let mcpBin := joinPath roleDir (utf8Bytes "mcp-server")
   let sysPromptPath := joinPath roleDir (utf8Bytes "SYSTEM_PROMPT.md")
   let effSock := if kernelSock.isEmpty then joinPath workspace (utf8Bytes ".lojita/kerneld.sock") else kernelSock
@@ -169,6 +181,10 @@ private def closureMcpConfigArgs (nodeDir workspace kernelSock casDir orchBin as
     [utf8Bytes "-c", utf8Bytes (k ++ "=" ++ v)]
   let catArgs : List Bytes :=
     if cleanCatPath.isEmpty then [] else kv (utf8Bytes "model_catalog_json") cleanCatPath
+  let tierArgs : List Bytes :=
+    if serviceTier.isEmpty then [] else kv (utf8Bytes "service_tier") serviceTier
+  let oracleArgs : List Bytes :=
+    if refOracleBin.isEmpty then [] else kv (utf8Bytes "mcp_servers.lojita_sys.env.LOJITA_REF_ORACLE_BIN") refOracleBin
   [utf8Bytes "--disable", utf8Bytes "shell_tool",
    utf8Bytes "--disable", utf8Bytes "unified_exec",
    utf8Bytes "--disable", utf8Bytes "multi_agent",
@@ -178,8 +194,15 @@ private def closureMcpConfigArgs (nodeDir workspace kernelSock casDir orchBin as
    utf8Bytes "--disable", utf8Bytes "view_image",
    utf8Bytes "--disable", utf8Bytes "sleep_tool",
    utf8Bytes "--disable", utf8Bytes "skill_search",
+   utf8Bytes "--disable", utf8Bytes "browser_use",
+   utf8Bytes "--disable", utf8Bytes "computer_use",
+   utf8Bytes "--disable", utf8Bytes "image_generation",
+   utf8Bytes "--disable", utf8Bytes "goals",
+   utf8Bytes "--disable", utf8Bytes "tool_suggest",
+   utf8Bytes "--disable", utf8Bytes "hooks",
    utf8Bytes "--enable",  utf8Bytes "skip_host_skill_discovery"] ++
   kv (utf8Bytes "model_reasoning_effort") reasoningEffort ++
+  tierArgs ++
   kv (utf8Bytes "approval_policy") (utf8Bytes "never") ++
   kvRaw "include_permissions_instructions" "false" ++
   kvRaw "include_environment_context_time" "false" ++
@@ -190,7 +213,7 @@ private def closureMcpConfigArgs (nodeDir workspace kernelSock casDir orchBin as
   kv (utf8Bytes "model_instructions_file") sysPromptPath ++
   kv (utf8Bytes "mcp_servers.lojita_sys.command") mcpBin ++
   kvRaw "mcp_servers.lojita_sys.startup_timeout_sec" "60" ++
-  kvRaw "mcp_servers.lojita_sys.tool_timeout_sec" "1800" ++
+  kvRaw "mcp_servers.lojita_sys.tool_timeout_sec" "7200" ++
   kv (utf8Bytes "mcp_servers.lojita_sys.default_tools_approval_mode") (utf8Bytes "approve") ++
   kv (utf8Bytes "mcp_servers.lojita_sys.env.LOJITA_NODE_DIR") nodeDir ++
   kv (utf8Bytes "mcp_servers.lojita_sys.env.LOJITA_WORKSPACE") workspace ++
@@ -199,24 +222,29 @@ private def closureMcpConfigArgs (nodeDir workspace kernelSock casDir orchBin as
   kv (utf8Bytes "mcp_servers.lojita_sys.env.LOJITA_CLOSURE_HASH") closureHash ++
   kv (utf8Bytes "mcp_servers.lojita_sys.env.LOJITA_ROLE") roleId ++
   kv (utf8Bytes "mcp_servers.lojita_sys.env.LOJITA_ORCH_BIN") effOrch ++
-  kv (utf8Bytes "mcp_servers.lojita_sys.env.LOJITA_ASSEMBLER_BIN") effAsm
+  kv (utf8Bytes "mcp_servers.lojita_sys.env.LOJITA_ASSEMBLER_BIN") effAsm ++
+  oracleArgs
 
 private def buildCodexArgv (nodeDir workspace kernelSock casDir orchBin asmBin
-    closureHash roleId roleDir codexHome reasoningEffort cleanCatPath
+    closureHash roleId roleDir codexHome reasoningEffort serviceTier cleanCatPath refOracleBin
     mode sessionRef model lastMsgPath : Bytes) : List Bytes :=
   let prog := utf8Bytes "codex"
   let modelArgs : List Bytes :=
     if model.isEmpty then [] else [utf8Bytes "-m", model]
   let mcpArgs := closureMcpConfigArgs nodeDir workspace kernelSock casDir orchBin asmBin
-    closureHash roleId roleDir codexHome reasoningEffort cleanCatPath
+    closureHash roleId roleDir codexHome reasoningEffort serviceTier cleanCatPath refOracleBin
   if mode == utf8Bytes "resume" && !sessionRef.isEmpty then
-    [prog, utf8Bytes "exec", utf8Bytes "resume", utf8Bytes "--skip-git-repo-check"] ++
+    [prog, utf8Bytes "exec", utf8Bytes "resume",
+     utf8Bytes "--ignore-user-config", utf8Bytes "--ignore-rules",
+     utf8Bytes "--skip-git-repo-check"] ++
     mcpArgs ++
     [utf8Bytes "--json", utf8Bytes "-o", lastMsgPath] ++
     modelArgs ++
     [sessionRef, utf8Bytes "-"]
   else
-    [prog, utf8Bytes "exec", utf8Bytes "--skip-git-repo-check",
+    [prog, utf8Bytes "exec",
+     utf8Bytes "--ignore-user-config", utf8Bytes "--ignore-rules",
+     utf8Bytes "--skip-git-repo-check",
      utf8Bytes "-C", nodeDir,
      utf8Bytes "-s", utf8Bytes "read-only"] ++
     mcpArgs ++
@@ -273,6 +301,17 @@ private def runCodexChildFree (nodeDir promptPath jsonlPath errPath : Bytes) (ar
     match re with | .ok fd => let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo; pure () | _ => pure ()
     return .error (utf8Bytes "OPEN_CODEX_IO_FAILED")
 
+private def readFileHeadFree (path : Bytes) (maxBytes : Nat := 8192) : FreeSys CoreCaps Bytes := do
+  let rFlags : OpenFlags := { access := .readOnly, cloexec := true }
+  match ← FreeSys.call (PolyOp.acquire (.openFile none path rFlags 0)).toSys hFs with
+  | .ok fd =>
+    let rd : Ret ByteArray ← FreeSys.call (PolyOp.observe (.stream fd maxBytes none)).toSys hIo
+    let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo
+    match rd with
+    | .ok ba => return ba.data.toList
+    | _      => return []
+  | _ => return []
+
 def app :=
   (PosixMachine.ofFree (A := Bytes × List (Bytes × Bytes)) do
     let cwdRes : Ret Bytes ← FreeSys.call (PolyOp.getAttr .cwd).toSys hFs
@@ -292,18 +331,20 @@ def app :=
     let mode        := let m := envGet env "LOJITA_MODE"; if m.isEmpty then utf8Bytes "fresh" else m
     let promptFile  := envGet env "LOJITA_PROMPT_FILE"
     let prevSes     := envGet env "LOJITA_SESSION_REF"
-    let model       := envGet env "LOJITA_MODEL"
+    let model       := effectiveModel env
     let defWit      := envGet env "LOJITA_WITNESS"
     let kernelSock  := let s := envGet env "LOJITA_KERNEL_SOCK"; if s.isEmpty then joinPath workspace (utf8Bytes ".lojita/kerneld.sock") else s
     let casDir      := let c := envGet env "LOJITA_CAS_DIR"; if c.isEmpty then joinPath workspace (utf8Bytes ".lojita/cas") else c
     let orchBin     := envGet env "LOJITA_ORCH_BIN"
     let asmBin      := envGet env "LOJITA_ASSEMBLER_BIN"
+    let refOracle   := envGet env "LOJITA_REF_ORACLE_BIN"
     let roleDir     := joinPath (joinPath closureDir (utf8Bytes "roles")) roleId
     let mcpBin      := joinPath roleDir (utf8Bytes "mcp-server")
     let mcpSeal     := joinPath roleDir (utf8Bytes "mcp-server.seal")
     let skillPath   := joinPath roleDir (utf8Bytes "SKILL.md")
     let codexHome   := resolveCodexHome env
     let effort      := effectiveReasoningEffort env
+    let serviceTier := effectiveServiceTier env
     let rawCatPath  := joinPath codexHome (utf8Bytes "models_cache.json")
     let nodeCatPath := joinPath nodeDir (utf8Bytes ".node/codex_models_clean.json")
     let wsCatPath   := joinPath workspace (utf8Bytes ".lojita/codex_models_clean.json")
@@ -360,16 +401,15 @@ def app :=
                                                 | _      => return []
                                       prepCat.bind fun effCatPath =>
                                         let argv := buildCodexArgv nodeDir workspace kernelSock casDir orchBin asmBin
-                                          closureHash roleId roleDir codexHome effort effCatPath mode prevSes model lastMsgPath
+                                          closureHash roleId roleDir codexHome effort serviceTier effCatPath refOracle mode prevSes model lastMsgPath
                                         (PosixMachine.ofFree (runCodexChildFree nodeDir tmpPrompt jsonlPath errPath argv)).bind fun runRes =>
                                           eitherMachine <|
                                             match runRes with
                                             | .error e => .inl (sendErrReceipt branchMode prevSes e)
                                             | .ok exitCode =>
                                               .inr <|
-                                                (readFileBytesMachine jsonlPath).bind fun jRes =>
+                                                (PosixMachine.ofFree (readFileHeadFree jsonlPath 8192)).bind fun jsonlBytes =>
                                                   (readFileBytesMachine lastMsgPath).bind fun mRes =>
-                                                    let jsonlBytes := match jRes with | .ok bs => bs | .error _ => []
                                                     let lastBytes  := match mRes with | .ok bs => bs | .error _ => []
                                                     let sesFromThread := extractJsonStringField jsonlBytes "thread_id"
                                                     let sesFromSes    := extractJsonStringField jsonlBytes "session_id"

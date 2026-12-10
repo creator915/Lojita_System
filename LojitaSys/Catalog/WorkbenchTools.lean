@@ -429,8 +429,25 @@ private def workbenchRunExec (ctx : NodeRuntimeCtx) (args : WorkbenchRunArgs) :=
                                       | _ =>
                                         .inl (ToolOutcome.errStr "WORKBENCH_EXE_SEAL_INVALID")
 
-/-- Compile and execute a language-sandboxed Lean 4 workbench script (`tool : ScopedWorkspace → WorkbenchM S UInt32`).
-    Enforces `HostWrapper.WorkbenchTriage` import/token filtering, wraps the script in the trusted pinned-`DirFd` (`O_NOFOLLOW`) envelope, compiles via `lojita-kerneld buildExe` + `verifyExeSeal`, executes inside `$LOJITA_NODE_DIR/.node/scratch` with group-kill timeout enforcement, and cleans up all temporary artifacts. -/
+/-- Compile and execute a language-sandboxed Lean 4 workbench script (`def tool (ws : ScopedWorkspace) := ...` returning `WorkbenchM S UInt32`) inside `$LOJITA_NODE_DIR/.node/scratch/`.
+    - **Allowed imports**: `LojitaSys.Scope.{ScopedPath,ScopedFs,Base,Proofs}`, `LojitaCtx.Posix.{Types,Errno}`, `LojitaCtx.ColoredPolycategory.*`, `LojitaCtx.Oracle.{Base,Coalg,Spec}`, `Ownership.{Base,Spec,Prog}`, `LojitaKernel.*`, `LojitaSys.MathSystem.*`, `Std.*`, `Batteries.*`, `Mathlib.<Sub>.*` (raw `PolyOp`/`PosixMachine`/`FsLib` are replaced by `ScopedFs`).
+    - **`ScopedWorkspace` capabilities**: `ws.specCap : ReadOnlyDirCap` (`spec/`), `ws.srcCap : ReadWriteDirCap` (`src/`), `ws.scratchCap : ReadWriteDirCap` (`.node/scratch/`). Build safe paths via `ScopedRelPath.ofString`.
+    - **`WorkbenchM` combinators (`LojitaSys.Scope.ScopedFs`)**: `wbPure`, `wbMap`, `wbBind`, `wbAndThen`, `wbDoneOr`, `wbEither`, `wbLoop`, `wbPrintLine`, `wbEprintLine`, `wbReadFile`/`wbReadFileRW`, `wbWriteFileAtomic`, `wbEditExact`, `wbMkdirPath`, `wbUnlinkFile`, `wbListDir`/`wbListDirRW`, `wbSearchText`/`wbSearchTextRW`.
+    - **Minimal skeleton**:
+      ```lean
+      import LojitaCtx.Posix.Types
+      import LojitaSys.Scope.ScopedPath
+      import LojitaSys.Scope.ScopedFs
+      namespace Wb.Probe
+      open LojitaCtx.Posix LojitaSys.Scope.ScopedPath LojitaSys.Scope.ScopedFs
+      def tool (ws : ScopedWorkspace) :=
+        match ScopedRelPath.ofString "Spec.lean" with
+        | some rel => wbDoneOr <| .inr <| wbBind (wbReadFile ws.specCap rel) fun
+          | .ok bs   => wbAndThen (wbPrintLine ("Bytes: " ++ toString bs.length)) (wbPure (0 : UInt32))
+          | .error _ => wbPure (1 : UInt32)
+        | none => wbDoneOr (.inl (1 : UInt32))
+      end Wb.Probe
+      ``` -/
 def workbenchRunTool :=
   NativeToolDef.mk "lojita_workbench_run" .metaWorkbench
     { opClasses          := [.acquire, .observe, .mutate, .getAttr, .setAttr, .await, .release]

@@ -1,0 +1,4 @@
+# Verify 0 orphan processes for sys-bench-astra62 & remove temporary probe-codex
+assert-no-proc sys-bench-astra62
+rm-tree .lojita/probe-codex
+echo HYGIENE_OK_ZERO_ORPHANS

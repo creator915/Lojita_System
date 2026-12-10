@@ -1,0 +1,14 @@
+# Rebuild .lojita/lojita-run-with-oracle (with explicit cwd arg) and reset .lojita/pb-pandoc-sys-astra62 cleanly
+assert-no-proc pb-pandoc-sys-astra62
+rm-tree .lojita/pb-pandoc-sys-astra62/.node
+rm-tree .lojita/pb-pandoc-sys-astra62/src
+rm-tree .lojita/pb-pandoc-sys-astra62/nodes
+rm-tree .lojita/lojita-run-with-oracle.new
+build-exe scripts/RunWithOracleMain.lean Gen.RunWithOracleMain.app .lojita/lojita-run-with-oracle.new
+rm-tree .lojita/lojita-run-with-oracle
+copy-exec .lojita/lojita-run-with-oracle.new .lojita/lojita-run-with-oracle
+rm-tree .lojita/lojita-run-with-oracle.new
+assert-exists .lojita/lojita-run-with-oracle
+assert-exists .lojita/pb-pandoc-sys-astra62/spec/docs/MANUAL.txt
+assert-exists .lojita/pb-pandoc-sys-astra62/spec/prompt.txt
+echo RESET_AND_LAUNCHER_READY

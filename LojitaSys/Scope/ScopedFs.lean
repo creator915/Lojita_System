@@ -36,16 +36,15 @@ private def joinLinesBytes (xs : List Bytes) : Bytes :=
   xs.foldl (fun acc x => if acc.isEmpty then x else acc ++ [10] ++ x) []
 
 private def splitLinesBytes (bs : Bytes) : List Bytes :=
-  let rec go : Bytes → List Bytes
-    | [] => [[]]
+  let rec go (rem cur : Bytes) (acc : List Bytes) : List Bytes :=
+    match rem with
+    | [] => (cur.reverse :: acc).reverse
     | b :: rest =>
       if b == 10 then
-        [] :: go rest
+        go rest [] (cur.reverse :: acc)
       else
-        match go rest with
-        | []      => [[b]]
-        | r :: rs => (b :: r) :: rs
-  go bs
+        go rest (b :: cur) acc
+  go bs [] []
 
 private def joinOsPath (dir sub : Bytes) : Bytes :=
   if dir.isEmpty then sub
@@ -529,13 +528,15 @@ def searchTextCapMachine (cap : ReadOnlyDirCap) (rel? : ScopedDirPath)
 /-- Authorized read-only targets accessible to node perception tools. -/
 inductive AllowedReadTarget where
   | rootListing
-  | nodeSpec (rel? : ScopedDirPath)
-  | nodeSrc  (rel? : ScopedDirPath)
-  | ambient  (rootRel : Bytes) (rel? : ScopedDirPath)
+  | nodeSpec  (rel? : ScopedDirPath)
+  | nodeSrc   (rel? : ScopedDirPath)
+  | nodeNodes (rel? : ScopedDirPath)
+  | ambient   (rootRel : Bytes) (rel? : ScopedDirPath)
   deriving Repr, DecidableEq
 
 private def specBytes : Bytes := [115, 112, 101, 99] -- "spec"
 private def srcBytes : Bytes := [115, 114, 99] -- "src"
+private def nodesBytes : Bytes := [110, 111, 100, 101, 115] -- "nodes"
 private def lojitaCtxBytes : Bytes := [76, 111, 106, 105, 116, 97, 67, 116, 120] -- "LojitaCtx"
 private def ownershipBytes : Bytes := [79, 119, 110, 101, 114, 115, 104, 105, 112] -- "Ownership"
 private def lojitaKernelBytes : Bytes := [76, 111, 106, 105, 116, 97, 75, 101, 114, 110, 101, 108] -- "LojitaKernel"
@@ -573,6 +574,8 @@ def resolveAllowedReadPath (rawPath : Bytes) : Option AllowedReadTarget :=
         if noHiddenSegs t then some (.nodeSpec (ScopedRelPath.ofSegList t)) else none
       else if h == srcBytes then
         if noHiddenSegs t then some (.nodeSrc (ScopedRelPath.ofSegList t)) else none
+      else if h == nodesBytes then
+        if noHiddenSegs t then some (.nodeNodes (ScopedRelPath.ofSegList t)) else none
       else if allowedAmbientRoots.contains h then
         if noHiddenSegs t then some (.ambient h (ScopedRelPath.ofSegList t)) else none
       else if h == dotLakeBytes then
@@ -715,6 +718,7 @@ def readAllowedFileMachine (nodeDir workspaceDir rawPath : Bytes)
     | some .rootListing => .inl (.error (ascii "READ_IS_DIRECTORY: root"))
     | some (.nodeSpec none) => .inl (.error (ascii "READ_IS_DIRECTORY: spec"))
     | some (.nodeSrc none) => .inl (.error (ascii "READ_IS_DIRECTORY: src"))
+    | some (.nodeNodes none) => .inl (.error (ascii "READ_IS_DIRECTORY: nodes"))
     | some (.ambient r none) => .inl (.error (ascii "READ_IS_DIRECTORY: " ++ r))
     | some (.nodeSpec (some rel)) =>
       .inr <| withPinnedRoDir (joinOsPath nodeDir (ascii "spec")) fun cap =>
@@ -724,6 +728,12 @@ def readAllowedFileMachine (nodeDir workspaceDir rawPath : Bytes)
           | .error e => .error (ascii "READ_FAILED: " ++ formatErrno e)
     | some (.nodeSrc (some rel)) =>
       .inr <| withPinnedRoDir (joinOsPath nodeDir (ascii "src")) fun cap =>
+        (readFileCapMachine cap rel).map fun r =>
+          match r with
+          | .ok bs   => .ok (sliceFileLines bs startLine endLine)
+          | .error e => .error (ascii "READ_FAILED: " ++ formatErrno e)
+    | some (.nodeNodes (some rel)) =>
+      .inr <| withPinnedRoDir (joinOsPath nodeDir (ascii "nodes")) fun cap =>
         (readFileCapMachine cap rel).map fun r =>
           match r with
           | .ok bs   => .ok (sliceFileLines bs startLine endLine)
@@ -766,6 +776,12 @@ def listAllowedDirMachine (nodeDir workspaceDir rawPath : Bytes) :=
           match r with
           | .ok es   => .ok (formatDirEntries es)
           | .error e => .error (ascii "LIST_FAILED: " ++ formatErrno e)
+    | some (.nodeNodes rel?) =>
+      .inr <| withPinnedRoDir (joinOsPath nodeDir (ascii "nodes")) fun cap =>
+        (listDirCapMachine cap rel?).map fun r =>
+          match r with
+          | .ok es   => .ok (formatDirEntries es)
+          | .error e => .error (ascii "LIST_FAILED: " ++ formatErrno e)
     | some (.ambient rootRel rel?) =>
       .inr <| withPinnedRoDir (joinOsPath workspaceDir rootRel) fun cap =>
         (listDirCapMachine cap rel?).map fun r =>
@@ -791,6 +807,10 @@ def searchAllowedTextMachine (nodeDir workspaceDir rawPath query extFilter : Byt
       | some (.nodeSrc rel?) =>
         .inr <| withPinnedRoDir (joinOsPath nodeDir (ascii "src")) fun cap =>
           (searchTextCapMachine cap rel? query extFilter maxHits (ascii "src")).map fun hits =>
+            .ok (if hits.isEmpty then ascii "(no matches)" else joinLinesBytes hits)
+      | some (.nodeNodes rel?) =>
+        .inr <| withPinnedRoDir (joinOsPath nodeDir (ascii "nodes")) fun cap =>
+          (searchTextCapMachine cap rel? query extFilter maxHits (ascii "nodes")).map fun hits =>
             .ok (if hits.isEmpty then ascii "(no matches)" else joinLinesBytes hits)
       | some (.ambient rootRel rel?) =>
         .inr <| withPinnedRoDir (joinOsPath workspaceDir rootRel) fun cap =>

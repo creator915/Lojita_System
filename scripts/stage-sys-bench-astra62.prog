@@ -1,0 +1,41 @@
+# Pure Prog script to compile .lojita/lojita-sys-bench & copy verbatim Spec.lean files (0% bash)
+echo === [SysBench Stage] 1. Copy verbatim Spec.lean into .lojita/sys-bench-astra62 ===
+copy .lojita/psi-bench-v2/verina_advanced_1/spec/Spec.lean .lojita/sys-bench-astra62/verina_advanced_1/spec/Spec.lean
+copy .lojita/psi-bench-v2/verina_advanced_15/spec/Spec.lean .lojita/sys-bench-astra62/verina_advanced_15/spec/Spec.lean
+copy .lojita/psi-bench-v2/verina_advanced_2/spec/Spec.lean .lojita/sys-bench-astra62/verina_advanced_2/spec/Spec.lean
+copy .lojita/psi-bench-v2/clever_p3/spec/Spec.lean .lojita/sys-bench-astra62/clever_p3/spec/Spec.lean
+copy .lojita/psi-bench-v2/clever_p31/spec/Spec.lean .lojita/sys-bench-astra62/clever_p31/spec/Spec.lean
+copy .lojita/psi-bench-v2/clever_p25/spec/Spec.lean .lojita/sys-bench-astra62/clever_p25/spec/Spec.lean
+
+echo === [SysBench Stage] 2. Verify & build LojitaSys/Chassis/ParallelBenchMain.lean -> .lojita/lojita-sys-bench ===
+set K1 LojitaKernel/Kernel.lean
+set O1 Ownership/Base.lean
+set O2 Ownership/Spec.lean
+set O3 Ownership/Prog.lean
+set O4 Ownership/ModelFunctor.lean
+set O5 Ownership/PosixLaws.lean
+set O6 Ownership/PosixFunctor.lean
+set M1 LojitaSys/MathSystem/Base.lean
+set S1 LojitaSys/Scope/Base.lean
+set CL1 LojitaSys/Closure/Sha256.lean
+set CL2 LojitaSys/Closure/Spec.lean
+set CL3 LojitaSys/Closure/CodecImpl.lean
+set CP1 LojitaSys/Component/Spec.lean
+set CH1 LojitaSys/Chassis/JsonRpc.lean
+set CH2 LojitaSys/Chassis/LedgerSpec.lean
+set CH3 LojitaSys/Chassis/LedgerProofs.lean
+set CH4 LojitaSys/Chassis/CheckpointServer.lean
+set CH5 LojitaSys/Chassis/McpLoop.lean
+set CH6 LojitaSys/Chassis/OrchEngine.lean
+set PB LojitaSys/Chassis/ParallelBenchMain.lean
+
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${PB}
+
+rm-tree .lojita/lojita-sys-bench.new
+build-exe --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${PB} LojitaSys.Chassis.ParallelBenchMain.app .lojita/lojita-sys-bench.new
+rm-tree .lojita/lojita-sys-bench
+copy-exec .lojita/lojita-sys-bench.new .lojita/lojita-sys-bench
+rm-tree .lojita/lojita-sys-bench.new
+
+assert-exists .lojita/lojita-sys-bench
+echo === [SysBench Stage] READY ===

@@ -154,8 +154,9 @@ def mkPureMathProfile (name : String) (ms : MathSysPkg) : SystemProfile where
   serviceActivations := [
     { serviceId := "checkpoint_srv", policy := .lazySocket (some 200) }
   ]
-  maxConcurrency     := 4
-  customGlobalPrompt :=
+  maxConcurrency             := 4
+  enableEmpiricalObservation := false
+  customGlobalPrompt         :=
     "Pure closed-world formal mathematics profile. Prove valid conjectures by constructing points in `MathSystem.Prove` or refute independent/invalid conjectures via `VirtualCell` countermodels (`refute_by_virtual_countermodel`) in `MathSystem.Refute`."
 
 /-- Canonical `PureMathProfile` mounting `EquationalGroupSys` (`{0, 1}`-colored Group Theory + `S3` countermodels). -/

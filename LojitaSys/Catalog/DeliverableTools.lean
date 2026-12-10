@@ -383,8 +383,7 @@ private def sealDeliverableRun (ctx : NodeRuntimeCtx) (args : SealDeliverableArg
                                                   | _ =>
                                                     .inl (ToolOutcome.errStr "DELIVERABLE_EXE_SEAL_INVALID")
 
-/-- Verify a child deliverable's `ModSeal` against `lojita-kerneld`, compile it into a static ELF (`ExeSeal`), verify the seal, and stage it atomically inside `$LOJITA_NODE_DIR/.node/testbed/`.
-    Requires parent integration authority (`scopeKind = .metaDeliverable`, `requiresParentAuth = true`). -/
+/-- Verify a deliverable's `ModSeal` against `lojita-kerneld` (pass only topological object-layer `deps`; omit ambient libraries), compile its `PosixMachine CoreCaps S UInt32` entry (free of `Mathlib.*` for slim `~7 MB` static linking) into an `ExeSeal`, and stage it atomically inside `$LOJITA_NODE_DIR/.node/testbed/`. -/
 def sealDeliverableTool :=
   NativeToolDef.mk "lojita_seal_deliverable" .metaDeliverable
     { opClasses          := [.acquire, .observe, .mutate, .getAttr, .setAttr, .release]

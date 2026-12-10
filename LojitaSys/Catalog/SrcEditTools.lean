@@ -30,8 +30,8 @@ private def writeSrcRun (ctx : NodeRuntimeCtx) (args : WriteSrcArgs) :=
     | .error err =>
       ToolOutcome.err err
 
-/-- Atomically create or overwrite a Lean source file strictly inside `$LOJITA_NODE_DIR/src/`.
-    Uses validated `ScopedRelPath` and pinned-`DirFd` `O_NOFOLLOW` traversal, preventing writes to `spec/`, `.node/`, or symlink escapes. -/
+/-- Atomically create or overwrite a Lean 4 source file strictly inside `$LOJITA_NODE_DIR/src/` via pinned-`DirFd` `O_NOFOLLOW` traversal.
+    For multi-file designs, separating concise `*Base.lean` / `*Spec.lean` blueprints (`~80-180` lines: base polycategories, types, functor signatures, theorem statements) from `*Proofs.lean` / `*Impl.lean` keeps interfaces readable. Begin every file with `import ...` followed immediately by `namespace <ExactModName>` ... `end <ExactModName>` (no module doc-comment blocks before `namespace`). -/
 def writeSrcTool :=
   NativeToolDef.mk "lojita_write_src" .metaSrcEdit
     { opClasses          := [.acquire, .observe, .mutate, .getAttr, .release]

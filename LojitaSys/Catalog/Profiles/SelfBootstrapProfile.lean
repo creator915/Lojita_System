@@ -16,7 +16,9 @@ private def deliverableRefs : List DeclRef := [
   { moduleName := "LojitaSys.Catalog.DeliverableTools"
     declName   := "LojitaSys.Catalog.DeliverableTools.sealDeliverableTool" },
   { moduleName := "LojitaSys.Catalog.DeliverableTools"
-    declName   := "LojitaSys.Catalog.DeliverableTools.testSealedExeTool" }
+    declName   := "LojitaSys.Catalog.DeliverableTools.testSealedExeTool" },
+  { moduleName := "LojitaSys.Catalog.ExtRefOracleTool"
+    declName   := "LojitaSys.Catalog.ExtRefOracleTool.probeRefOracleTool" }
 ]
 
 private def gitInspectRef : DeclRef := {
@@ -36,7 +38,10 @@ def constructiveWorldPkg : MathSysPkg where
     "LojitaCtx",
     "Ownership",
     "LojitaKernel",
-    "LojitaSys"
+    "LojitaSys",
+    "Mathlib",
+    "Std",
+    "Batteries"
   ]
   worldPreludeFiles := [
     "LojitaKernel/Kernel.lean",
@@ -122,9 +127,10 @@ def profile : SystemProfile :=
     serviceActivations := [
       { serviceId := "checkpoint_srv", policy := .lazySocket (some 200) }
     ]
-    maxConcurrency     := 4
-    customGlobalPrompt :=
-      "Self-bootstrapping Lojita System profile. Operate strictly within your mounted role scope and formal world; authorized roles may formalize new `PolyDeductionSystem` worlds and derive content-addressed `SystemClosure` snapshots with zero `lojita-kerneld` restart."
+    maxConcurrency             := 6
+    enableEmpiricalObservation := true
+    customGlobalPrompt         :=
+      "Full composable Lojita System programming profile (`self_bootstrap`). Concrete `Mathlib.<Sub>.*`, `Std.<Sub>.*`, and `Batteries.<Sub>.*` submodules are preloaded in resident `lojita-kerneld` with near-zero load latency (never use bare 1-segment `import Mathlib`)."
   }
   seed.mergeRoles [leafWorkbenchRole, sysIntegratorRole]
 
