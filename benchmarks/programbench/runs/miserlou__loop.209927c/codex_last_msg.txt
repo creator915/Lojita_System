@@ -1,0 +1,34 @@
+Verified `Repeat.Main.app` and sealed the standalone static ELF at `.node/testbed/executable`, with its seal at `.node/testbed/executable.seal`.
+
+Across 520 differential tests, 518 matched the first oracle result and two matched alternate diagnostics observed when multiple options were invalid. Process IDs were normalized in two comparisons.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Repeat/Main.lean
+WITNESS=
+DEP=src/Repeat/Types.lean
+DEP=src/Repeat/Host.lean
+DEP=src/Repeat/Raw.lean
+DEP=src/Repeat/Arith.lean
+DEP=src/Repeat/Expansion.lean
+DEP=src/Repeat/HereDoc.lean
+DEP=src/Repeat/Syntax.lean
+DEP=src/Repeat/Cli.lean
+DEP=src/Repeat/Values.lean
+DEP=src/Repeat/PatternUnicode.lean
+DEP=src/Repeat/PatternCore.lean
+DEP=src/Repeat/PatternClass.lean
+DEP=src/Repeat/Pattern.lean
+DEP=src/Repeat/Process.lean
+DEP=src/Repeat/Builtins.lean
+DEP=src/Repeat/Command.lean
+DEP=src/Repeat/Substitution.lean
+DEP=src/Repeat/Stage.lean
+DEP=src/Repeat/Predicate.lean
+DEP=src/Repeat/ShellFlags.lean
+DEP=src/Repeat/ScriptFile.lean
+DEP=src/Repeat/Engine.lean
+DEP=src/Repeat/Driver.lean
+LOJITA_RESULT_END

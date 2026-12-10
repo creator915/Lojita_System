@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 13 files:   0%|          | 0/13 [00:00<?, ?it/s][AFetching 13 files: 100%|██████████| 13/13 [00:00<00:00, 2804.98it/s]
+Evaluating: 100%|█████████████████████████████████████████████████████| 1/1 [01:26<00:00, 86.37s/it]                                                                                                    
+             Evaluation Summary             
+ Instance                Score  Comment     
+ miserlou__loop.209927c     ✅  710 tests   
+ Average                   100  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

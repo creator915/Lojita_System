@@ -1,0 +1,11 @@
+Implemented and kernel-verified `Repeat.Builtins.run` with no shell calls or I/O. It handles `echo` and `printf` using [dash’s builtin implementation](https://sources.debian.org/src/dash/0.5.12-2/src/bltin/printf.c/) as the reference for escapes, format repetition, conversions, and diagnostics. It also handles `true`, `false`, `:`, and basic non-file tests.
+
+File predicates, unsupported commands, non-UTF-8 output, and oversized fields return `none`. All 88 regression cases passed, plus a 4,096-repetition check.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Repeat/Builtins.lean
+WITNESS=Repeat.Builtins.run
+LOJITA_RESULT_END

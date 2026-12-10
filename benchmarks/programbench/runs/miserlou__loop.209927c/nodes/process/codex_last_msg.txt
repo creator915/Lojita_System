@@ -1,0 +1,11 @@
+Implemented and kernel-verified `src/Repeat/Process.lean`. `start` searches PATH relative to the child’s working directory, preserves argv and the supplied environment, and inherits the process group. It reports missing commands as 127 and permission failures as 126, without a shell fallback.
+
+`wait` reaps and closes the child handle, returning the exit code or `128 + signal`. All 10 closed syscall-trace tests passed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Repeat/Process.lean
+WITNESS=Repeat.Process.start
+LOJITA_RESULT_END

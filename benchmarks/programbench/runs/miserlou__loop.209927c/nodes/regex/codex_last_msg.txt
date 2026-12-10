@@ -1,0 +1,14 @@
+Implemented and kernel-verified `Repeat.Pattern.validate` and `Repeat.Pattern.matches`. All 1,067 bounded checks passed, including 21 exact diagnostic comparisons.
+
+The target CLI was not mounted, so no live Rust comparison was possible. Uncommon Unicode property names and compiled-size limits may differ. Tests are in `src/Repeat/PatternChecks.lean`; the verified implementation was also sent through checkpoints.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Repeat/Pattern.lean
+WITNESS=Repeat.Pattern.matches
+DEP=src/Repeat/PatternUnicode.lean
+DEP=src/Repeat/PatternCore.lean
+DEP=src/Repeat/PatternClass.lean
+LOJITA_RESULT_END

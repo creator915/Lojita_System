@@ -1,0 +1,14 @@
+Implemented and verified `Repeat.Syntax.parse` and `Repeat.Syntax.expand`. Raw arguments and redirection targets retain quoting and escapes until expansion. Regression checks in `src/Repeat/SyntaxChecks.lean` passed, including nested conditionals, operator precedence, descriptor redirects, field splitting, arithmetic, and 64 quote round trips.
+
+For execution, compound redirections use `.group (.seq (.simple [] rs) (.seq .skip body))`. `expandChecked` preserves expansion diagnostics; `expandScalar` skips field splitting. Command substitution and here-documents are explicitly rejected.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Repeat/Syntax.lean
+WITNESS=Repeat.Syntax.parse
+DEP=src/Repeat/Raw.lean
+DEP=src/Repeat/Arith.lean
+DEP=src/Repeat/Expansion.lean
+LOJITA_RESULT_END

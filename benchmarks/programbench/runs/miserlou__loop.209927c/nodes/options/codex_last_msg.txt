@@ -1,0 +1,9 @@
+Implemented and kernel-verified `Repeat.Cli.parse` in `src/Repeat/Cli.lean`. Closed evaluation passed all 28 supplied error cases, plus checks for every option field, help/version precedence, empty values, and `--` handling.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Repeat/Cli.lean
+WITNESS=Repeat.Cli.parse
+LOJITA_RESULT_END

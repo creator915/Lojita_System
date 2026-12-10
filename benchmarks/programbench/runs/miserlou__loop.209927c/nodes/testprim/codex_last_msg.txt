@@ -1,0 +1,11 @@
+Implemented `Repeat.Predicate.run` in `src/Repeat/Predicate.lean`. It handles `test` and `[`, returns `none` for other commands, and uses only runtime metadata queries for file and terminal tests. No shell is invoked.
+
+The module and 50 regression checks were kernel-verified, including exact diagnostics, operator precedence, and simulated filesystem replies.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Repeat/Predicate.lean
+WITNESS=Repeat.Predicate.run
+LOJITA_RESULT_END

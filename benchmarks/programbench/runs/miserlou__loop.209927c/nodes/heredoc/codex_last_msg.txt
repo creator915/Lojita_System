@@ -1,0 +1,13 @@
+Implemented `Repeat.HereDoc.prepare` in `src/Repeat/HereDoc.lean`. It pairs documents left-to-right, strips leading tabs for `<<-`, and preserves expansion only for unquoted delimiters. Missing terminators consume the remaining input.
+
+Kernel verification succeeded. All 48 exact-output checks passed.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Repeat/HereDoc.lean
+WITNESS=Repeat.HereDoc.prepare
+LOJITA_RESULT_END
+```

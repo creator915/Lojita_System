@@ -1,0 +1,13 @@
+Implemented all five APIs in `src/Repeat/Values.lean` using only Lean’s standard library. The module kernel-checked, and closed tests matched every supplied transcript.
+
+Two behaviors were not distinguished by the transcripts: `iterations` truncates into the unsigned 64-bit range with saturation, and `counter` starts one increment behind the offset before performing rounded additions.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Repeat/Values.lean
+WITNESS=Repeat.Values.validate
+LOJITA_RESULT_END
+```
