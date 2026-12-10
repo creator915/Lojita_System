@@ -1,0 +1,22 @@
+Built and verified `Eva.Main.app`. The sealed static ELF is staged at `.node/testbed/executable`.
+
+The final differential suite matched stdout, stderr, and exit status for 20,873 cases across 500 paired runs. A separate two-session terminal test passed for history recall and terminal restoration.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Eva/Main.lean
+WITNESS=
+DEP=src/Eva/Types.lean
+DEP=src/Eva/Number.lean
+DEP=src/Eva/Math.lean
+DEP=src/Eva/Parser.lean
+DEP=src/Eva/Eval.lean
+DEP=src/Eva/Cli.lean
+DEP=src/Eva/Console.lean
+DEP=src/Eva/Shell.lean
+DEP=src/Eva/Terminal.lean
+LOJITA_RESULT_END
+```

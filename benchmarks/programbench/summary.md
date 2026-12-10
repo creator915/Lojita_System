@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **23**
+- Completed records: **24**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -27,3 +27,4 @@
 | `nikolassv__bartib.6b9b5ce` | T1 | DONE | 93.8% (872/929) | 1739s / 271s |  |
 | `nachoparker__dutree.44e877d` | T1 | DONE | 59.6% (571/957) | 1431s / 249s |  |
 | `sirwart__ripsecrets.34c9e03` | T1 | DONE | 99.1% (929/937) | 1854s / 68s |  |
+| `oppiliappan__eva.41ae245` | T1 | DONE | 98.5% (949/963) | 1829s / 113s |  |

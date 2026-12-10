@@ -1,0 +1,9 @@
+Implemented and verified `Eva.Math.run` in `src/Eva/Math.lean`. Closed tests matched the supplied large factorials, sampled 64-place trig results, signed-zero cases, and function arity errors. The final verified snap was reported to the parent.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Eva/Math.lean
+WITNESS=Eva.Math.run
+LOJITA_RESULT_END

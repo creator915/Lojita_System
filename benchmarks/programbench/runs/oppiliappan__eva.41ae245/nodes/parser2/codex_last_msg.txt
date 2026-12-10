@@ -1,0 +1,9 @@
+Implemented and kernel-verified `Eva.Parser.parse` in `src/Eva/Parser.lean`. All 163 transcript-derived checks matched the expected RPN or parser error. The final verification snapshot was reported to the parent.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Eva/Parser.lean
+WITNESS=Eva.Parser.parse
+LOJITA_RESULT_END

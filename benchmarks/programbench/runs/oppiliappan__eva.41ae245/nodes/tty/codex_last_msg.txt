@@ -1,0 +1,13 @@
+Implemented and kernel-verified `Eva.Terminal.session` in `src/Eva/Terminal.lean`. It provides UTF-8 editing, syntax highlighting, cursor and history navigation, and persistent history. Ctrl-D exits an empty prompt; Ctrl-C cancels a draft or exits an empty prompt with status 130.
+
+Simulated PTY tests passed for fragmented I/O, interrupted syscalls, multiline results, history across sessions, and termios restoration after normal exits and output failure. Final checkpoint reported.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Eva/Terminal.lean
+WITNESS=Eva.Terminal.session
+LOJITA_RESULT_END
+```

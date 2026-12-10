@@ -1,0 +1,13 @@
+Implemented and kernel-verified `Eva.Number.readNumber` and `Eva.Number.render` in `src/Eva/Number.lean`. All 75 supplied rendering examples matched, and parsing checks passed at halfway, subnormal, and overflow boundaries. Radix 1 preserves the observed fractional output and uses decimal integer digits where the reference hangs.
+
+The final verified snap was sent to the parent.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Eva/Number.lean
+WITNESS=Eva.Number.render
+LOJITA_RESULT_END
+```
