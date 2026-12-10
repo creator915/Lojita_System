@@ -19,9 +19,10 @@ private def upsertEnv (env : List (Bytes × Bytes)) (k v : Bytes) : List (Bytes 
   (k, v) :: env.filter (fun p => p.1 != k)
 
 private def runWithOracleFree (env : List (Bytes × Bytes))
-    (workDir oracleBin prog : Bytes) (restArgs : List Bytes) : FreeSys CoreCaps UInt32 := do
+    (taskImg workDir oracleBin prog : Bytes) (restArgs : List Bytes) : FreeSys CoreCaps UInt32 := do
   let clean := env.filter fun p => p.1 != utf8 "LOJITA_ROLE"
-  let fullEnv := upsertEnv (upsertEnv clean (utf8 "LOJITA_WORKSPACE") workDir) (utf8 "LOJITA_REF_ORACLE_BIN") oracleBin
+  let e1 := upsertEnv (upsertEnv clean (utf8 "LOJITA_WORKSPACE") workDir) (utf8 "LOJITA_REF_ORACLE_BIN") oracleBin
+  let fullEnv := if taskImg.isEmpty then e1 else upsertEnv e1 (utf8 "LOJITA_TASK_IMAGE") taskImg
   let spec : SpawnSpec := {
     program         := prog
     argv            := prog :: restArgs
@@ -49,7 +50,13 @@ def app :=
     let eRes : Ret (List (Bytes × Bytes)) ← FreeSys.call (PolyOp.getAttr .environ).toSys hEnv
     let env := match eRes with | .ok xs => xs | _ => []
     match args with
-    | workDir :: oracleBin :: prog :: rest => runWithOracleFree env workDir oracleBin prog rest
+    | fl :: img :: workDir :: oracleBin :: prog :: rest =>
+      if fl == utf8 "--image" then
+        runWithOracleFree env img workDir oracleBin prog rest
+      else
+        runWithOracleFree env [] fl img workDir (oracleBin :: prog :: rest)
+    | workDir :: oracleBin :: prog :: rest =>
+      runWithOracleFree env [] workDir oracleBin prog rest
     | _ => return 2
 
 end Gen.RunWithOracleMain

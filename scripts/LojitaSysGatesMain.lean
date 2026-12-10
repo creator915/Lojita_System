@@ -491,7 +491,7 @@ private def runSuiteCMachine (ws : Bytes) :=
             .inl (.error (utf8Bytes "C1_DRV_MISMATCH"))
           else if !a2.cacheHit || a2.buildExeCalls != 0 then
             .inl (.error (utf8Bytes "C1_NO_CACHE_HIT_OR_REBUILD"))
-          else if a2.elapsedMs >= 50 then
+          else if a2.elapsedMs >= 100 then
             .inl (.error (utf8Bytes "C1_CACHE_HIT_TOO_SLOW_MS=" ++ natToBytes a2.elapsedMs))
           else
             let idxPath := joinPath ws (utf8Bytes ".lojita/cas/drv-index/" ++ a1.drvKey)

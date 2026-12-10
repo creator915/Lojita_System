@@ -21,6 +21,8 @@ import LojitaSys.Component.Spec
 import LojitaSys.Chassis.JsonRpc
 import LojitaSys.Chassis.LedgerSpec
 import LojitaSys.Chassis.LedgerProofs
+import LojitaSys.Chassis.ProtocolSpec
+import LojitaSys.Chassis.BoundedIo
 import LojitaSys.Chassis.CheckpointServer
 import LojitaSys.Chassis.McpLoop
 
@@ -30,6 +32,7 @@ open Ownership.Spec Ownership.PosixFunctor
 open LojitaSys.Closure.Spec LojitaSys.Closure.CodecImpl
 open LojitaSys.Component.Spec LojitaSys.Chassis.JsonRpc
 open LojitaSys.Chassis.LedgerSpec LojitaSys.Chassis.LedgerProofs
+open LojitaSys.Chassis.ProtocolSpec LojitaSys.Chassis.BoundedIo
 open LojitaSys.Chassis.CheckpointServer LojitaSys.Chassis.McpLoop
 
 /- ## 1. Capabilities, Byte/Path Utilities, and Frozen-IO Filesystem Primitives -/
@@ -855,6 +858,8 @@ structure ResolvedBranch where
 structure LiveSysBranch where
   resolved : ResolvedBranch
   live     : LiveChildHandle
+  ipcBuf   : Bytes := []
+  ipcEof   : Bool  := false
 
 private def hasDuplicates : List Bytes → Bool
   | []      => false
@@ -864,6 +869,11 @@ private def removeAt {α : Type} : Nat → List α → Option (α × List α)
   | _, []      => none
   | 0, x :: xs => some (x, xs)
   | n + 1, x :: xs => (removeAt n xs).map fun (y, rest) => (y, x :: rest)
+
+private def updateAt {α : Type} : Nat → (α → α) → List α → List α
+  | _, _, []      => []
+  | 0, f, x :: xs => f x :: xs
+  | n + 1, f, x :: xs => x :: updateAt n f xs
 
 private def indexListAux {α : Type} (idx : Nat) : List α → List (Nat × α)
   | []      => []
@@ -1004,6 +1014,7 @@ def spawnSysAdapterFree (cfg : OrchRuntimeCfg) (taskKey : Bytes)
     match spRes with
     | .err _ | .wouldBlock _ => return .error (utf8Bytes "SOCKETPAIR_FAILED")
     | .ok (parentFd, childPeerFd) =>
+      setFdNonblockFree parentFd
       let nullFlags : OpenFlags := { access := .readOnly, cloexec := true }
       let logFlags  : OpenFlags := { access := .writeOnly, create := true, trunc := true, cloexec := true }
       let logPath := joinPath rb.workDir (utf8Bytes ".node/last.log")
@@ -1069,14 +1080,9 @@ private def spawnAllResolvedMachine (cfg : OrchRuntimeCfg) (taskKey : Bytes)
                         (cleanupTempsMachine tmpAcc).map fun () => .inr (.error e)
 
 def reapSysBranchMachine (br : LiveSysBranch) :=
-  (readAll hIo { fd := br.live.ipcFd }).bind fun (rRes, _) =>
-    PosixMachine.ofFree do
-      let _ ← FreeSys.call (PolyOp.observe (.childReap br.live.childFd false)).toSys hProc
-      let _ ← FreeSys.call (PolyOp.release (.fd br.live.childFd)).toSys hIo
-      let _ ← FreeSys.call (PolyOp.release (.fd br.live.ipcFd)).toSys hIo
-      match rRes with
-      | .ok bs => return parseSysAdapterReceipt bs
-      | _      => return { ok := false, message := utf8Bytes "IPC_READ_FAILED" }
+  (reapIpcChildBoundedMachine br.live.childFd br.live.ipcFd br.ipcBuf br.ipcEof 3000).map fun bs =>
+    if bs.isEmpty then { ok := false, message := utf8Bytes "IPC_READ_EMPTY" }
+    else parseSysAdapterReceipt bs
 
 def persistBranchSessionMachine (br : LiveSysBranch) (newRef : Bytes) :=
   PosixMachine.doneOr (A := Unit) <|
@@ -1148,51 +1154,108 @@ def verifyAndRecordBranchMachine (cfg : OrchRuntimeCfg) (hostNodeDir taskKey : B
                   else
                     Sum.inr (restActive, .failed (utf8Bytes "LEDGER_MUTUAL_EXCLUSION_CONFLICT"))
 
-private def pollWorkersWithCheckpointMachine (workers : List LiveSysBranch)
-    (ckpt? : Option (PosixIslandConfig × LiveServerHandle)) (timeoutMs? : Option Nat) :=
-  let workerHandles := workers.map (·.live)
-  -- When checkpoint server is sleeping (`childFd? = none`), poll `listenFd` for lazy wake.
-  -- When checkpoint server is awake (`childFd? = some cfd`), poll its `pidfd` (`cfd`) so we
-  -- immediately reap it when it idles out to sleep and resume polling `listenFd` (avoiding
-  -- an infinite-timeout `ppoll` deadlock on the 2nd checkpoint call!).
-  let ckptPollFd? : Option Fd :=
+/-- Supervised runtime state for `CheckpointServer`, directly driven by `ProtocolSpec.SrvSupervisor`. -/
+private structure CkptRuntimeHandle where
+  icfg         : PosixIslandConfig
+  srv          : LiveServerHandle
+  sup          : SrvSupervisor := {}
+  listenOpen   : Bool          := true
+  parentPipeR? : Option Fd     := none
+  parentPipeW? : Option Fd     := none
+
+private def closeListenOnBreakFree (ch : CkptRuntimeHandle) : FreeSys CoreCaps CkptRuntimeHandle := do
+  if ch.listenOpen then
+    let _ ← FreeSys.call (PolyOp.release (.fd ch.srv.listenFd)).toSys hIo
+    let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none ch.srv.sockPath false))).toSys hFs
+    return { ch with listenOpen := false }
+  else
+    return ch
+
+private def unmountCkptRuntimeFree (ch : CkptRuntimeHandle) : FreeSys CoreCaps Unit := do
+  match ch.srv.childFd? with
+  | none => pure ()
+  | some cfd =>
+    let _ ← FreeSys.call (PolyOp.mutate (.signalChild cfd 9 true)).toSys hProc
+    let _ ← FreeSys.call (PolyOp.observe (.childReap cfd false)).toSys hProc
+    let _ ← FreeSys.call (PolyOp.release (.fd cfd)).toSys hIo
+  if ch.listenOpen then
+    let _ ← FreeSys.call (PolyOp.release (.fd ch.srv.listenFd)).toSys hIo
+  let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none ch.srv.sockPath false))).toSys hFs
+  if let some pr := ch.parentPipeR? then
+    let _ ← FreeSys.call (PolyOp.release (.fd pr)).toSys hIo
+  if let some pw := ch.parentPipeW? then
+    let _ ← FreeSys.call (PolyOp.release (.fd pw)).toSys hIo
+  return ()
+
+private def syncCkptStateFree (nowMs : Nat) (ch : CkptRuntimeHandle) :
+    FreeSys CoreCaps CkptRuntimeHandle := do
+  let sup0 := stepSrvBackoffTick ch.sup nowMs
+  let ch0 := { ch with sup := sup0 }
+  match ch0.srv.childFd? with
+  | none => return ch0
+  | some _ =>
+    let (sh', didReap) ← reapIfExitedFree hIo hProc ch0.srv
+    if !didReap then
+      return { ch0 with srv := sh' }
+    else
+      let (sup1, shouldClose) := stepSrvExit ch0.sup nowMs
+      let ch1 := { ch0 with srv := sh', sup := sup1 }
+      if shouldClose then closeListenOnBreakFree ch1 else return ch1
+
+private def resolveTargetFd (workers : List LiveSysBranch) (ckpt? : Option CkptRuntimeHandle) :
+    PollTarget → Option Fd
+  | .ckptListen =>
     match ckpt? with
-    | some (_, srv) =>
-      match srv.childFd? with
-      | none     => some srv.listenFd
-      | some cfd => some cfd
-    | none => none
-  let pollCkpt : Bool := ckptPollFd?.isSome
-  let reqs : List PollReq :=
-    (match ckptPollFd? with
-     | some fd => [{ fd := fd, events := 1 }]
-     | none    => []) ++
-    workerHandles.map (fun w => { fd := w.ipcFd, events := 1 })
-  let pollOp : SysOp := (PolyOp.await (.poll reqs timeoutMs? false)).toSys
-  PosixMachine.unfold (none : Option (Ret (Option (Option Nat)))) fun
-    | some doneRes => .done doneRes
-    | none =>
-      .ask pollOp hIo fun (res : Ret (List Nat)) =>
-        match res with
-        | .err .EINTR => none
-        | .err e => some (.err e)
-        | .wouldBlock w => some (.wouldBlock w)
-        | .ok masks =>
-          let rec firstHit (idx : Nat) : List Nat → Option Nat
-            | [] => none
-            | m :: ms => if m != 0 then some idx else firstHit (idx + 1) ms
-          match firstHit 0 masks with
-          | none => some (.ok none) -- timeout
-          | some i =>
-            if pollCkpt then
-              if i == 0 then some (.ok (some none)) -- checkpoint listenFd ready!
-              else some (.ok (some (some (i - 1)))) -- worker (i - 1) ready!
-            else
-              some (.ok (some (some i)))
+    | some ch => if ch.listenOpen then some ch.srv.listenFd else none
+    | none    => none
+  | .ckptChild =>
+    match ckpt? with
+    | some ch => ch.srv.childFd?
+    | none    => none
+  | .workerIpc idx =>
+    match workers[idx]? with
+    | some br => some br.live.ipcFd
+    | none    => none
+  | .workerChild idx =>
+    match workers[idx]? with
+    | some br => some br.live.childFd
+    | none    => none
+
+private inductive OrchPollOutcome where
+  | hit (target : PollTarget) (nextCursor : Nat)
+  | tick
+  | err
+  deriving Repr, DecidableEq, Inhabited
+
+/-- Formally-verified event-covered, starvation-free `ppoll` wrapper directly driven by
+    `ProtocolSpec.buildOrchPollPlan` and `ProtocolSpec.selectReadyFair`. -/
+private def pollOrchPlanFree (workers : List LiveSysBranch) (ckpt? : Option CkptRuntimeHandle)
+    (cursor nowMs : Nat) (deadlineMs? : Option Nat) : FreeSys CoreCaps OrchPollOutcome := do
+  let sup? := ckpt?.map (·.sup)
+  let plan := buildOrchPollPlan sup? (workers.map (fun w => !w.ipcEof)) nowMs deadlineMs?
+  let pairs : List (PollTarget × PollReq) := plan.targets.filterMap fun t =>
+    (resolveTargetFd workers ckpt? t).map fun fd => (t, { fd := fd, events := 1 })
+  let effTimeout? :=
+    match plan.timeoutMs? with
+    | some dt => some (min dt 5000)
+    | none    => some 5000
+  let pRes : Ret (List Nat) ←
+    if pairs.isEmpty then pure (.ok [])
+    else FreeSys.call (PolyOp.await (.poll (pairs.map Prod.snd) effTimeout? false)).toSys hIo
+  match pRes with
+  | .err .EINTR => return .tick
+  | .err _ | .wouldBlock _ => return .err
+  | .ok masks =>
+    match selectReadyFair cursor masks with
+    | none => return .tick
+    | some (pos, nextCur) =>
+      match pairs[pos]? with
+      | some (tgt, _) => return .hit tgt nextCur
+      | none          => return .tick
 
 private def maybeMountCheckpointMachine (cfg : OrchRuntimeCfg) (hostNodeDir : Bytes)
     (primaryClosureDir : Bytes) :=
-  PosixMachine.doneOr (A := Option (PosixIslandConfig × LiveServerHandle × CheckpointKeys)) <|
+  PosixMachine.doneOr (A := Option (CkptRuntimeHandle × CheckpointKeys)) <|
     if !cfg.enableCheckpoint || cfg.orchBin.isEmpty then .inl none
     else
       let actConfPath := joinPath primaryClosureDir (utf8Bytes "activation.conf")
@@ -1205,10 +1268,31 @@ private def maybeMountCheckpointMachine (cfg : OrchRuntimeCfg) (hostNodeDir : By
             match ← mintCheckpointKeysFree with
             | .error _ => return none
             | .ok keys =>
-              let iCfg := mkCheckpointIslandConfig cfg.orchBin policyTbl keys
+              let pipeRes ← FreeSys.call (PolyOp.acquire (.pipe false true)).toSys hIo
+              let (pR?, pW?) : Option Fd × Option Fd :=
+                match pipeRes with
+                | .ok (pr, pw) => (some pr, some pw)
+                | _            => (none, none)
+              let iCfg := mkCheckpointIslandConfig cfg.orchBin policyTbl keys pR?
               match ← mountCheckpointServerFree iCfg ckptDir with
-              | .ok srvH => return some (iCfg, srvH, keys)
-              | .error _ => return none
+              | .ok srvH =>
+                let nowMs ← readClockMsFree
+                let initPhase : SrvPhase :=
+                  match srvH.childFd? with
+                  | some _ => .awake nowMs
+                  | none   => .dormant
+                return some ({
+                  icfg         := iCfg
+                  srv          := srvH
+                  sup          := { phase := initPhase }
+                  listenOpen   := true
+                  parentPipeR? := pR?
+                  parentPipeW? := pW?
+                }, keys)
+              | .error _ =>
+                if let some pr := pR? then let _ ← FreeSys.call (PolyOp.release (.fd pr)).toSys hIo
+                if let some pw := pW? then let _ ← FreeSys.call (PolyOp.release (.fd pw)).toSys hIo
+                return none
 
 def loadParentRoleManifestMachine (cfg : OrchRuntimeCfg) :=
   PosixMachine.doneOr (A := Except Bytes (Option RoleManifest)) <|
@@ -1230,11 +1314,11 @@ private def effectiveHardTimeoutMs (override? : Option Nat) : Option Nat :=
 /-- Closure-aware concurrent `solve`/`refute` race engine:
     1. Checks monotonic ledger `checkDispatchGate` (0 processes if blocked/solved);
     2. Enforces parent `allowedChildRoles` (`ROLE_DELEGATION_DENIED` if unauthorized);
-    3. Mounts `lazy:200` `CheckpointServer` with 128-bit `reportKey`/`auditKey`;
-    4. Spawns adapters in isolated process groups, polls via `ppoll`, independently re-verifies
-       winners via `verifyTypedWorldGate` on `lojita-kerneld`, seals monotonic ledger,
-       `-SIGKILL` preempts all losing racers via `posixAbortMany`, unmounts checkpoint server,
-       and cleans up all temporary racer sandboxes via `rmTreeMachine`. -/
+    3. Mounts supervised `CheckpointServer` (`lazy:200` / `alwaysOn`) with parent-liveness pipe;
+    4. Runs `ProtocolSpec.buildOrchPollPlan` + `selectReadyFair` (monitors `listenFd`/`ckptChildFd`
+       and every worker's `ipcFd` + `childFd`, incremental non-blocking IPC reads, crash backoff &
+       circuit-breaker), independently verifies winners via `lojita-kerneld`, `-SIGKILL` preempts
+       all losing racers via `posixAbortMany`, unmounts checkpoint server, and cleans temp dirs. -/
 def raceBranchesMachine (cfg : OrchRuntimeCfg) (hostNodeDir taskKey : Bytes)
     (premises globalDeps : List Bytes) (branches : List SysBranchSpec) :=
   (PosixMachine.ofFree (ensureNodeDirsFree hostNodeDir)).bind fun dirRes =>
@@ -1288,28 +1372,27 @@ def raceBranchesMachine (cfg : OrchRuntimeCfg) (hostNodeDir taskKey : Bytes)
                                               (maybeMountCheckpointMachine cfg hostNodeDir primaryDir).bind fun ckptOpt =>
                                                 let (ckptSock, reportKey) :=
                                                   match ckptOpt with
-                                                  | some (_, srvH, keys) => (srvH.sockPath, keys.reportKey)
+                                                  | some (ch, keys) => (ch.srv.sockPath, keys.reportKey)
                                                   | none => ([], [])
-                                                let ckptLive0 : Option (PosixIslandConfig × LiveServerHandle) :=
-                                                  ckptOpt.map fun (ic, sh, _) => (ic, sh)
+                                                let ckptLive0 : Option CkptRuntimeHandle :=
+                                                  ckptOpt.map Prod.fst
                                                 (spawnAllResolvedMachine cfg taskKey globalDeps ckptSock reportKey resolved).bind fun spRes =>
                                                   eitherMachine <|
                                                     match spRes with
                                                     | .error e =>
                                                       .inl <|
                                                         PosixMachine.ofFree (A := SysRaceOutcome) do
-                                                          match ckptLive0 with
-                                                          | some (_, sh) => let _ ← unmountCheckpointServerFree sh; pure ()
-                                                          | none => pure ()
+                                                          if let some ch := ckptLive0 then
+                                                            unmountCkptRuntimeFree ch
                                                           return .failed e
                                                     | .ok (active0, tempDirs) =>
                                                       .inr <|
                                                         (PosixMachine.ofFree readClockMsFree).bind fun startMs =>
                                                           let deadlineMs? : Option Nat :=
                                                             (effectiveHardTimeoutMs cfg.timeoutOverride?).map (fun t => startMs + t)
-                                                          let LoopState := List LiveSysBranch × NodeState × Bytes × Option (PosixIslandConfig × LiveServerHandle)
-                                                          let LoopDone  := List LiveSysBranch × SysRaceOutcome × Option (PosixIslandConfig × LiveServerHandle)
-                                                          (PosixMachine.loop (active0, hostSt, ([] : Bytes), ckptLive0) fun (active, curSt, lastErr, ckptCur) =>
+                                                          let LoopState := List LiveSysBranch × NodeState × Bytes × Option CkptRuntimeHandle × Nat
+                                                          let LoopDone  := List LiveSysBranch × SysRaceOutcome × Option CkptRuntimeHandle
+                                                          (PosixMachine.loop (active0, hostSt, ([] : Bytes), ckptLive0, (0 : Nat)) fun (active, curSt, lastErr, ckptCur, curCursor) =>
                                                             PosixMachine.doneOr (A := LoopState ⊕ LoopDone) <|
                                                               match active with
                                                               | [] =>
@@ -1317,14 +1400,12 @@ def raceBranchesMachine (cfg : OrchRuntimeCfg) (hostNodeDir taskKey : Bytes)
                                                                 .inl (.inr ([], .failed msg, ckptCur))
                                                               | _ =>
                                                                 .inr <|
-                                                                  (PosixMachine.ofFree (A := Nat × Option (PosixIslandConfig × LiveServerHandle)) do
+                                                                  (PosixMachine.ofFree (A := Nat × Option CkptRuntimeHandle) do
                                                                     let nowMs ← readClockMsFree
                                                                     let ckptNext ←
                                                                       match ckptCur with
                                                                       | none => pure none
-                                                                      | some (ic, sh) => do
-                                                                        let (sh', _) ← reapIfExitedFree hIo hProc sh
-                                                                        pure (some (ic, sh'))
+                                                                      | some ch => pure (some (← syncCkptStateFree nowMs ch))
                                                                     return (nowMs, ckptNext)
                                                                   ).bind fun (nowMs, ckpt1) =>
                                                                     let isExpired : Bool :=
@@ -1335,56 +1416,112 @@ def raceBranchesMachine (cfg : OrchRuntimeCfg) (hostNodeDir taskKey : Bytes)
                                                                       if isExpired then
                                                                         .inl (.inr (active, .timeout (utf8Bytes "RACE_TIMEOUT"), ckpt1))
                                                                       else
-                                                                        let remMs? : Option Nat :=
-                                                                          deadlineMs?.map (fun dl => dl - nowMs)
                                                                         .inr <|
-                                                                          (pollWorkersWithCheckpointMachine active ckpt1 remMs?).bind fun pRes =>
+                                                                          (PosixMachine.ofFree (pollOrchPlanFree active ckpt1 curCursor nowMs deadlineMs?)).bind fun pOut =>
                                                                             PosixMachine.doneOr <|
-                                                                              match pRes with
-                                                                              | .ok none =>
-                                                                                .inl (.inr (active, .timeout (utf8Bytes "RACE_TIMEOUT"), ckpt1))
-                                                                              | .err _ | .wouldBlock _ =>
+                                                                              match pOut with
+                                                                              | .tick =>
+                                                                                .inl (.inl (active, curSt, lastErr, ckpt1, curCursor))
+                                                                              | .err =>
                                                                                 .inl (.inr (active, .failed (utf8Bytes "POLL_ERROR"), ckpt1))
-                                                                              | .ok (some none) =>
-                                                                                -- Checkpoint event: either awake server exited to idle sleep (reap it),
-                                                                                -- or sleeping listenFd has an incoming connection (lazy wake!).
-                                                                                .inr <|
-                                                                                  eitherMachine <|
-                                                                                    .inl <|
+                                                                              | .hit tgt nextCur =>
+                                                                                match tgt with
+                                                                                | .ckptListen =>
+                                                                                  .inr <|
+                                                                                    eitherMachine <| .inl <|
                                                                                       PosixMachine.ofFree (A := LoopState ⊕ LoopDone) do
+                                                                                        let tWake ← readClockMsFree
                                                                                         let ckpt2 ←
                                                                                           match ckpt1 with
                                                                                           | none => pure none
-                                                                                          | some (ic, sh) => do
-                                                                                            if sh.childFd?.isSome then
-                                                                                              let (sh', _) ← reapIfExitedFree hIo hProc sh
-                                                                                              pure (some (ic, sh'))
+                                                                                          | some ch => do
+                                                                                            if !ch.listenOpen then pure (some ch)
                                                                                             else
-                                                                                              match ← wakeServerFree hIo hProc ic sh with
-                                                                                              | .ok (sh', _) => pure (some (ic, sh'))
-                                                                                              | .error _ => pure (some (ic, sh))
-                                                                                        return .inl (active, curSt, lastErr, ckpt2)
-                                                                              | .ok (some (some idx)) =>
-                                                                                match removeAt idx active with
-                                                                                | none => .inl (.inr (active, .failed (utf8Bytes "BAD_POLL_IDX"), ckpt1))
-                                                                                | some (br, restActive) =>
+                                                                                              match ← wakeServerFree hIo hProc ch.icfg ch.srv with
+                                                                                              | .ok (sh', _) =>
+                                                                                                let (sup1, shouldClose) := stepSrvWake ch.sup tWake true
+                                                                                                let ch1 := { ch with srv := sh', sup := sup1 }
+                                                                                                let ch2 ← if shouldClose then closeListenOnBreakFree ch1 else pure ch1
+                                                                                                pure (some ch2)
+                                                                                              | .error _ =>
+                                                                                                let (sup1, shouldClose) := stepSrvWake ch.sup tWake false
+                                                                                                let ch1 := { ch with sup := sup1 }
+                                                                                                let ch2 ← if shouldClose then closeListenOnBreakFree ch1 else pure ch1
+                                                                                                pure (some ch2)
+                                                                                        return .inl (active, curSt, lastErr, ckpt2, nextCur)
+                                                                                | .ckptChild =>
                                                                                   .inr <|
-                                                                                    eitherMachine <|
-                                                                                      .inr <|
-                                                                                        (reapSysBranchMachine br).bind fun rec =>
-                                                                                          (persistBranchSessionMachine br rec.sessionRef).bind fun () =>
-                                                                                            (verifyAndRecordBranchMachine cfg hostNodeDir taskKey globalDeps br restActive curSt rec).map fun stepR =>
-                                                                                              match stepR with
-                                                                                              | .inl (nextAct, nextSt, nextErr) =>
-                                                                                                Sum.inl (nextAct, nextSt, nextErr, ckpt1)
-                                                                                              | .inr (surv, outcome) =>
-                                                                                                Sum.inr (surv, outcome, ckpt1)
+                                                                                    eitherMachine <| .inl <|
+                                                                                      PosixMachine.ofFree (A := LoopState ⊕ LoopDone) do
+                                                                                        let tEx ← readClockMsFree
+                                                                                        let ckpt2 ←
+                                                                                          match ckpt1 with
+                                                                                          | none => pure none
+                                                                                          | some ch => pure (some (← syncCkptStateFree tEx ch))
+                                                                                        return .inl (active, curSt, lastErr, ckpt2, nextCur)
+                                                                                | .workerIpc idx =>
+                                                                                  -- Non-blocking incremental IPC read; only reap/verify on EOF!
+                                                                                  .inr <|
+                                                                                    eitherMachine <| .inr <|
+                                                                                      (PosixMachine.ofFree (A := Bool × List LiveSysBranch) do
+                                                                                        match active[idx]? with
+                                                                                        | none => return (false, active)
+                                                                                        | some br =>
+                                                                                          let rd : Ret ByteArray ←
+                                                                                            FreeSys.call (PolyOp.observe (.stream br.live.ipcFd 16384 none)).toSys hIo
+                                                                                          match rd with
+                                                                                          | .ok ba =>
+                                                                                            let chunk := ba.data.toList
+                                                                                            if chunk.isEmpty then
+                                                                                              return (true, updateAt idx (fun b => { b with ipcEof := true }) active)
+                                                                                            else
+                                                                                              let nextBuf := if br.ipcBuf.length < 1048576 then br.ipcBuf ++ chunk else br.ipcBuf
+                                                                                              return (false, updateAt idx (fun b => { b with ipcBuf := nextBuf }) active)
+                                                                                          | other =>
+                                                                                            if isWouldBlockErr other || other == .err .EINTR then
+                                                                                              return (false, active)
+                                                                                            else
+                                                                                              return (true, updateAt idx (fun b => { b with ipcEof := true }) active)
+                                                                                      ).bind fun (gotEof, active1) =>
+                                                                                        PosixMachine.doneOr (A := LoopState ⊕ LoopDone) <|
+                                                                                          if !gotEof then
+                                                                                            .inl (.inl (active1, curSt, lastErr, ckpt1, nextCur))
+                                                                                          else
+                                                                                            match removeAt idx active1 with
+                                                                                            | none => .inl (.inl (active1, curSt, lastErr, ckpt1, nextCur))
+                                                                                            | some (br, restActive) =>
+                                                                                              .inr <|
+                                                                                                (reapSysBranchMachine br).bind fun rec =>
+                                                                                                  (persistBranchSessionMachine br rec.sessionRef).bind fun () =>
+                                                                                                    (verifyAndRecordBranchMachine cfg hostNodeDir taskKey globalDeps br restActive curSt rec).map fun stepR =>
+                                                                                                      match stepR with
+                                                                                                      | .inl (nextAct, nextSt, nextErr) =>
+                                                                                                        Sum.inl (nextAct, nextSt, nextErr, ckpt1, nextCur)
+                                                                                                      | .inr (surv, outcome) =>
+                                                                                                        Sum.inr (surv, outcome, ckpt1)
+                                                                                | .workerChild idx =>
+                                                                                  match removeAt idx active with
+                                                                                  | none => .inl (.inl (active, curSt, lastErr, ckpt1, nextCur))
+                                                                                  | some (br, restActive) =>
+                                                                                    .inr <|
+                                                                                      eitherMachine <| .inr <|
+                                                                                        (PosixMachine.ofFree (A := Bool × List LiveSysBranch) (pure (true, active))).bind fun _ =>
+                                                                                          PosixMachine.doneOr (A := LoopState ⊕ LoopDone) <|
+                                                                                            .inr <|
+                                                                                              (reapSysBranchMachine br).bind fun rec =>
+                                                                                                (persistBranchSessionMachine br rec.sessionRef).bind fun () =>
+                                                                                                  (verifyAndRecordBranchMachine cfg hostNodeDir taskKey globalDeps br restActive curSt rec).map fun stepR =>
+                                                                                                    match stepR with
+                                                                                                    | .inl (nextAct, nextSt, nextErr) =>
+                                                                                                      Sum.inl (nextAct, nextSt, nextErr, ckpt1, nextCur)
+                                                                                                    | .inr (surv, outcome) =>
+                                                                                                      Sum.inr (surv, outcome, ckpt1)
                                                           ).bind fun (survivors, outcome, ckptEnd) =>
                                                             (posixAbortMany hIo hProc (survivors.map (·.live))).bind fun _ =>
                                                               (PosixMachine.ofFree (A := Unit) do
-                                                                match ckptEnd with
-                                                                | some (_, sh) => let _ ← unmountCheckpointServerFree sh; return ()
-                                                                | none => return ()
+                                                                if let some ch := ckptEnd then
+                                                                  unmountCkptRuntimeFree ch
+                                                                return ()
                                                               ).bind fun () =>
                                                                 (cleanupTempsMachine tempDirs).map fun () => outcome
 

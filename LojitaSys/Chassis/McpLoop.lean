@@ -7,10 +7,11 @@ import LojitaCtx.Oracle.Spec
 import LojitaCtx.Oracle.PosixFunctor
 import LojitaSys.Component.Spec
 import LojitaSys.Chassis.JsonRpc
+import LojitaSys.Chassis.BoundedIo
 
 namespace LojitaSys.Chassis.McpLoop
 open LojitaCtx.Posix LojitaCtx.Io LojitaCtx.Oracle
-open LojitaSys.Component.Spec LojitaSys.Chassis.JsonRpc
+open LojitaSys.Component.Spec LojitaSys.Chassis.JsonRpc LojitaSys.Chassis.BoundedIo
 
 private def hIoM   : .fdIoCap   ∈ CoreCaps := .head _
 private def hFsM   : .fsPathCap ∈ CoreCaps := .tail _ (.head _)
@@ -87,96 +88,13 @@ private def resolvePinnedBin (casDir pinned : Bytes) : Bytes :=
   else
     pinned
 
-private def spawnExternalCliFree (ctx : NodeRuntimeCtx) (prog : Bytes)
-    (argv : List Bytes) (hasStdin : Bool) :
-    FreeSys CoreCaps (Except Bytes (Fd × Fd × Option Fd)) := do
-  let spRes ← FreeSys.call (PolyOp.acquire (.socketPair false false true)).toSys hNetM
-  match spRes with
-  | .err _ | .wouldBlock _ => return .error (utf8Bytes "EXT_CLI_SOCKETPAIR_FAILED")
-  | .ok (parentFd, childOutFd) =>
-    if hasStdin then
-      let pRes ← FreeSys.call (PolyOp.acquire (.pipe false true)).toSys hIoM
-      match pRes with
-      | .err _ | .wouldBlock _ =>
-        let _ ← FreeSys.call (PolyOp.release (.fd parentFd)).toSys hIoM
-        let _ ← FreeSys.call (PolyOp.release (.fd childOutFd)).toSys hIoM
-        return .error (utf8Bytes "EXT_CLI_PIPE_FAILED")
-      | .ok (inReadFd, inWriteFd) =>
-        let spec : SpawnSpec := {
-          program         := prog
-          argv            := argv
-          envOverride     := none
-          cwd             := some ctx.nodeDir
-          fdMap           := [(inReadFd, 0), (childOutFd, 1), (childOutFd, 2)]
-          newProcessGroup := true
-        }
-        let chRes ← FreeSys.call (PolyOp.acquire (.spawnChild spec)).toSys hProcM
-        let _ ← FreeSys.call (PolyOp.release (.fd inReadFd)).toSys hIoM
-        let _ ← FreeSys.call (PolyOp.release (.fd childOutFd)).toSys hIoM
-        match chRes with
-        | .ok cfd => return .ok (cfd, parentFd, some inWriteFd)
-        | _ =>
-          let _ ← FreeSys.call (PolyOp.release (.fd parentFd)).toSys hIoM
-          let _ ← FreeSys.call (PolyOp.release (.fd inWriteFd)).toSys hIoM
-          return .error (utf8Bytes "EXT_CLI_SPAWN_FAILED: " ++ prog)
-    else
-      let nRes ← FreeSys.call
-        (PolyOp.acquire (.openFile none (utf8Bytes "/dev/null") { access := .readOnly, cloexec := true } 0)).toSys hFsM
-      match nRes with
-      | .err _ | .wouldBlock _ =>
-        let _ ← FreeSys.call (PolyOp.release (.fd parentFd)).toSys hIoM
-        let _ ← FreeSys.call (PolyOp.release (.fd childOutFd)).toSys hIoM
-        return .error (utf8Bytes "EXT_CLI_OPEN_NULL_FAILED")
-      | .ok nullFd =>
-        let spec : SpawnSpec := {
-          program         := prog
-          argv            := argv
-          envOverride     := none
-          cwd             := some ctx.nodeDir
-          fdMap           := [(nullFd, 0), (childOutFd, 1), (childOutFd, 2)]
-          newProcessGroup := true
-        }
-        let chRes ← FreeSys.call (PolyOp.acquire (.spawnChild spec)).toSys hProcM
-        let _ ← FreeSys.call (PolyOp.release (.fd nullFd)).toSys hIoM
-        let _ ← FreeSys.call (PolyOp.release (.fd childOutFd)).toSys hIoM
-        match chRes with
-        | .ok cfd => return .ok (cfd, parentFd, none)
-        | _ =>
-          let _ ← FreeSys.call (PolyOp.release (.fd parentFd)).toSys hIoM
-          return .error (utf8Bytes "EXT_CLI_SPAWN_FAILED: " ++ prog)
-
 private def runExternalCliExecMachine (ctx : NodeRuntimeCtx) (prog : Bytes)
     (argv : List Bytes) (stdin? : Option Bytes) (fmt : UInt32 → Bytes → ToolOutcome) :=
-  (PosixMachine.ofFree (spawnExternalCliFree ctx prog argv stdin?.isSome)).bind fun spRes =>
-    PosixMachine.doneOr (A := ToolOutcome) <|
-      match spRes with
-      | .error e => .inl (ToolOutcome.err e)
-      | .ok (cfd, parentFd, inWriteOpt) =>
-        .inr <|
-          (PosixMachine.doneOr (A := Unit) <|
-            match inWriteOpt with
-            | none => .inl ()
-            | some wFd =>
-              .inr <|
-                (writeAll hIoM { fd := wFd, remaining := stdin?.getD [] }).bind fun _ =>
-                  PosixMachine.ofFree (A := Unit) do
-                    let _ ← FreeSys.call (PolyOp.release (.fd wFd)).toSys hIoM
-                    return ()
-          ).bind fun () =>
-            (readAll hIoM { fd := parentFd }).bind fun (rRes, _) =>
-              let outBytes := match rRes with | .ok bs => bs | _ => []
-              PosixMachine.ofFree (A := ToolOutcome) do
-                let reapRes ← FreeSys.call (PolyOp.observe (.childReap cfd false)).toSys hProcM
-                let _ ← FreeSys.call (PolyOp.release (.fd cfd)).toSys hIoM
-                let _ ← FreeSys.call (PolyOp.release (.fd parentFd)).toSys hIoM
-                let rc : UInt32 :=
-                  match reapRes with
-                  | .ok (some cr) =>
-                    match cr.status with
-                    | .exited c   => UInt32.ofNat c
-                    | .signaled s => UInt32.ofNat (128 + s)
-                  | _ => 1
-                return fmt rc outBytes
+  (runChildDuplexBoundedMachine prog argv (some ctx.nodeDir) none stdin? 120000 2097152).map fun
+    | .error e => ToolOutcome.err e
+    | .ok (rc, outBytes, wasTimeout) =>
+      if wasTimeout then ToolOutcome.err (utf8Bytes "EXT_CLI_TIMEOUT_KILLED (120s)\n" ++ outBytes)
+      else fmt (UInt32.ofNat rc) outBytes
 
 private abbrev VerifySealStateM : Type :=
   Unit ⊕ UnixOracleConn ×

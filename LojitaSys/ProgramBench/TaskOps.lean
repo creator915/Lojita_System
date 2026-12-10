@@ -8,12 +8,14 @@ import LojitaCtx.Io.FsLib
 import LojitaCtx.Oracle.PosixFunctor
 import Ownership.PosixFunctor
 import LojitaSys.Chassis.JsonRpc
+import LojitaSys.Chassis.ProtocolSpec
+import LojitaSys.Chassis.BoundedIo
 import LojitaSys.Chassis.OrchEngine
 
 namespace LojitaSys.ProgramBench.TaskOps
 open LojitaCtx.Posix LojitaCtx.Io LojitaCtx.Oracle
 open Ownership.PosixFunctor
-open LojitaSys.Chassis.JsonRpc LojitaSys.Chassis.OrchEngine
+open LojitaSys.Chassis.JsonRpc LojitaSys.Chassis.ProtocolSpec LojitaSys.Chassis.BoundedIo LojitaSys.Chassis.OrchEngine
 
 def b (s : String) : Bytes := s.toUTF8.data.toList
 
@@ -63,108 +65,21 @@ def readClockMsFree : FreeSys CoreCaps Nat := do
   | .ok ns => return ns / 1000000
   | _      => return 0
 
-/-- Spawn an external command directly (`execve`, zero shell) with optional env overrides and timeout,
-    capturing combined stdout+stderr (up to `maxBytes`) and exit code. -/
+/-- Spawn an external command directly (`execve`, zero shell) with optional env overrides and
+    unbypassable `timeoutMs` via formally-verified `BoundedIo.runChildDuplexBoundedMachine`
+    (fixes B3: zero blocking `childReap` after EOF, zero grandchild fd hang). -/
 def runCmdBoundedMachine (prog : Bytes) (args : List Bytes) (cwd : Option Bytes)
     (envOverrides : List (Bytes × Bytes)) (timeoutMs : Nat) (maxBytes : Nat := 131072) :=
-  let spawnAct : FreeSys CoreCaps (Except Bytes (Fd × Fd)) := do
-    let sp ← FreeSys.call (PolyOp.acquire (.socketPair false false true)).toSys hNet
-    let nfd ← FreeSys.call (PolyOp.acquire (.openFile none (b "/dev/null") { access := .readOnly, cloexec := true } 0)).toSys hFs
-    let envOpt : Option (List (Bytes × Bytes)) ←
-      if envOverrides.isEmpty then pure none
-      else do
-        let eRes : Ret (List (Bytes × Bytes)) ← FreeSys.call (PolyOp.getAttr .environ).toSys hEnv
-        let base := match eRes with | .ok xs => xs | _ => []
-        pure (some (mergeEnv base envOverrides))
-    match sp, nfd with
-    | .ok (pfd, cfdOut), .ok nullFd =>
-      let spec : SpawnSpec := {
-        program         := prog
-        argv            := prog :: args
-        envOverride     := envOpt
-        cwd             := cwd
-        fdMap           := [(nullFd, 0), (cfdOut, 1), (cfdOut, 2)]
-        newProcessGroup := true
-      }
-      let ch ← FreeSys.call (PolyOp.acquire (.spawnChild spec)).toSys hProc
-      let _ ← FreeSys.call (PolyOp.release (.fd nullFd)).toSys hIo
-      let _ ← FreeSys.call (PolyOp.release (.fd cfdOut)).toSys hIo
-      match ch with
-      | .ok cfd => return .ok (cfd, pfd)
-      | _ =>
-        let _ ← FreeSys.call (PolyOp.release (.fd pfd)).toSys hIo
-        return .error (b "SPAWN_FAILED: " ++ prog)
-    | rsp, rnf =>
-      match rsp with
-      | .ok (a, c) =>
-        let _ ← FreeSys.call (PolyOp.release (.fd a)).toSys hIo
-        let _ ← FreeSys.call (PolyOp.release (.fd c)).toSys hIo
-        pure ()
-      | _ => pure ()
-      match rnf with
-      | .ok fd => let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo; pure ()
-      | _ => pure ()
-      return .error (b "FD_SETUP_FAILED")
-  (PosixMachine.ofFree spawnAct).bind fun sRes =>
-    PosixMachine.doneOr (A := Except Bytes (Nat × Bytes)) <|
-      match sRes with
-      | .error e => .inl (.error e)
-      | .ok (cfd, pfd) =>
-        .inr <|
-          (PosixMachine.ofFree readClockMsFree).bind fun t0 =>
-            let deadline := if timeoutMs == 0 then 0 else t0 + timeoutMs
-            PosixMachine.loop (([] : Bytes), false) fun (acc, _) =>
-              PosixMachine.ofFree (A := (Bytes × Bool) ⊕ Except Bytes (Nat × Bytes)) do
-                let now ← readClockMsFree
-                let expired := deadline > 0 && now >= deadline
-                if expired then
-                  let _ ← FreeSys.call (PolyOp.mutate (.signalChild cfd 9 true)).toSys hProc
-                  let _ ← FreeSys.call (PolyOp.observe (.childReap cfd false)).toSys hProc
-                  let _ ← FreeSys.call (PolyOp.release (.fd cfd)).toSys hIo
-                  let _ ← FreeSys.call (PolyOp.release (.fd pfd)).toSys hIo
-                  return .inr (.ok (124, acc ++ b "\n[CMD_TIMEOUT_KILLED]\n"))
-                else
-                  let sliceMs : Nat :=
-                    if deadline == 0 then 2000
-                    else min 2000 (deadline - now)
-                  let pRes : Ret (List Nat) ←
-                    FreeSys.call (PolyOp.await (.poll [{ fd := pfd, events := 1 }, { fd := cfd, events := 1 }] (some sliceMs) false)).toSys hIo
-                  let (pReady, cReady) :=
-                    match pRes with
-                    | .ok (m0 :: m1 :: _) => (m0 != 0, m1 != 0)
-                    | _ => (false, false)
-                  let (nextAcc, gotEof) ←
-                    if pReady then
-                      let r : Ret ByteArray ← FreeSys.call (PolyOp.observe (.stream pfd 8192 none)).toSys hIo
-                      match r with
-                      | .ok ba =>
-                        let chunk := ba.data.toList
-                        if chunk.isEmpty then pure (acc, true)
-                        else
-                          let combined := if acc.length < maxBytes then acc ++ chunk.take (maxBytes - acc.length) else acc
-                          pure (combined, false)
-                      | _ => pure (acc, true)
-                    else pure (acc, false)
-                  if cReady || gotEof then
-                    -- Drain remaining pipe bytes non-blockingly / briefly once child exits
-                    let rr : Ret (Option ChildReap) ← FreeSys.call (PolyOp.observe (.childReap cfd (if gotEof then false else true))).toSys hProc
-                    match rr with
-                    | .ok (some cr) =>
-                      let drain : Ret ByteArray ← FreeSys.call (PolyOp.observe (.stream pfd 8192 none)).toSys hIo
-                      let finalAcc :=
-                        match drain with
-                        | .ok ba =>
-                          let ch := ba.data.toList
-                          if nextAcc.length < maxBytes then nextAcc ++ ch.take (maxBytes - nextAcc.length) else nextAcc
-                        | _ => nextAcc
-                      let _ ← FreeSys.call (PolyOp.release (.fd cfd)).toSys hIo
-                      let _ ← FreeSys.call (PolyOp.release (.fd pfd)).toSys hIo
-                      let code := match cr.status with | .exited c => c | .signaled s => 128 + s
-                      return .inr (.ok (code, finalAcc))
-                    | _ =>
-                      return .inl (nextAcc, false)
-                  else
-                    return .inl (nextAcc, false)
+  (PosixMachine.ofFree (A := Option (List (Bytes × Bytes))) do
+    if envOverrides.isEmpty then return none
+    else
+      let eRes : Ret (List (Bytes × Bytes)) ← FreeSys.call (PolyOp.getAttr .environ).toSys hEnv
+      let base := match eRes with | .ok xs => xs | _ => []
+      return some (mergeEnv base envOverrides)
+  ).bind fun envOpt =>
+    (runChildDuplexBoundedMachine prog (prog :: args) cwd envOpt none timeoutMs maxBytes).map fun
+      | .error e => Except.error e
+      | .ok (code, out, _) => Except.ok (code, out)
 
 /- ## 1. Per-Task Persistent State File (`state/<iid>.kv`) -/
 
@@ -334,7 +249,7 @@ private def buildCleanroomPrompt (iid : Bytes) (docNames : List Bytes) (helpSnip
   b "` in **pure Lean 4 `Ownership` / `LojitaCtx.Posix.PolyOp`** (`PosixMachine CoreCaps _ UInt32`), verified via `lojita_verify_mod` and compiled into a standalone static Linux ELF via `lojita_seal_deliverable` (staged at `.node/testbed/executable` with its `.seal`).\n\n" ++
   b "## Cleanroom Reference Material (Read-Only)\n" ++
   docsBullets ++
-  b "- **Execute-only black-box oracle (`lojita_probe_ref_oracle`)**: Wraps the compiled reference binary. Treat it strictly as a black-box behavioral oracle — probe it liberally across flags, stdin/files, edge cases, malformed inputs, stdout, stderr, and exit codes to discover exact behavior.\n" ++
+  b "- **Execute-only black-box oracle (`lojita_probe_ref_oracle`) & Cleanroom Testbed (`lojita_test_sealed_exe`)**: Both run inside the task's exact isolated cleanroom container (`--network=none`, `--read-only`, `--cap-drop=ALL`, zero shell) with all task shared libraries, external runtimes (`go`/`git`/`python3`/`i3`/etc.), and container `$PATH`. Both support UTF-8/Base64 binary stdin & stdout (with SHA-256), rich FS fixtures (`inputFiles` with `kind`, `modeOctal`, `symlinkTarget`, `mtimeSec`), safe `env` overrides, interactive PTY/TUI scripting (`pty`, `ptyRows`/`ptyCols`, `ptyScript`), declarative `gitOps`, loopback-only `mockHttpRoutes`/`loopbackProbes`, and concurrent `timedFsEvents`. Probe liberally to match exact behavior.\n" ++
   helpSec ++
   b "\n## Engineering & Architectural Requirements\n" ++
   b "1. **100% Pure Lean 4 `Ownership` / Frozen POSIX IO** (zero `sorry`, zero `partial`, zero `unsafe`, zero `IO.*`, zero shell):\n" ++
@@ -425,8 +340,15 @@ def stageTaskMachine (ws iid : Bytes) (tier : Nat) :=
                                             | .error e => .inl (.error e)
                                             | .ok () =>
                                               .inr <|
-                                                -- Probe ref/executable --help (best effort, 5s timeout)
-                                                (runCmdBoundedMachine refExe [b "--help"] (some docsDir) [] 5000 8192).bind fun hRes =>
+                                                -- Probe /workspace/executable --help inside cleanroom container (has all task .so libs & runtimes!)
+                                                (runCmdBoundedMachine (b "/usr/bin/docker")
+                                                  [b "run", b "--rm", b "--init", b "--network=none", b "--read-only",
+                                                   b "--cap-drop=ALL", b "--security-opt=no-new-privileges:true",
+                                                   b "--pids-limit=64", b "--memory=512m",
+                                                   b "--tmpfs", b "/tmp:rw,nosuid,nodev,size=64m",
+                                                   b "--tmpfs", b "/workspace/.git:ro,size=1m",
+                                                   img, b "/workspace/executable", b "--help"]
+                                                  none [] 10000 8192).bind fun hRes =>
                                                   let helpOut := match hRes with | .ok (_, o) => o | .error _ => []
                                                   (listDocEntriesMachine docsDir).bind fun docNames =>
                                                     let promptBytes := buildCleanroomPrompt iid docNames helpOut
@@ -693,6 +615,49 @@ private def fmtPct (passed total : Nat) : Bytes :=
     let tenths := (passed * 1000) / total
     natToBytes (tenths / 10) ++ b "." ++ natToBytes (tenths % 10)
 
+private def countTaskActiveBranches (raw : Bytes) : Nat :=
+  match parseJson raw with
+  | none => 1
+  | some jv =>
+    match jField? jv "branches" with
+    | some (.obj brs) =>
+      let n := brs.foldl (fun acc (_, bval) =>
+        let isIgn := match jField? bval "ignored" with | some (.bool true) => true | _ => false
+        if isIgn then acc else acc + 1
+      ) 0
+      max 1 n
+    | _ => 1
+
+/-- Sweep any leaked `programbench-compiled/<iid>:*` containers and images left behind if `programbench eval` timed out. -/
+def sweepEvalLeaksMachine (iid : Bytes) :=
+  let prefixImg := b "programbench-compiled/" ++ iid ++ b ":"
+  (runCmdBoundedMachine (b "/usr/bin/docker") [b "ps", b "-a", b "--format", b "{{.ID}}\t{{.Image}}"] none [] 15000 65536).bind fun psR =>
+    let ctrIds : List Bytes :=
+      match psR with
+      | .ok (0, out) =>
+        (splitByte 10 out).filterMap fun l =>
+          match splitByte 9 (trimBytes l) with
+          | cid :: imgB :: _ =>
+            if hasPrefixBytes prefixImg (trimBytes imgB) && !(trimBytes cid).isEmpty then some (trimBytes cid)
+            else none
+          | _ => none
+      | _ => []
+    (PosixMachine.doneOr (A := Unit) <|
+      if ctrIds.isEmpty then .inl ()
+      else .inr ((runCmdBoundedMachine (b "/usr/bin/docker") (b "rm" :: b "-f" :: ctrIds) none [] 30000 8192).map fun _ => ())
+    ).bind fun () =>
+      (runCmdBoundedMachine (b "/usr/bin/docker") [b "images", b "--format", b "{{.Repository}}:{{.Tag}}"] none [] 15000 65536).bind fun imR =>
+        let imgRefs : List Bytes :=
+          match imR with
+          | .ok (0, out) =>
+            (splitByte 10 out).filterMap fun l =>
+              let t := trimBytes l
+              if hasPrefixBytes prefixImg t then some t else none
+          | _ => []
+        PosixMachine.doneOr (A := Unit) <|
+          if imgRefs.isEmpty then .inl ()
+          else .inr ((runCmdBoundedMachine (b "/usr/bin/docker") (b "rmi" :: b "-f" :: imgRefs) none [] 60000 8192).map fun _ => ())
+
 def evalTaskMachine (ws iid : Bytes) :=
   let tDir := taskRunDir ws iid
   let tarSrc := joinPath tDir (b "submission.tar.gz")
@@ -702,7 +667,12 @@ def evalTaskMachine (ws iid : Bytes) :=
   let evalJsonPath := joinPath evalInstDir (iid ++ b ".eval.json")
   let evalLogPath := joinPath tDir (b "eval_runner.log")
   let wrapBin := joinPath ws (b ".lojita/lojita-docker-wrap")
+  let testsMetaPath := joinPath (joinPath (b "/root/pb-venv/lib/python3.12/site-packages/programbench/data/tasks") iid) (b "tests.json")
+  let branchWorkers : Nat := 4
   (loadTaskStateMachine ws iid).bind fun st0 =>
+  (readFileBytesMachine testsMetaPath).bind fun tmRes =>
+  let nBranches := match tmRes with | .ok raw => countTaskActiveBranches raw | .error _ => 1
+  let evalTimeoutMs := computeEvalTimeoutMs nBranches branchWorkers
   (PosixMachine.ofFree readClockSecFree).bind fun t0 =>
   (saveTaskStateMachine ws { st0 with status := b "EVALUATING" }).bind fun _ =>
   (rmTreeMachine evalRoot).bind fun () =>
@@ -724,10 +694,11 @@ def evalTaskMachine (ws iid : Bytes) :=
             b "--image-tag", b "task_cleanroom_v6",
             b "--docker-cpus", b "4",
             b "-w", b "1",
-            b "-b", b "1",
+            b "-b", natToBytes branchWorkers,
             b "--force"
           ]
-          (runCmdBoundedMachine (b "/root/pb-venv/bin/programbench") pbArgs (some ws) envOv 1800000 262144).bind fun eRes =>
+          (runCmdBoundedMachine (b "/root/pb-venv/bin/programbench") pbArgs (some ws) envOv evalTimeoutMs 262144).bind fun eRes =>
+          (sweepEvalLeaksMachine iid).bind fun () =>
           (PosixMachine.ofFree readClockSecFree).bind fun t1 =>
             let dt := if t1 >= t0 then t1 - t0 else 0
             let (rc, out) := match eRes with | .ok p => p | .error e => (1, e)
@@ -748,7 +719,7 @@ def evalTaskMachine (ws iid : Bytes) :=
                   errorCode := errC
                 }
                 (saveTaskStateMachine ws st1).map fun _ =>
-                  .ok (b "EVAL_DONE iid=" ++ iid ++ b " score=" ++ pct ++ b "% (" ++ natToBytes passed ++ b "/" ++ natToBytes total ++ b ") err=" ++ errC)
+                  .ok (b "EVAL_DONE iid=" ++ iid ++ b " score=" ++ pct ++ b "% (" ++ natToBytes passed ++ b "/" ++ natToBytes total ++ b ") branches=" ++ natToBytes nBranches ++ b " err=" ++ errC)
               | .error _ =>
                 let st1 : TaskState := {
                   st0 with
@@ -757,7 +728,7 @@ def evalTaskMachine (ws iid : Bytes) :=
                   errorCode := b "EVAL_NO_JSON_RC_" ++ natToBytes rc
                 }
                 (saveTaskStateMachine ws st1).map fun _ =>
-                  .error (b "EVAL_FAILED iid=" ++ iid ++ b " rc=" ++ natToBytes rc)
+                  .error (b "EVAL_FAILED iid=" ++ iid ++ b " rc=" ++ natToBytes rc ++ b " branches=" ++ natToBytes nBranches)
 
 /- ## 6. Stage 4: Persist Complete Logs, Push to GitHub `Lojita_System`, Reclaim Docker Image -/
 

@@ -106,9 +106,12 @@ structure AsyncJobRecord where
   childFd           : Fd         := 0
   ipcFd             : Fd         := 0
   ckptSock          : Bytes      := []
+  ckptReportKey     : Bytes      := []
   ckptAuditKey      : Bytes      := []
   ckptListenFd      : Fd         := 0
   ckptChildFd       : Fd         := 0
+  ckptPipeWFd       : Fd         := 0
+  ckptRestarts      : Nat        := 0
   startMs           : Nat        := 0
   deadlineMs        : Nat        := 0
   endMs             : Nat        := 0
@@ -146,9 +149,12 @@ def formatAsyncJobRecord (r : AsyncJobRecord) : Bytes :=
     kv "child_fd"      (natToBytes r.childFd) ++
     kv "ipc_fd"        (natToBytes r.ipcFd) ++
     kv "ckpt_sock"     r.ckptSock ++
+    kv "ckpt_report_key" r.ckptReportKey ++
     kv "ckpt_audit_key" r.ckptAuditKey ++
     kv "ckpt_listen_fd" (natToBytes r.ckptListenFd) ++
     kv "ckpt_child_fd" (natToBytes r.ckptChildFd) ++
+    kv "ckpt_pipe_w_fd" (natToBytes r.ckptPipeWFd) ++
+    kv "ckpt_restarts" (natToBytes r.ckptRestarts) ++
     kv "start_ms"      (natToBytes r.startMs) ++
     kv "deadline_ms"   (natToBytes r.deadlineMs) ++
     kv "end_ms"        (natToBytes r.endMs) ++
@@ -192,9 +198,12 @@ def parseAsyncJobRecord (raw : Bytes) : Option AsyncJobRecord :=
         childFd           := natField "child_fd"
         ipcFd             := natField "ipc_fd"
         ckptSock          := (lookupKv "ckpt_sock" kvs).getD []
+        ckptReportKey     := (lookupKv "ckpt_report_key" kvs).getD []
         ckptAuditKey      := (lookupKv "ckpt_audit_key" kvs).getD []
         ckptListenFd      := natField "ckpt_listen_fd"
         ckptChildFd       := natField "ckpt_child_fd"
+        ckptPipeWFd       := natField "ckpt_pipe_w_fd"
+        ckptRestarts      := natField "ckpt_restarts"
         startMs           := natField "start_ms"
         deadlineMs        := natField "deadline_ms"
         endMs             := natField "end_ms"
@@ -390,7 +399,10 @@ private def toLiveSysBranch (rec : AsyncJobRecord) : LiveSysBranch :=
   { resolved := rb
     live     := { childFd := rec.childFd, ipcFd := rec.ipcFd, rdr := { fd := rec.ipcFd }, dirPath := rec.workDir } }
 
-private def unmountCheckpointRawFree (ckptSock : Bytes) (listenFd childFd : Fd) : FreeSys CoreCaps Unit := do
+private def unmountCheckpointRawFree (ckptSock : Bytes) (listenFd childFd pipeWFd : Fd) : FreeSys CoreCaps Unit := do
+  if pipeWFd > 2 then
+    let _ ← FreeSys.call (PolyOp.release (.fd pipeWFd)).toSys hIo
+    pure ()
   if childFd > 2 then
     let _ ← FreeSys.call (PolyOp.mutate (.signalChild childFd 9 true)).toSys hProc
     let _ ← FreeSys.call (PolyOp.observe (.childReap childFd false)).toSys hProc
@@ -404,20 +416,70 @@ private def unmountCheckpointRawFree (ckptSock : Bytes) (listenFd childFd : Fd) 
     pure ()
 
 private def mountJobCheckpointFree (cfg : OrchRuntimeCfg) (workDir : Bytes) :
-    FreeSys CoreCaps (Bytes × Bytes × Bytes × Fd × Fd) := do
+    FreeSys CoreCaps (Bytes × Bytes × Bytes × Fd × Fd × Fd) := do
   if !cfg.enableCheckpoint || cfg.orchBin.isEmpty then
-    return ([], [], [], 0, 0)
+    return ([], [], [], 0, 0, 0)
   else
     let ckptDir := joinPath workDir (utf8 ".node/checkpoint")
     let _ ← mkdirIfMissingFree ckptDir
     match ← mintCheckpointKeysFree with
-    | .error _ => return ([], [], [], 0, 0)
+    | .error _ => return ([], [], [], 0, 0, 0)
     | .ok keys =>
-      let iCfg := mkCheckpointIslandConfig cfg.orchBin [(checkpointServiceId, .alwaysOn)] keys
-      match ← mountCheckpointServerFree iCfg ckptDir with
-      | .error _ => return ([], [], [], 0, 0)
+      let pipeRes ← FreeSys.call (PolyOp.acquire (.pipe false true)).toSys hIo
+      let (pR?, pW) : Option Fd × Fd :=
+        match pipeRes with
+        | .ok (pr, pw) => (some pr, pw)
+        | _            => (none, 0)
+      let iCfg := mkCheckpointIslandConfig cfg.orchBin [(checkpointServiceId, .alwaysOn)] keys pR?
+      let mRes ← mountCheckpointServerFree iCfg ckptDir
+      if let some pr := pR? then
+        let _ ← FreeSys.call (PolyOp.release (.fd pr)).toSys hIo
+      match mRes with
+      | .error _ =>
+        if pW > 2 then let _ ← FreeSys.call (PolyOp.release (.fd pW)).toSys hIo
+        return ([], [], [], 0, 0, 0)
       | .ok srvH =>
-        return (srvH.sockPath, keys.reportKey, keys.auditKey, srvH.listenFd, srvH.childFd?.getD 0)
+        return (srvH.sockPath, keys.reportKey, keys.auditKey, srvH.listenFd, srvH.childFd?.getD 0, pW)
+
+/-- Supervise a running async job's `alwaysOn` `CheckpointServer` (fixes B4):
+    if `ckptChildFd` exited unexpectedly, respawn up to 2 times inheriting `ckptListenFd`,
+    else close `ckptListenFd` + unlink `ckptSock` so queued callers fail fast (0 deadlocks). -/
+private def superviseJobCkptFree (cfg : OrchRuntimeCfg) (j : AsyncJobRecord) :
+    FreeSys CoreCaps (AsyncJobRecord × Bool) := do
+  if j.ckptChildFd <= 2 then
+    return (j, false)
+  else
+    let rr : Ret (Option ChildReap) ← FreeSys.call (PolyOp.observe (.childReap j.ckptChildFd true)).toSys hProc
+    match rr with
+    | .ok (some _) | .err .ECHILD =>
+      let _ ← FreeSys.call (PolyOp.release (.fd j.ckptChildFd)).toSys hIo
+      if j.ckptPipeWFd > 2 then
+        let _ ← FreeSys.call (PolyOp.release (.fd j.ckptPipeWFd)).toSys hIo
+      if j.ckptRestarts < 2 && j.ckptListenFd > 2 && !cfg.orchBin.isEmpty && !j.ckptReportKey.isEmpty then
+        let pipeRes ← FreeSys.call (PolyOp.acquire (.pipe false true)).toSys hIo
+        let (pR?, pW) : Option Fd × Fd :=
+          match pipeRes with
+          | .ok (pr, pw) => (some pr, pw)
+          | _            => (none, 0)
+        let ckptDir := joinPath j.workDir (utf8 ".node/checkpoint")
+        let keys : CheckpointKeys := { reportKey := j.ckptReportKey, auditKey := j.ckptAuditKey }
+        let iCfg := mkCheckpointIslandConfig cfg.orchBin [(checkpointServiceId, .alwaysOn)] keys pR?
+        let spec := iCfg.mkServerSpec checkpointServiceId ckptDir j.ckptListenFd none
+        let spRes ← FreeSys.call (PolyOp.acquire (.spawnChild spec)).toSys hProc
+        if let some pr := pR? then
+          let _ ← FreeSys.call (PolyOp.release (.fd pr)).toSys hIo
+        match spRes with
+        | .ok newCfd =>
+          return ({ j with ckptChildFd := newCfd, ckptPipeWFd := pW, ckptRestarts := j.ckptRestarts + 1 }, true)
+        | _ =>
+          if pW > 2 then let _ ← FreeSys.call (PolyOp.release (.fd pW)).toSys hIo
+          unmountCheckpointRawFree j.ckptSock j.ckptListenFd 0 0
+          return ({ j with ckptSock := [], ckptListenFd := 0, ckptChildFd := 0, ckptPipeWFd := 0, ckptRestarts := j.ckptRestarts + 1 }, true)
+      else
+        unmountCheckpointRawFree j.ckptSock j.ckptListenFd 0 0
+        return ({ j with ckptSock := [], ckptListenFd := 0, ckptChildFd := 0, ckptPipeWFd := 0, ckptRestarts := j.ckptRestarts + 1 }, true)
+    | _ =>
+      return (j, false)
 
 private def abortOneJobMachine (hostNodeDir : Bytes) (rec : AsyncJobRecord)
     (newStatus reason : Bytes) :=
@@ -430,7 +492,7 @@ private def abortOneJobMachine (hostNodeDir : Bytes) (rec : AsyncJobRecord)
     if rec.ipcFd > 2 then
       let _ ← FreeSys.call (PolyOp.release (.fd rec.ipcFd)).toSys hIo
       pure ()
-    unmountCheckpointRawFree rec.ckptSock rec.ckptListenFd rec.ckptChildFd
+    unmountCheckpointRawFree rec.ckptSock rec.ckptListenFd rec.ckptChildFd rec.ckptPipeWFd
     readClockMsFree
   ).bind fun nowMs =>
     (PosixMachine.doneOr (A := Unit) <|
@@ -444,11 +506,15 @@ private def abortOneJobMachine (hostNodeDir : Bytes) (rec : AsyncJobRecord)
         ipcFd          := 0
         ckptListenFd   := 0
         ckptChildFd    := 0
+        ckptPipeWFd    := 0
         endMs          := nowMs
         outcomeSummary := sanitizeSingleLine reason
       }
       (saveAsyncJobMachine hostNodeDir updated).map fun _ => updated
 
+/-- Non-blocking readiness check (fixes B4 partial-write freeze):
+    triggers finalization ONLY when `childFd` exited OR `ipcFd` has `POLLHUP`/`POLLERR` (`mask &&& 24 != 0`),
+    never on a mid-write `POLLIN` while the child is still running. -/
 private def checkJobReadyNonBlockFree (rec : AsyncJobRecord) : FreeSys CoreCaps Bool := do
   let reqs : List PollReq := [
     { fd := rec.ipcFd, events := 1 },
@@ -456,8 +522,8 @@ private def checkJobReadyNonBlockFree (rec : AsyncJobRecord) : FreeSys CoreCaps 
   ]
   let pRes : Ret (List Nat) ← FreeSys.call (PolyOp.await (.poll reqs (some 0) false)).toSys hIo
   match pRes with
-  | .ok masks => return masks.any (· != 0)
-  | _         => return false
+  | .ok (mIpc :: mChild :: _) => return (mChild != 0) || ((mIpc &&& 24) != 0)
+  | _                         => return false
 
 /-- Finalize a finished async job: reap adapter receipt & `pidfd`, persist session,
     independently verify witness via `lojita-kerneld` and seal monotonic `.node/ledger`,
@@ -493,7 +559,7 @@ private def finalizeFinishedJobMachine (cfg : OrchRuntimeCfg) (hostNodeDir : Byt
                     | .wonRefuted _ _ _ => (utf8 "won_refuted", trimBytes (formatSysRaceOutcome outcome), true)
                     | _ => (utf8 "failed", trimBytes (formatSysRaceOutcome outcome), false)
           ).bind fun (newStatus, summary, didWin) =>
-            (PosixMachine.ofFree (unmountCheckpointRawFree rec.ckptSock rec.ckptListenFd rec.ckptChildFd)).bind fun () =>
+            (PosixMachine.ofFree (unmountCheckpointRawFree rec.ckptSock rec.ckptListenFd rec.ckptChildFd rec.ckptPipeWFd)).bind fun () =>
               (PosixMachine.doneOr (A := Unit) <|
                 if rec.isTempEmpty && !rec.workDir.isEmpty then .inr (rmTreeMachine rec.workDir)
                 else .inl ()
@@ -505,6 +571,7 @@ private def finalizeFinishedJobMachine (cfg : OrchRuntimeCfg) (hostNodeDir : Byt
                   ipcFd          := 0
                   ckptListenFd   := 0
                   ckptChildFd    := 0
+                  ckptPipeWFd    := 0
                   endMs          := nowMs
                   outcomeSummary := sanitizeSingleLine summary
                 }
@@ -557,35 +624,41 @@ private def sweepReadyJobsMachine (cfg : OrchRuntimeCfg) (hostNodeDir : Bytes) (
               .inl (.inl (rest, curAll, doneAcc, preemptAcc))
             else
               .inr <|
-                (PosixMachine.ofFree (A := Nat × Bool) do
+                (PosixMachine.ofFree (A := AsyncJobRecord × Bool × Nat × Bool) do
+                  let (jSup, ckptChanged) ← superviseJobCkptFree cfg j
                   let nowMs ← readClockMsFree
-                  if isDeadlineExceeded j nowMs then
-                    return (nowMs, true)
+                  if isDeadlineExceeded jSup nowMs then
+                    return (jSup, ckptChanged, nowMs, true)
                   else
-                    let rdy ← checkJobReadyNonBlockFree j
-                    return (nowMs, rdy)
-                ).bind fun (nowMs, shouldHandle) =>
-                  PosixMachine.doneOr (A := StepOut) <|
-                    if !shouldHandle then
-                      .inl (.inl (rest, curAll, doneAcc, preemptAcc))
-                    else if isDeadlineExceeded j nowMs then
-                      .inr <|
-                        eitherMachine <| .inl <|
-                          (abortOneJobMachine hostNodeDir j (utf8 "timeout")
-                            (utf8 "JOB_TIMEOUT_EXCEEDED")).map fun upd =>
-                            .inl (rest, replaceJobById curAll upd, upd :: doneAcc, preemptAcc)
-                    else
-                      .inr <|
-                        eitherMachine <| .inr <|
-                          (finalizeFinishedJobMachine cfg hostNodeDir j).bind fun (upd, didWin) =>
-                            let curAll1 := replaceJobById curAll upd
-                            PosixMachine.doneOr (A := StepOut) <|
-                              if didWin && abortSameTaskOnWin then
-                                .inr <|
-                                  (preemptSameTaskSiblingsMachine hostNodeDir myPid upd curAll1).map fun (curAll2, preList) =>
-                                    .inl (rest, curAll2, upd :: doneAcc, preList ++ preemptAcc)
-                              else
-                                .inl (.inl (rest, curAll1, upd :: doneAcc, preemptAcc))
+                    let rdy ← checkJobReadyNonBlockFree jSup
+                    return (jSup, ckptChanged, nowMs, rdy)
+                ).bind fun (jSup, ckptChanged, nowMs, shouldHandle) =>
+                  let curAll0 := if ckptChanged then replaceJobById curAll jSup else curAll
+                  (PosixMachine.doneOr (A := Unit) <|
+                    if ckptChanged && !shouldHandle then .inr ((saveAsyncJobMachine hostNodeDir jSup).map fun _ => ())
+                    else .inl ()
+                  ).bind fun () =>
+                    PosixMachine.doneOr (A := StepOut) <|
+                      if !shouldHandle then
+                        .inl (.inl (rest, curAll0, doneAcc, preemptAcc))
+                      else if isDeadlineExceeded jSup nowMs then
+                        .inr <|
+                          eitherMachine <| .inl <|
+                            (abortOneJobMachine hostNodeDir jSup (utf8 "timeout")
+                              (utf8 "JOB_TIMEOUT_EXCEEDED")).map fun upd =>
+                              .inl (rest, replaceJobById curAll0 upd, upd :: doneAcc, preemptAcc)
+                      else
+                        .inr <|
+                          eitherMachine <| .inr <|
+                            (finalizeFinishedJobMachine cfg hostNodeDir jSup).bind fun (upd, didWin) =>
+                              let curAll1 := replaceJobById curAll0 upd
+                              PosixMachine.doneOr (A := StepOut) <|
+                                if didWin && abortSameTaskOnWin then
+                                  .inr <|
+                                    (preemptSameTaskSiblingsMachine hostNodeDir myPid upd curAll1).map fun (curAll2, preList) =>
+                                      .inl (rest, curAll2, upd :: doneAcc, preList ++ preemptAcc)
+                                else
+                                  .inl (.inl (rest, curAll1, upd :: doneAcc, preemptAcc))
 
 private def loadMaxConcurrencyMachine (cfg : OrchRuntimeCfg) :=
   PosixMachine.doneOr (A := Nat) <|
@@ -718,19 +791,19 @@ private def spawnAsyncJobMachineRaw (cfg : OrchRuntimeCfg) (hostNodeDir taskKey 
                                                                   if rb.isTempEmpty || rb.spec.mode != utf8 "resume" then .inl []
                                                                   else .inr ((loadNodeStateMachine effWorkDir).map (·.sessionRef))
                                                                 ).bind fun sesRef =>
-                                                                  (PosixMachine.ofFree (A := Except Bytes (LiveSysBranch × Bytes × Bytes × Fd × Fd)) do
-                                                                    let (ckptSock, reportKey, auditKey, ckptLfd, ckptCfd) ← mountJobCheckpointFree cfg effWorkDir
+                                                                  (PosixMachine.ofFree (A := Except Bytes (LiveSysBranch × Bytes × Bytes × Bytes × Fd × Fd × Fd)) do
+                                                                    let (ckptSock, reportKey, auditKey, ckptLfd, ckptCfd, ckptPw) ← mountJobCheckpointFree cfg effWorkDir
                                                                     match ← spawnSysAdapterFree cfg taskKey globalDeps rb sesRef ckptSock reportKey with
                                                                     | .error e =>
-                                                                      unmountCheckpointRawFree ckptSock ckptLfd ckptCfd
+                                                                      unmountCheckpointRawFree ckptSock ckptLfd ckptCfd ckptPw
                                                                       return .error e
                                                                     | .ok liveBr =>
-                                                                      return .ok (liveBr, ckptSock, auditKey, ckptLfd, ckptCfd)
+                                                                      return .ok (liveBr, ckptSock, reportKey, auditKey, ckptLfd, ckptCfd, ckptPw)
                                                                   ).bind fun spRes =>
                                                                     PosixMachine.doneOr (A := ToolOutcome) <|
                                                                       match spRes with
                                                                       | .error e => .inl (ToolOutcome.err e)
-                                                                      | .ok (liveBr, ckptSock, auditKey, ckptLfd, ckptCfd) =>
+                                                                      | .ok (liveBr, ckptSock, reportKey, auditKey, ckptLfd, ckptCfd, ckptPw) =>
                                                                         let hardTimeoutMs := cfg.timeoutOverride?.getD 0
                                                                         let effDeadlineMs := if hardTimeoutMs == 0 then 0 else nowMs + hardTimeoutMs
                                                                         let allDeps := dedupBytes ((globalDeps ++ rb.spec.deps).map (resolveAbs cfg.workspace))
@@ -758,9 +831,11 @@ private def spawnAsyncJobMachineRaw (cfg : OrchRuntimeCfg) (hostNodeDir taskKey 
                                                                           childFd           := liveBr.live.childFd
                                                                           ipcFd             := liveBr.live.ipcFd
                                                                           ckptSock          := ckptSock
+                                                                          ckptReportKey     := reportKey
                                                                           ckptAuditKey      := auditKey
                                                                           ckptListenFd      := ckptLfd
                                                                           ckptChildFd       := ckptCfd
+                                                                          ckptPipeWFd       := ckptPw
                                                                           startMs           := nowMs
                                                                           deadlineMs        := effDeadlineMs
                                                                         }
@@ -833,7 +908,8 @@ private def minJobDeadline (jobs : List AsyncJobRecord) (fallback : Nat) : Nat :
 
 private def buildWaitPollReqs (jobs : List AsyncJobRecord) : List PollReq :=
   jobs.foldl (fun acc j =>
-    acc ++ [{ fd := j.ipcFd, events := 1 }, { fd := j.childFd, events := 1 }]) []
+    let ckptReq : List PollReq := if j.ckptChildFd > 2 then [{ fd := j.ckptChildFd, events := 1 }] else []
+    acc ++ [{ fd := j.childFd, events := 1 }] ++ ckptReq) []
 
 private def waitAsyncJobsMachineRaw (cfg : OrchRuntimeCfg) (hostNodeDir : Bytes)
     (filterIds : List Bytes) (waitAll : Bool) (timeoutMs : Nat) (abortSameTaskOnWin : Bool) :=

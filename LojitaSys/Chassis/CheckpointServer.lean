@@ -14,10 +14,12 @@ import Ownership.Prog
 import Ownership.ModelFunctor
 import Ownership.PosixLaws
 import Ownership.PosixFunctor
+import LojitaSys.Chassis.BoundedIo
 
 namespace LojitaSys.Chassis.CheckpointServer
 open LojitaCtx.ColoredPolycategory LojitaCtx.Posix LojitaCtx.Io LojitaCtx.Oracle
 open Ownership.Base Ownership.Spec Ownership.Prog Ownership.PosixFunctor
+open LojitaSys.Chassis.BoundedIo
 
 private def hIoC    : .fdIoCap   ∈ CoreCaps := .head _
 private def hFsC    : .fsPathCap ∈ CoreCaps := .tail _ (.head _)
@@ -171,7 +173,7 @@ private def fnv1a64Hex (bs : Bytes) : Bytes :=
     otherwise falls back to a short 30-byte `/tmp/ljc_<hash>.sock` (unlinked on unmount)
     while keeping persisted `log` strictly inside `<dir>/log`. -/
 def mkCheckpointIslandConfig (serverBin : Bytes) (policyTbl : ActivationPolicyTable)
-    (keys : CheckpointKeys) : PosixIslandConfig where
+    (keys : CheckpointKeys) (parentPipeReadFd? : Option Fd := none) : PosixIslandConfig where
   mkWorkerSpec id dirP peerFd :=
     { program := serverBin
       argv    := [serverBin, id]
@@ -184,10 +186,14 @@ def mkCheckpointIslandConfig (serverBin : Bytes) (policyTbl : ActivationPolicyTa
       | none    => toBytesC "0"
       | some ms => natToAsciiC ms
     let logPath := joinPathC dirP (toBytesC "log")
+    let (extraArgs, extraFds) : List Bytes × List (Fd × Fd) :=
+      match parentPipeReadFd? with
+      | some pfd => ([toBytesC "--parent-fd", toBytesC "4"], [(pfd, 4)])
+      | none     => ([], [])
     { program := serverBin
-      argv    := [serverBin, toBytesC "--serve-checkpoint", msArg, logPath, keys.reportKey, keys.auditKey]
+      argv    := [serverBin, toBytesC "--serve-checkpoint", msArg, logPath, keys.reportKey, keys.auditKey] ++ extraArgs
       cwd     := some dirP
-      fdMap   := [(listenFd, 3)]
+      fdMap   := (listenFd, 3) :: extraFds
       newProcessGroup := true }
   sharedSockPath _ dirP :=
     let cand := joinPathC dirP (toBytesC "checkpoint.sock")
@@ -207,31 +213,30 @@ def wakeCheckpointOnIncomingMachine (cfg : PosixIslandConfig) (srvH : LiveServer
     (timeoutMs : Option Nat) :=
   lazyActivateOnIncomingMachine hIoC hProcC cfg srvH timeoutMs
 
-/-- Worker-side checkpoint report RPC authenticated by `reportKey`. -/
-def reportCheckpointMachine (sockPath reportKey entry : Bytes) :=
-  callUnixSharedEndpoint hIoC hNetC sockPath checkpointSig (reportKey, .inl entry)
+/-- Worker-side checkpoint report RPC authenticated by `reportKey` (bounded 15s timeout, deadlock-free). -/
+def reportCheckpointMachine (sockPath reportKey entry : Bytes) (timeoutMs : Nat := 15000) :=
+  callUnixSharedBoundedMachine sockPath checkpointSig (reportKey, .inl entry) timeoutMs
 
-/-- Parent-side checkpoint audit RPC authenticated by `auditKey`. -/
-def auditCheckpointMachine (sockPath auditKey : Bytes) :=
-  callUnixSharedEndpoint hIoC hNetC sockPath checkpointSig (auditKey, .inr ())
+/-- Parent-side checkpoint audit RPC authenticated by `auditKey` (bounded 10s timeout, deadlock-free). -/
+def auditCheckpointMachine (sockPath auditKey : Bytes) (timeoutMs : Nat := 10000) :=
+  callUnixSharedBoundedMachine sockPath checkpointSig (auditKey, .inr ()) timeoutMs
 
 /-- Unmount the checkpoint `LoopServer`, reaping any active server process and removing its socket. -/
 def unmountCheckpointServerFree (srvH : LiveServerHandle) : FreeSys CoreCaps (Except Errno Bytes) :=
   unmountLocalServerFree hIoC hFsC hProcC srvH
 
-/-- Server-side idle-aware accept loop (`serveOneWithIdleTimeoutMachine`):
-    loads persisted `log`, serves authenticated report/audit frames (durably persisting
-    every appended checkpoint to disk so both `alwaysOn` and `lazy` modes survive unmount),
-    persists final `log` on idle exit, closes `listenFd`, and exits `0` to sleep. -/
+/-- Server-side idle-aware, non-blocking accept loop (`serveOneBoundedMachine`):
+    immune to client reset-before-accept, mid-frame client stalls (3s I/O bound), and
+    parent `SIGKILL` orphans (via optional `parentPipeFd?`). -/
 def serveCheckpointLoopMachine (listenFd : Fd) (idleTimeoutMs : Option Nat)
-    (logPath : Bytes) (keys : CheckpointKeys) :=
+    (logPath : Bytes) (keys : CheckpointKeys) (parentPipeFd? : Option Fd := none) :=
   (readTypedFileMachine hIoC hFsC logPath .bytes).bind fun (rRes, initLog) =>
     let startLog : Bytes :=
       match rRes with
       | .ok _    => initLog
       | .error _ => []
     (PosixMachine.loop startLog fun curLog =>
-      (serveOneWithIdleTimeoutMachine hIoC hNetC listenFd idleTimeoutMs checkpointSig
+      (serveOneBoundedMachine listenFd parentPipeFd? idleTimeoutMs 3000 checkpointSig
         (curLog, PUnit.unit) (checkpointCoalg keys).onCall).bind fun stepRes =>
         PosixMachine.doneOr (A := Bytes ⊕ Bytes) <|
           match stepRes with
@@ -248,6 +253,8 @@ def serveCheckpointLoopMachine (listenFd : Fd) (idleTimeoutMs : Option Nat)
       (writeTypedFileMachine hIoC hFsC logPath .bytes finalLog).bind fun wRes =>
         PosixMachine.ofFree (A := UInt32) do
           let _ ← FreeSys.call (PolyOp.release (.fd listenFd)).toSys hIoC
+          if let some pfd := parentPipeFd? then
+            let _ ← FreeSys.call (PolyOp.release (.fd pfd)).toSys hIoC
           match wRes with
           | .ok ()   => return (0 : UInt32)
           | .error _ => return (13 : UInt32)

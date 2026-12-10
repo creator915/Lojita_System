@@ -220,6 +220,13 @@ def kernelVerifyExeSeal (sockPath : FilePath) (eSeal : ExeSeal) : IO Bool := do
   | .ok (.error e)  => throw (IO.userError s!"KERNELD_VERIFY_SEAL_ERR: {fromBytes e}")
   | .error e        => throw (IO.userError s!"KERNELD_TRANSPORT_ERR: {e}")
 
+def kernelEvalFast (sockPath : FilePath) (deps : List ModRef) (mod : ModRef) (declName : String) :
+    IO FastEvalResult := do
+  match ← runKernelOp sockPath (.evalFast deps mod (toBytes declName)) with
+  | .ok (.ok res)  => return res
+  | .ok (.error e) => throw (IO.userError s!"KERNELD_EVAL_FAST_REJECTED ({declName}): {fromBytes e}")
+  | .error e       => throw (IO.userError s!"KERNELD_TRANSPORT_ERR: {e}")
+
 /- ## 3. Active Closure Materialization & Inspection -/
 
 def activeClosurePath (ws : FilePath) (treeHash : TreeHash) : FilePath :=
@@ -451,10 +458,15 @@ private def readModRefInline (p : FilePath) : IO ModRef := do
   return .inline ba.data.toList
 
 private def coreChassisRoots : List Name := [
+  `LojitaSys.Chassis.ProtocolSpec,
+  `LojitaSys.Chassis.ProtocolProofs,
+  `LojitaSys.Chassis.ProtocolModelCheck,
+  `LojitaSys.Chassis.BoundedIo,
   `LojitaSys.Chassis.McpLoop,
   `LojitaSys.Chassis.OrchMain,
   `LojitaSys.Chassis.CodexAdapterMain,
-  `LojitaSys.Chassis.MockAdapterMain
+  `LojitaSys.Chassis.MockAdapterMain,
+  `LojitaSys.Catalog.ProbeInitMain
 ]
 
 private def stageAndCaptureClosure (ws sockPath casDir : FilePath)
@@ -495,7 +507,8 @@ private def stageAndCaptureClosure (ws sockPath casDir : FilePath)
     let chassisBins : List (Name × String × FilePath) := [
       (`LojitaSys.Chassis.OrchMain,         "LojitaSys.Chassis.OrchMain.app",         FilePath.mk "bin/lojita-sys-orch"),
       (`LojitaSys.Chassis.CodexAdapterMain, "LojitaSys.Chassis.CodexAdapterMain.app", FilePath.mk "bin/adapter-codex"),
-      (`LojitaSys.Chassis.MockAdapterMain,  "LojitaSys.Chassis.MockAdapterMain.app",  FilePath.mk "bin/adapter-mock")
+      (`LojitaSys.Chassis.MockAdapterMain,  "LojitaSys.Chassis.MockAdapterMain.app",  FilePath.mk "bin/adapter-mock"),
+      (`LojitaSys.Catalog.ProbeInitMain,    "LojitaSys.Catalog.ProbeInitMain.app",    FilePath.mk "bin/lojita-probe-init")
     ]
     let mut chassisTasks : Array (Task (Except IO.Error Bool)) := #[]
     for (modN, entryN, relOut) in chassisBins do
@@ -644,6 +657,17 @@ private def assembleLoaded (ws sockPath casDir profileFile : FilePath) (profileD
     modSealMap := modSealMap.insert modName mSeal
     -- Promote sealed module to compact `.casBlob` ref for all downstream RPCs
     modRefMap := modRefMap.insert modName (.casBlob mSeal.snapHash)
+
+  -- Enforce compile-time deadlock-freedom model check (`evalFast`) whenever chassis protocol gate is present
+  let mcMod : Name := `LojitaSys.Chassis.ProtocolModelCheck
+  if let some mcRef := modRefMap[mcMod]? then
+    let mcDepTopo ← collectLocalDepsTopo ws loaded.dynFileMap [mcMod]
+    let mcDepRefs : List ModRef := mcDepTopo.filterMap fun (dn, _, _) =>
+      if dn == mcMod then none else modRefMap[dn]?
+    let mcRes ← kernelEvalFast sockPath mcDepRefs mcRef
+      "LojitaSys.Chassis.ProtocolModelCheck.allModelChecksPass"
+    if (fromBytes mcRes.value).trimAscii.toString != "true" then
+      throw (IO.userError s!"PROTOCOL_DEADLOCK_MODEL_CHECK_FAILED: got {fromBytes mcRes.value}")
 
   let some profSeal := modSealMap[loaded.profileModName]?
     | throw (IO.userError s!"MISSING_PROFILE_SEAL: {loaded.profileModName}")

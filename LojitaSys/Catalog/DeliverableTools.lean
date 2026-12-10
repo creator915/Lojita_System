@@ -10,12 +10,13 @@ import LojitaCtx.Oracle.PosixFunctor
 import LojitaSys.Scope.ScopedPath
 import LojitaSys.Scope.ScopedFs
 import LojitaSys.Component.Spec
+import LojitaSys.Chassis.ProtocolSpec
 import LojitaSys.Catalog.WorkdirIo
 
 namespace LojitaSys.Catalog.DeliverableTools
 open LojitaCtx.Posix LojitaCtx.Io LojitaCtx.Oracle
-open LojitaSys.Scope.ScopedPath LojitaSys.Scope.ScopedFs LojitaSys.Component.Spec
-open LojitaSys.Catalog.WorkdirIo (WorkdirInputFile WorkdirEnvVar mergeSafeEnv resolveWorkDirFree materializeInputFilesMachine collectWorkdirOutputsMachine rmTreeWorkdirFree)
+open LojitaSys.Scope.ScopedPath LojitaSys.Scope.ScopedFs LojitaSys.Component.Spec LojitaSys.Chassis.ProtocolSpec
+open LojitaSys.Catalog.WorkdirIo (WorkdirInputFile WorkdirEnvVar PtyAction GitFixtureOp MockHttpRoute LoopbackProbe TimedFsEvent CleanroomProbeRequest runCleanroomProbeMachine)
 
 private def hIo    : .fdIoCap   ∈ CoreCaps := .head _
 private def hFs    : .fsPathCap ∈ CoreCaps := .tail _ (.head _)
@@ -394,9 +395,9 @@ def sealDeliverableTool :=
       requiresParentAuth := true }
     sealDeliverableRun
 
-/-- Arguments for executing an already `ExeSeal`-verified deliverable inside an isolated `.node/testbed/` sandbox. -/
+/-- Arguments for executing an already `ExeSeal`-verified deliverable inside the task's isolated cleanroom runtime (identical environment to `lojita_probe_ref_oracle`, with `/workspace` masked). -/
 structure TestSealedExeArgs where
-  /-- Relative path inside `$LOJITA_NODE_DIR/.node/testbed/` (e.g. `my_app`) or `cas:<64-hex-sha256>` blob reference. -/
+  /-- Relative path inside `$LOJITA_NODE_DIR/.node/testbed/` (e.g. `executable`) or `cas:<64-hex-sha256>` blob reference. -/
   exeRel          : String
   /-- 64-hex `ExeSeal.binBlobHash` verified live against `lojita-kerneld verifyExeSeal` before spawning. -/
   binBlobHash     : String
@@ -404,181 +405,68 @@ structure TestSealedExeArgs where
   entry           : String
   /-- Optional command-line arguments passed to the deliverable executable. -/
   args            : List String := []
-  /-- Optional UTF-8 standard input payload passed to the executable. -/
+  /-- Optional standard input payload (UTF-8 by default, or Base64 raw bytes when `stdinIsBase64 = true`). -/
   stdin           : String := ""
+  /-- Set `true` to Base64-decode `stdin` into raw binary bytes. -/
+  stdinIsBase64   : Bool := false
+  /-- Set `true` to force Base64 encoding of STDOUT/STDERR (binary output is also auto-Base64 encoded with SHA-256). -/
+  stdoutBase64    : Bool := false
   /-- Execution timeout in milliseconds (default 30000, maximum 120000). -/
   timeoutMs       : Nat := 30000
-  /-- Optional safe relative directory under `$LOJITA_NODE_DIR/.node/scratch/` used as `cwd` (persisted after exit so `lojita_workbench_run` can diff outputs against `lojita_probe_ref_oracle`; empty uses an ephemeral auto-cleaned directory). -/
+  /-- Optional safe relative directory under `$LOJITA_NODE_DIR/.node/scratch/` used as `cwd` (persisted after exit; empty uses an ephemeral auto-cleaned directory). -/
   workDirRel      : String := ""
-  /-- Optional input files (UTF-8 text or Base64 raw binary) materialized inside `workDir` before `execve`. -/
+  /-- Optional input filesystem fixtures (files UTF-8/Base64, dirs, symlinks, FIFOs, octal modes, mtimes) materialized inside `workDir`. -/
   inputFiles      : List WorkdirInputFile := []
-  /-- Optional relative file paths inside `workDir` to read back inline (up to 256 KiB total; when omitted, newly created non-input files are auto-captured up to 64 KiB). -/
+  /-- Optional relative file paths inside `workDir` to read back inline (up to 256 KiB total; omitted auto-captures up to 4 newly created files). -/
   readOutputFiles : List String := []
-  /-- Optional safe environment variable overrides (e.g. `RICHGO_FORCE_COLOR=1`, `LS_COLORS=...`, `NO_COLOR=1`, `TZ=UTC`, `COLUMNS=80`, `TERM=xterm-256color`; blocks `LD_*`/`LOJITA_*`/`PATH`/`HOME`). -/
+  /-- Optional safe environment variable overrides (e.g. `NO_COLOR`, `TZ`, `COLUMNS`, `TERM`, `XDG_CONFIG_HOME`; blocks `LD_*`/`LOJITA_*`/`PATH`). -/
   env             : List WorkdirEnvVar := []
+  /-- Set `true` to attach an interactive PTY (`isatty = true`, `TIOCSWINSZ`) for TUI / color / terminal-width testing. -/
+  pty             : Bool := false
+  /-- Terminal height in rows when `pty = true` (default 24). -/
+  ptyRows         : Nat := 24
+  /-- Terminal width in columns when `pty = true` (default 80). -/
+  ptyCols         : Nat := 80
+  /-- Optional timed interactive PTY actions (keystrokes, mid-session resize/`SIGWINCH`, `INT`/`TERM`/`HUP` signals) when `pty = true`. -/
+  ptyScript       : List PtyAction := []
+  /-- Optional declarative zero-shell Git repository setup ops executed inside `/work` before target launch. -/
+  gitOps          : List GitFixtureOp := []
+  /-- Optional loopback-only (`127.0.0.1`) port for the in-container mock HTTP/1.1 server (set `> 0` with `mockHttpRoutes`). -/
+  mockHttpPort    : Nat := 0
+  /-- Optional HTTP/1.1 mock routes served on `127.0.0.1:mockHttpPort` while the deliverable runs. -/
+  mockHttpRoutes  : List MockHttpRoute := []
+  /-- Optional loopback-only (`127.0.0.1`) TCP/HTTP client probes executed against a running deliverable server. -/
+  loopbackProbes  : List LoopbackProbe := []
+  /-- Optional concurrent filesystem mutations inside `/work` while the deliverable runs. -/
+  timedFsEvents   : List TimedFsEvent := []
   deriving Repr, DecidableEq, Inhabited
 
-private def execSealedInTestbedMachine
-    (nodeDir testbedRoot exeAbs : Bytes) (cleanupExe : Bool)
-    (cliArgs : List Bytes) (stdinBs : Bytes) (timeoutMs : Nat)
-    (workDirRel : String) (inputFiles : List WorkdirInputFile) (readOutputFiles : List String)
-    (extraEnv : List WorkdirEnvVar) :=
-  let capMs := if timeoutMs == 0 then 30000 else min timeoutMs 120000
-  (PosixMachine.ofFree clockNsFree).bind fun stampNs =>
-    let stamp := natBytes stampNs
-    let inPath  := joinPath testbedRoot (utf8Bytes ".run_in_" ++ stamp ++ utf8Bytes ".tmp")
-    let outPath := joinPath testbedRoot (utf8Bytes ".run_out_" ++ stamp ++ utf8Bytes ".tmp")
-    let errPath := joinPath testbedRoot (utf8Bytes ".run_err_" ++ stamp ++ utf8Bytes ".tmp")
-    (PosixMachine.ofFree (resolveWorkDirFree nodeDir testbedRoot (utf8Bytes ".run_work_") stamp workDirRel)).bind fun wdRes =>
-      eitherMach <|
-        match wdRes with
-        | .error e =>
-          .inl <| PosixMachine.ofFree (A := ToolOutcome) do
-            if cleanupExe then
-              let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none exeAbs false))).toSys hFs
-              pure ()
-            return ToolOutcome.err e
-        | .ok (workDir, ephemeral) =>
-          .inr <|
-            (materializeInputFilesMachine workDir inputFiles).bind fun mRes =>
-              eitherMach <|
-                match mRes with
-                | .error e =>
-                  .inl <| PosixMachine.ofFree (A := ToolOutcome) do
-                    if ephemeral then rmTreeWorkdirFree workDir
-                    if cleanupExe then
-                      let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none exeAbs false))).toSys hFs
-                      pure ()
-                    return ToolOutcome.err e
-                | .ok () =>
-                  .inr <|
-                    (writeFileRawMachine inPath stdinBs 0o600).bind fun wRes =>
-                      eitherMach <|
-                        match wRes with
-                        | .error e =>
-                          .inl <| PosixMachine.ofFree (A := ToolOutcome) do
-                            if ephemeral then rmTreeWorkdirFree workDir
-                            if cleanupExe then
-                              let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none exeAbs false))).toSys hFs
-                              pure ()
-                            return ToolOutcome.err e
-                        | .ok () =>
-                          .inr <|
-                            (PosixMachine.ofFree (A := Except Bytes (Fd × Nat)) do
-                              let rFlags : OpenFlags := { access := .readOnly, cloexec := true }
-                              let wFlags : OpenFlags := { access := .writeOnly, create := true, trunc := true, cloexec := true }
-                              let iRes : Ret Fd ← FreeSys.call (PolyOp.acquire (.openFile none inPath rFlags 0)).toSys hFs
-                              let oRes : Ret Fd ← FreeSys.call (PolyOp.acquire (.openFile none outPath wFlags 0o600)).toSys hFs
-                              let eRes : Ret Fd ← FreeSys.call (PolyOp.acquire (.openFile none errPath wFlags 0o600)).toSys hFs
-                              match iRes, oRes, eRes with
-                              | .ok ifd, .ok ofd, .ok efd =>
-                                let baseEnv : List (Bytes × Bytes) := [
-                                  (utf8Bytes "HOME", workDir),
-                                  (utf8Bytes "LOJITA_TESTBED_DIR", workDir),
-                                  (utf8Bytes "LC_ALL", utf8Bytes "C.UTF-8"),
-                                  (utf8Bytes "LANG", utf8Bytes "C.UTF-8"),
-                                  (utf8Bytes "PATH", utf8Bytes "/usr/bin:/bin")
-                                ]
-                                match mergeSafeEnv baseEnv extraEnv with
-                                | .error envErr =>
-                                  let _ ← FreeSys.call (PolyOp.release (.fd ifd)).toSys hIo
-                                  let _ ← FreeSys.call (PolyOp.release (.fd ofd)).toSys hIo
-                                  let _ ← FreeSys.call (PolyOp.release (.fd efd)).toSys hIo
-                                  return .error envErr
-                                | .ok effEnv =>
-                                  let t0Ns ← clockNsFree
-                                  let spec : SpawnSpec := {
-                                    program         := exeAbs
-                                    argv            := exeAbs :: cliArgs
-                                    envOverride     := some effEnv
-                                    cwd             := some workDir
-                                    fdMap           := [(ifd, 0), (ofd, 1), (efd, 2)]
-                                    newProcessGroup := true
-                                  }
-                                  let chRes : Ret Fd ← FreeSys.call (PolyOp.acquire (.spawnChild spec)).toSys hProc
-                                  let _ ← FreeSys.call (PolyOp.release (.fd ifd)).toSys hIo
-                                  let _ ← FreeSys.call (PolyOp.release (.fd ofd)).toSys hIo
-                                  let _ ← FreeSys.call (PolyOp.release (.fd efd)).toSys hIo
-                                  match chRes with
-                                  | .ok cfd => return .ok (cfd, t0Ns / 1000000)
-                                  | _       => return .error (utf8Bytes "TESTBED_SPAWN_FAILED: " ++ exeAbs)
-                              | ri, ro, re =>
-                                match ri with | .ok fd => let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo; pure () | _ => pure ()
-                                match ro with | .ok fd => let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo; pure () | _ => pure ()
-                                match re with | .ok fd => let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo; pure () | _ => pure ()
-                                return .error (utf8Bytes "TESTBED_OPEN_IO_FAILED")
-                            ).bind fun spRes =>
-                              eitherMach <|
-                                match spRes with
-                                | .error e =>
-                                  .inl <| PosixMachine.ofFree (A := ToolOutcome) do
-                                    let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none inPath false))).toSys hFs
-                                    let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none outPath false))).toSys hFs
-                                    let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none errPath false))).toSys hFs
-                                    if ephemeral then rmTreeWorkdirFree workDir
-                                    if cleanupExe then
-                                      let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none exeAbs false))).toSys hFs
-                                      pure ()
-                                    return ToolOutcome.err e
-                                | .ok (cfd, t0Ms) =>
-                                  let pollOp : SysOp := (PolyOp.await (.poll [{ fd := cfd, events := 1 }] (some capMs) false)).toSys
-                                  .inr <|
-                                    (PosixMachine.unfold (none : Option Bool) fun
-                                      | some doneFlag => .done doneFlag
-                                      | none =>
-                                        .ask pollOp hIo fun (pRes : Ret (List Nat)) =>
-                                          match pRes with
-                                          | .err .EINTR => none
-                                          | .ok (m :: _) => some (m != 0)
-                                          | _ => some false
-                                    ).bind fun finished =>
-                                      (PosixMachine.ofFree (A := Bool × Nat × Nat) do
-                                        if !finished then
-                                          let _ ← FreeSys.call (PolyOp.mutate (.signalChild cfd 9 true)).toSys hProc
-                                          pure ()
-                                        let rRes : Ret (Option ChildReap) ←
-                                          FreeSys.call (PolyOp.observe (.childReap cfd false)).toSys hProc
-                                        let _ ← FreeSys.call (PolyOp.release (.fd cfd)).toSys hIo
-                                        let t1Ns ← clockNsFree
-                                        let t1Ms := t1Ns / 1000000
-                                        let dt := if t1Ms >= t0Ms then t1Ms - t0Ms else 0
-                                        let code :=
-                                          match rRes with
-                                          | .ok (some cr) =>
-                                            match cr.status with
-                                            | .exited c   => c
-                                            | .signaled s => 128 + s
-                                          | _ => 1
-                                        return (finished, code, dt)
-                                      ).bind fun (finished, code, dt) =>
-                                        (readFileRawMachine outPath).bind fun oRead =>
-                                          (readFileRawMachine errPath).bind fun eRead =>
-                                            (collectWorkdirOutputsMachine workDir workDirRel inputFiles readOutputFiles).bind fun wdReport =>
-                                              PosixMachine.ofFree (A := ToolOutcome) do
-                                                let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none inPath false))).toSys hFs
-                                                let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none outPath false))).toSys hFs
-                                                let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none errPath false))).toSys hFs
-                                                if ephemeral then rmTreeWorkdirFree workDir
-                                                if cleanupExe then
-                                                  let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none exeAbs false))).toSys hFs
-                                                  pure ()
-                                                let outBs := (match oRead with | .ok b => b | _ => []).take 1048576
-                                                let errBs := (match eRead with | .ok b => b | _ => []).take 1048576
-                                                let hdr :=
-                                                  if finished then
-                                                    utf8Bytes "EXIT=" ++ natBytes code ++ utf8Bytes " ELAPSED_MS=" ++ natBytes dt ++ [10]
-                                                  else
-                                                    utf8Bytes "TESTBED_TIMEOUT_KILLED after " ++ natBytes dt ++ utf8Bytes "ms\n"
-                                                let body := hdr ++ utf8Bytes "STDOUT:\n" ++ outBs ++
-                                                  (if errBs.isEmpty then [] else utf8Bytes "\nSTDERR:\n" ++ errBs) ++
-                                                  wdReport
-                                                return { isError := (!finished || code != 0), text := body }
+private def testArgsToProbeReq (a : TestSealedExeArgs) : CleanroomProbeRequest where
+  args            := a.args
+  stdin           := a.stdin
+  stdinIsBase64   := a.stdinIsBase64
+  stdoutBase64    := a.stdoutBase64
+  timeoutMs       := a.timeoutMs
+  workDirRel      := a.workDirRel
+  inputFiles      := a.inputFiles
+  readOutputFiles := a.readOutputFiles
+  env             := a.env
+  pty             := a.pty
+  ptyRows         := a.ptyRows
+  ptyCols         := a.ptyCols
+  ptyScript       := a.ptyScript
+  gitOps          := a.gitOps
+  mockHttpPort    := a.mockHttpPort
+  mockHttpRoutes  := a.mockHttpRoutes
+  loopbackProbes  := a.loopbackProbes
+  timedFsEvents   := a.timedFsEvents
 
 private def testSealedExeRun (ctx : NodeRuntimeCtx) (args : TestSealedExeArgs) :=
   let exeRaw := utf8Bytes args.exeRel
   let blobBs := utf8Bytes args.binBlobHash
   let entryBs := utf8Bytes args.entry
   let casPre := utf8Bytes "cas:"
+  let req := testArgsToProbeReq args
   PosixMachine.doneOr (A := ToolOutcome) <|
     if exeRaw.isEmpty || blobBs.isEmpty || entryBs.isEmpty then
       .inl (ToolOutcome.errStr "MISSING_ARG: exeRel, binBlobHash, and entry are required")
@@ -614,9 +502,7 @@ private def testSealedExeRun (ctx : NodeRuntimeCtx) (args : TestSealedExeArgs) :
                                           let _ ← FreeSys.call (PolyOp.setAttr (.chmod (.atPath none tmpExe) 0o755)).toSys hFs
                                           return ()
                                         ).bind fun () =>
-                                          execSealedInTestbedMachine ctx.nodeDir tbRoot tmpExe true
-                                            (args.args.map utf8Bytes) (utf8Bytes args.stdin) args.timeoutMs
-                                            args.workDirRel args.inputFiles args.readOutputFiles args.env
+                                          runCleanroomProbeMachine ctx tbRoot .sealedExe tmpExe true req true
                       else
                         match ScopedRelPath.ofBytes exeRaw with
                         | none =>
@@ -628,15 +514,14 @@ private def testSealedExeRun (ctx : NodeRuntimeCtx) (args : TestSealedExeArgs) :
                             let exeAbs := joinPath tbRoot rel.toBytes
                             .inr <|
                               eitherMach <| .inr <|
-                                execSealedInTestbedMachine ctx.nodeDir tbRoot exeAbs false
-                                  (args.args.map utf8Bytes) (utf8Bytes args.stdin) args.timeoutMs
-                                  args.workDirRel args.inputFiles args.readOutputFiles args.env
+                                runCleanroomProbeMachine ctx tbRoot .sealedExe exeAbs false req true
             | .ok false =>
               .inl (ToolOutcome.errStr "DELIVERABLE_EXE_SEAL_NOT_VERIFIED")
             | .error ke =>
               .inl (ToolOutcome.err (utf8Bytes "VERIFY_SEAL_REJECTED: " ++ ke))
 
-/-- Execute an already `ExeSeal`-verified deliverable static ELF inside an isolated working directory with optional `args`, `stdin`, `env` (safe env overrides like `RICHGO_FORCE_COLOR`, `LS_COLORS`, `NO_COLOR`, `TZ`, `COLUMNS`, `TERM`), `inputFiles` (UTF-8 or Base64 binary), persistent `workDirRel` under `.node/scratch/`, and `readOutputFiles` (plus automatic preview of created output files).
+/-- Execute an already `ExeSeal`-verified deliverable static ELF inside the task's isolated cleanroom runtime (`LOJITA_TASK_IMAGE`, sharing exact libraries, external commands, and `$PATH` with `lojita_probe_ref_oracle` and `programbench eval`, with `/workspace` masked, `--network=none`, `--read-only`, `--cap-drop=ALL`).
+    Supports UTF-8/Base64 binary stdin & stdout (with SHA-256), rich FS fixtures (files, dirs, symlinks, FIFOs, octal modes, mtimes), safe `env` overrides, interactive PTY/TUI scripting (`pty`, `ptyRows`/`ptyCols`, `ptyScript`), declarative `gitOps`, loopback-only `mockHttpRoutes`/`loopbackProbes`, and concurrent `timedFsEvents`.
     Requires parent integration authority (`scopeKind = .metaDeliverable`, `requiresParentAuth = true`). -/
 def testSealedExeTool :=
   NativeToolDef.mk "lojita_test_sealed_exe" .metaDeliverable

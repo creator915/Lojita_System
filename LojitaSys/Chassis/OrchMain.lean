@@ -311,13 +311,14 @@ private def runAuditMachine (cwd : Bytes) (f : CliFlags) (nodeDir : Bytes) :=
   (auditNodeMachine absDir f.ckptSock f.auditKey).bind fun report =>
     finishOut false report 0
 
-private def runServeCheckpointMachine (msBytes logPath reportKey auditKey : Bytes) :=
+private def runServeCheckpointMachine (msBytes logPath reportKey auditKey : Bytes)
+    (parentFd? : Option Fd) :=
   let idleMs? : Option Nat :=
     match JsonRpc.parseNatBytes msBytes with
     | some 0  => none
     | some ms => some ms
     | none    => some 200
-  serveCheckpointLoopMachine 3 idleMs? logPath { reportKey := reportKey, auditKey := auditKey }
+  serveCheckpointLoopMachine 3 idleMs? logPath { reportKey := reportKey, auditKey := auditKey } parentFd?
 
 private inductive ParsedCmd where
   | initNode         (nodeDir : Bytes)
@@ -327,7 +328,7 @@ private inductive ParsedCmd where
   | wake             (flags : CliFlags) (hostDir taskKey promptFile : Bytes)
   | race             (flags : CliFlags) (hostDir taskKey : Bytes) (branchFiles : List Bytes)
   | audit            (flags : CliFlags) (nodeDir : Bytes)
-  | serveCheckpoint  (msBytes logPath reportKey auditKey : Bytes)
+  | serveCheckpoint  (msBytes logPath reportKey auditKey : Bytes) (parentFd? : Option Fd)
   | badUsage
   deriving Inhabited
 
@@ -336,7 +337,11 @@ private def parseCommand : List Bytes → ParsedCmd
   | cmd :: rawTail =>
     if cmd == utf8Bytes "--serve-checkpoint" then
       match rawTail with
-      | [msB, lp, rk, ak] => .serveCheckpoint msB lp rk ak
+      | [msB, lp, rk, ak] => .serveCheckpoint msB lp rk ak none
+      | [msB, lp, rk, ak, flag, fdB] =>
+        if flag == utf8Bytes "--parent-fd" then
+          .serveCheckpoint msB lp rk ak (JsonRpc.parseNatBytes fdB)
+        else .badUsage
       | _ => .badUsage
     else
       let f := parseFlags rawTail
@@ -384,8 +389,8 @@ def app :=
         .inr (eitherMachine (.inl (eitherMachine (.inr (runRaceMachine cwd (buildRuntimeCfg cwd orchBin env f) f d k bs)))))
       | .audit f d =>
         .inr (eitherMachine (.inr (eitherMachine (.inl (runAuditMachine cwd f d)))))
-      | .serveCheckpoint msB lp rk ak =>
-        .inr (eitherMachine (.inr (eitherMachine (.inr (eitherMachine (.inl (runServeCheckpointMachine msB lp rk ak)))))))
+      | .serveCheckpoint msB lp rk ak pfd? =>
+        .inr (eitherMachine (.inr (eitherMachine (.inr (eitherMachine (.inl (runServeCheckpointMachine msB lp rk ak pfd?)))))))
       | .badUsage =>
         .inr (eitherMachine (.inr (eitherMachine (.inr (eitherMachine (.inr (finishOut true usageText 2)))))))
 

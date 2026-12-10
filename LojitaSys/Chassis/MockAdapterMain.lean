@@ -274,7 +274,15 @@ private def spawnRoleMcpFree (nodeDir workspace kernelSock casDir closureHash ro
 private def closeMcpClientFree (cli : LiveMcpClient) : FreeSys CoreCaps Unit := do
   let _ ← FreeSys.call (PolyOp.release (.fd cli.inWrite)).toSys hIo
   let _ ← FreeSys.call (PolyOp.release (.fd cli.outRead)).toSys hIo
-  let _ ← FreeSys.call (PolyOp.observe (.childReap cli.childFd false)).toSys hProc
+  -- Bounded graceful wait (1s) before -SIGKILL pgrp so a blocked mcp-server can never hang close!
+  let _ ← FreeSys.call (PolyOp.await (.poll [{ fd := cli.childFd, events := 1 }] (some 1000) false)).toSys hIo
+  let rTry : Ret (Option ChildReap) ← FreeSys.call (PolyOp.observe (.childReap cli.childFd true)).toSys hProc
+  match rTry with
+  | .ok (some _) => pure ()
+  | _ =>
+    let _ ← FreeSys.call (PolyOp.mutate (.signalChild cli.childFd 9 true)).toSys hProc
+    let _ ← FreeSys.call (PolyOp.observe (.childReap cli.childFd false)).toSys hProc
+    pure ()
   let _ ← FreeSys.call (PolyOp.release (.fd cli.childFd)).toSys hIo
   return ()
 
@@ -289,11 +297,29 @@ private def mcpRpcCallMachine (cli : LiveMcpClient) (method paramsJson : Bytes) 
       if !okW then .inl (.error (utf8Bytes "MCP_WRITE_FAILED"))
       else
         .inr <|
-          (readRpcFrameMachine hIo cli.outRead cli.readBuf).map fun (frame?, restBuf) =>
-            match frame? with
-            | none => Except.error (utf8Bytes "MCP_EOF_BEFORE_REPLY")
-            | some (_, payload) =>
-              Except.ok (payload, { cli with readBuf := restBuf, nextId := idNum + 1 })
+          (PosixMachine.ofFree (A := Except Bytes Unit) do
+            if !cli.readBuf.isEmpty then
+              return .ok ()
+            else
+              let pRes : Ret (List Nat) ← FreeSys.call
+                (PolyOp.await (.poll [{ fd := cli.outRead, events := 1 }, { fd := 3, events := 1 }] (some 60000) false)).toSys hIo
+              match pRes with
+              | .ok (mOut :: mParent :: _) =>
+                if mOut != 0 then return .ok ()
+                else if mParent != 0 then return .error (utf8Bytes "PARENT_DISCONNECTED_DURING_MCP_RPC")
+                else return .error (utf8Bytes "MCP_RPC_TIMEOUT")
+              | _ => return .error (utf8Bytes "MCP_RPC_POLL_ERR")
+          ).bind fun waitRes =>
+            PosixMachine.doneOr (A := Except Bytes (Bytes × LiveMcpClient)) <|
+              match waitRes with
+              | .error e => .inl (.error e)
+              | .ok () =>
+                .inr <|
+                  (readRpcFrameMachine hIo cli.outRead cli.readBuf).map fun (frame?, restBuf) =>
+                    match frame? with
+                    | none => Except.error (utf8Bytes "MCP_EOF_BEFORE_REPLY")
+                    | some (_, payload) =>
+                      Except.ok (payload, { cli with readBuf := restBuf, nextId := idNum + 1 })
 
 private def ensureMcpSessionMachine (nodeDir workspace kernelSock casDir closureDir
     closureHash roleId orchBin asmBin : Bytes) (cli? : Option LiveMcpClient) :=

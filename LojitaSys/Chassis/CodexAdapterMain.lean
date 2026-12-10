@@ -172,7 +172,7 @@ private def buildCombinedPrompt (skillOpt : Option Bytes) (promptBytes : Bytes)
 
 private def closureMcpConfigArgs (nodeDir workspace kernelSock casDir orchBin asmBin
     closureHash roleId roleDir codexHome reasoningEffort serviceTier cleanCatPath refOracleBin
-    ckptSock reportKey : Bytes) : List Bytes :=
+    taskImage ckptSock reportKey : Bytes) : List Bytes :=
   let mcpBin := joinPath roleDir (utf8Bytes "mcp-server")
   let sysPromptPath := joinPath roleDir (utf8Bytes "SYSTEM_PROMPT.md")
   let effSock := if kernelSock.isEmpty then joinPath workspace (utf8Bytes ".lojita/kerneld.sock") else kernelSock
@@ -188,7 +188,8 @@ private def closureMcpConfigArgs (nodeDir workspace kernelSock casDir orchBin as
   let tierArgs : List Bytes :=
     if serviceTier.isEmpty then [] else kv (utf8Bytes "service_tier") serviceTier
   let oracleArgs : List Bytes :=
-    if refOracleBin.isEmpty then [] else kv (utf8Bytes "mcp_servers.lojita_sys.env.LOJITA_REF_ORACLE_BIN") refOracleBin
+    (if refOracleBin.isEmpty then [] else kv (utf8Bytes "mcp_servers.lojita_sys.env.LOJITA_REF_ORACLE_BIN") refOracleBin) ++
+    (if taskImage.isEmpty then [] else kv (utf8Bytes "mcp_servers.lojita_sys.env.LOJITA_TASK_IMAGE") taskImage)
   let ckptArgs : List Bytes :=
     (if ckptSock.isEmpty then [] else kv (utf8Bytes "mcp_servers.lojita_sys.env.LOJITA_CHECKPOINT_SOCK") ckptSock) ++
     (if reportKey.isEmpty then [] else kv (utf8Bytes "mcp_servers.lojita_sys.env.LOJITA_CHECKPOINT_REPORT_KEY") reportKey)
@@ -235,13 +236,13 @@ private def closureMcpConfigArgs (nodeDir workspace kernelSock casDir orchBin as
 
 private def buildCodexArgv (nodeDir workspace kernelSock casDir orchBin asmBin
     closureHash roleId roleDir codexHome reasoningEffort serviceTier cleanCatPath refOracleBin
-    ckptSock reportKey mode sessionRef model lastMsgPath : Bytes) : List Bytes :=
+    taskImage ckptSock reportKey mode sessionRef model lastMsgPath : Bytes) : List Bytes :=
   let prog := utf8Bytes "codex"
   let modelArgs : List Bytes :=
     if model.isEmpty then [] else [utf8Bytes "-m", model]
   let mcpArgs := closureMcpConfigArgs nodeDir workspace kernelSock casDir orchBin asmBin
     closureHash roleId roleDir codexHome reasoningEffort serviceTier cleanCatPath refOracleBin
-    ckptSock reportKey
+    taskImage ckptSock reportKey
   if mode == utf8Bytes "resume" && !sessionRef.isEmpty then
     [prog, utf8Bytes "exec", utf8Bytes "resume",
      utf8Bytes "--ignore-user-config", utf8Bytes "--ignore-rules",
@@ -286,14 +287,22 @@ private def waitCodexOrParentDeathMachine (cfd : Fd) :=
   ).bind fun codexExited =>
     PosixMachine.ofFree (A := Except Bytes Nat) do
       if !codexExited then
-        let _ ← FreeSys.call (PolyOp.mutate (.signalChild cfd 9 false)).toSys hProc
-        pure ()
-      let reapRes : Ret (Option ChildReap) ←
-        FreeSys.call (PolyOp.observe (.childReap cfd false)).toSys hProc
-      let _ ← FreeSys.call (PolyOp.release (.fd cfd)).toSys hIo
-      if !codexExited then
+        -- Parent disconnected (`fd 3` HUP): send SIGTERM for graceful shutdown, then -SIGKILL whole pgrp (codex + mcp-server) so 0 orphans survive!
+        let _ ← FreeSys.call (PolyOp.mutate (.signalChild cfd 15 false)).toSys hProc
+        let _ ← FreeSys.call (PolyOp.await (.poll [{ fd := cfd, events := 1 }] (some 400) false)).toSys hIo
+        let rTry : Ret (Option ChildReap) ← FreeSys.call (PolyOp.observe (.childReap cfd true)).toSys hProc
+        match rTry with
+        | .ok (some _) => pure ()
+        | _ =>
+          let _ ← FreeSys.call (PolyOp.mutate (.signalChild cfd 9 true)).toSys hProc
+          let _ ← FreeSys.call (PolyOp.observe (.childReap cfd false)).toSys hProc
+          pure ()
+        let _ ← FreeSys.call (PolyOp.release (.fd cfd)).toSys hIo
         return .error (utf8Bytes "PARENT_DISCONNECTED")
       else
+        let reapRes : Ret (Option ChildReap) ←
+          FreeSys.call (PolyOp.observe (.childReap cfd false)).toSys hProc
+        let _ ← FreeSys.call (PolyOp.release (.fd cfd)).toSys hIo
         match reapRes with
         | .ok (some cr) =>
           match cr.status with
@@ -374,6 +383,7 @@ def app :=
     let orchBin     := envGet env "LOJITA_ORCH_BIN"
     let asmBin      := envGet env "LOJITA_ASSEMBLER_BIN"
     let refOracle   := envGet env "LOJITA_REF_ORACLE_BIN"
+    let taskImage   := envGet env "LOJITA_TASK_IMAGE"
     let ckptSock    := envGet env "LOJITA_CHECKPOINT_SOCK"
     let reportKey   := envGet env "LOJITA_CHECKPOINT_REPORT_KEY"
     let roleDir     := joinPath (joinPath closureDir (utf8Bytes "roles")) roleId
@@ -439,7 +449,7 @@ def app :=
                                                 | _      => return []
                                       prepCat.bind fun effCatPath =>
                                         let argv := buildCodexArgv nodeDir workspace kernelSock casDir orchBin asmBin
-                                          closureHash roleId roleDir codexHome effort serviceTier effCatPath refOracle ckptSock reportKey mode prevSes model lastMsgPath
+                                          closureHash roleId roleDir codexHome effort serviceTier effCatPath refOracle taskImage ckptSock reportKey mode prevSes model lastMsgPath
                                         (runCodexChildMachine nodeDir tmpPrompt jsonlPath errPath argv).bind fun runRes =>
                                           eitherMachine <|
                                             match runRes with

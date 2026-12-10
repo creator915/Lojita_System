@@ -62,6 +62,10 @@ verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${CL1} 
 set CH1 LojitaSys/Chassis/JsonRpc.lean
 set CH2 LojitaSys/Chassis/LedgerSpec.lean
 set CH3 LojitaSys/Chassis/LedgerProofs.lean
+set CH3B LojitaSys/Chassis/ProtocolSpec.lean
+set CH3C LojitaSys/Chassis/ProtocolProofs.lean
+set CH3D LojitaSys/Chassis/ProtocolModelCheck.lean
+set CH3E LojitaSys/Chassis/BoundedIo.lean
 set CH4 LojitaSys/Chassis/CheckpointServer.lean
 set CH5 LojitaSys/Chassis/McpLoop.lean
 set CH6 LojitaSys/Chassis/OrchEngine.lean
@@ -70,23 +74,30 @@ set CH8 LojitaSys/Chassis/CodexAdapterMain.lean
 set CH9 LojitaSys/Chassis/MockAdapterMain.lean
 set CH10 LojitaSys/Chassis/AsyncJobs.lean
 
-echo === [LojitaSys Build] 4. Verify L3 Chassis (10 modules) ===
+echo === [LojitaSys Build] 4. Verify L3 Chassis (14 modules, incl. Formal Deadlock Proofs) ===
 verify ${CH1}
 verify --dep ${O1} --dep ${O2} ${CH2}
 verify --dep ${O1} --dep ${O2} --dep ${CH2} ${CH3}
-verify --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} ${CH4}
-verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${CP1} --dep ${CH1} ${CH5}
-verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH4} --dep ${CH5} ${CH6}
-verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CH7}
-verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CH8}
-verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CH9}
-verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CH10}
+verify --dep ${O1} --dep ${O2} ${CH3B}
+verify --dep ${O1} --dep ${O2} --dep ${CH3B} ${CH3C}
+verify --dep ${O1} --dep ${O2} --dep ${CH3B} ${CH3D}
+verify --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${CH3B} ${CH3E}
+verify --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${CH3B} --dep ${CH3E} ${CH4}
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CP1} --dep ${CH1} --dep ${CH3B} --dep ${CH3E} ${CH5}
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} ${CH6}
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CH7}
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CH8}
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CH9}
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CH10}
 
 # L4: Catalog & Profiles
 set CT1 LojitaSys/Catalog/PerceptionTools.lean
 set CT2 LojitaSys/Catalog/SrcEditTools.lean
 set CT3 LojitaSys/Catalog/RefereeTools.lean
 set CT4 LojitaSys/Catalog/WorkbenchTools.lean
+set CT4B LojitaSys/Catalog/WorkdirIo.lean
+set CT4C LojitaSys/Catalog/ProbeInitMain.lean
+set CT4D LojitaSys/Catalog/ExtRefOracleTool.lean
 set CT5 LojitaSys/Catalog/DeliverableTools.lean
 set CT6 LojitaSys/Catalog/FractalOrchTools.lean
 set CT7 LojitaSys/Catalog/ExtGitInspectTool.lean
@@ -94,13 +105,16 @@ set PR1 LojitaSys/Catalog/Profiles/PureMathProfile.lean
 set PR2 LojitaSys/Catalog/Profiles/ComputableSysProfile.lean
 set PR3 LojitaSys/Catalog/Profiles/SelfBootstrapProfile.lean
 
-echo === [LojitaSys Build] 5. Verify L4 Catalog & Profiles (10 modules) ===
+echo === [LojitaSys Build] 5. Verify L4 Catalog & Profiles (13 modules) ===
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${S4} --dep ${CP1} ${CT1}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${S4} --dep ${CP1} ${CT2}
-verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${S4} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CT3}
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${S4} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CT3}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${S4} --dep ${S5} --dep ${CP1} ${CT4}
-verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${S4} --dep ${CP1} ${CT5}
-verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${S4} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH4} --dep ${CH5} --dep ${CH6} --dep ${CH10} ${CT6}
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${CL1} --dep ${CP1} --dep ${CH1} --dep ${CH3B} --dep ${CH3E} ${CT4B}
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${CL1} --dep ${CP1} --dep ${CH1} --dep ${CH3B} --dep ${CH3E} --dep ${CT4B} ${CT4C}
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${CL1} --dep ${CP1} --dep ${CH1} --dep ${CH3B} --dep ${CH3E} --dep ${CT4B} ${CT4D}
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${S4} --dep ${CL1} --dep ${CP1} --dep ${CH1} --dep ${CH3B} --dep ${CH3E} --dep ${CT4B} ${CT5}
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${S4} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} --dep ${CH10} ${CT6}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${CP1} ${CT7}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CP1} --dep ${CP2} ${PR1}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CP1} --dep ${CP2} --dep ${PR1} ${PR2}
@@ -119,19 +133,19 @@ copy-exec .lojita/build-assembler.new .lojita/build-assembler
 rm-tree .lojita/build-assembler.new
 
 rm-tree .lojita/lojita-sys-orch.new
-build-exe --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CH7} LojitaSys.Chassis.OrchMain.app .lojita/lojita-sys-orch.new
+build-exe --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CH7} LojitaSys.Chassis.OrchMain.app .lojita/lojita-sys-orch.new
 rm-tree .lojita/lojita-sys-orch
 copy-exec .lojita/lojita-sys-orch.new .lojita/lojita-sys-orch
 rm-tree .lojita/lojita-sys-orch.new
 
 rm-tree .lojita/adapter-codex.new
-build-exe --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CH8} LojitaSys.Chassis.CodexAdapterMain.app .lojita/adapter-codex.new
+build-exe --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CH8} LojitaSys.Chassis.CodexAdapterMain.app .lojita/adapter-codex.new
 rm-tree .lojita/adapter-codex
 copy-exec .lojita/adapter-codex.new .lojita/adapter-codex
 rm-tree .lojita/adapter-codex.new
 
 rm-tree .lojita/adapter-mock.new
-build-exe --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CH9} LojitaSys.Chassis.MockAdapterMain.app .lojita/adapter-mock.new
+build-exe --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CH9} LojitaSys.Chassis.MockAdapterMain.app .lojita/adapter-mock.new
 rm-tree .lojita/adapter-mock
 copy-exec .lojita/adapter-mock.new .lojita/adapter-mock
 rm-tree .lojita/adapter-mock.new

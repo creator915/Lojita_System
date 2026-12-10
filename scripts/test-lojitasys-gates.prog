@@ -23,6 +23,10 @@ set CP1 LojitaSys/Component/Spec.lean
 set CH1 LojitaSys/Chassis/JsonRpc.lean
 set CH2 LojitaSys/Chassis/LedgerSpec.lean
 set CH3 LojitaSys/Chassis/LedgerProofs.lean
+set CH3B LojitaSys/Chassis/ProtocolSpec.lean
+set CH3C LojitaSys/Chassis/ProtocolProofs.lean
+set CH3D LojitaSys/Chassis/ProtocolModelCheck.lean
+set CH3E LojitaSys/Chassis/BoundedIo.lean
 set CH4 LojitaSys/Chassis/CheckpointServer.lean
 set CH5 LojitaSys/Chassis/McpLoop.lean
 set CH6 LojitaSys/Chassis/OrchEngine.lean
@@ -41,7 +45,7 @@ run-exe --expect-rc 0 .lojita/verifier-audit git-diff --stat
 
 echo === [LojitaSys Gates] 2. Build Pure Ownership Gate Suite Driver ELF ===
 rm-tree .lojita/lojita-sys-gates
-build-exe --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH4} --dep ${CH5} --dep ${CH6} --dep scripts/LojitaSysGatesBase.lean scripts/LojitaSysGatesMain.lean Gen.LojitaSysGatesMain.app .lojita/lojita-sys-gates
+build-exe --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} --dep scripts/LojitaSysGatesBase.lean scripts/LojitaSysGatesMain.lean Gen.LojitaSysGatesMain.app .lojita/lojita-sys-gates
 
 echo === [LojitaSys Gates] 3. Verify All 3 Reference Closures & Slim ELF Sizes (<15 MB) ===
 run-exe --expect-rc 0 --expect-substr "STAT_CLOSURES_PASS" .lojita/lojita-sys-gates stat-closures
