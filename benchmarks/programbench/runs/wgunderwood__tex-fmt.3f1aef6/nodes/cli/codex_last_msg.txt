@@ -1,0 +1,11 @@
+Verified `src/Tex/Cli.lean`, implementing `Tex.Cli.parse` and `Tex.Cli.showOptions`. The parser preserves raw filenames and duplicates. Help, version, option displays, and error diagnostics were differentially tested against the reference.
+
+Checkpoint accepted. ModSeal: `a84add47a4ebc79dfcbb82f0213bc3ce6b8dbb41f05de75c1707e4a72f3bc486`.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Tex/Cli.lean
+WITNESS=Tex.Cli.parse
+LOJITA_RESULT_END

@@ -3,3 +3,4 @@
 {"iid":"wfxr__csview.8ac4de0","tier":0,"status":"DONE","score_pct":"99.1","passed":345,"total":348,"solve_sec":1249,"eval_sec":44,"error_code":"","note":"main=CsView.Main mods=9"}
 {"iid":"psampaz__go-mod-outdated.bb79367","tier":1,"status":"DONE","score_pct":"97.6","passed":334,"total":342,"solve_sec":1259,"eval_sec":120,"error_code":"","note":"main=Outdated.Main mods=12"}
 {"iid":"wfxr__code-minimap.0ddeea5","tier":1,"status":"DONE","score_pct":"99.4","passed":367,"total":369,"solve_sec":1289,"eval_sec":43,"error_code":"","note":"main=Minimap.Main mods=10"}
+{"iid":"wgunderwood__tex-fmt.3f1aef6","tier":1,"status":"DONE","score_pct":"99.7","passed":494,"total":495,"solve_sec":1283,"eval_sec":58,"error_code":"","note":"main=Tex.Main mods=13"}

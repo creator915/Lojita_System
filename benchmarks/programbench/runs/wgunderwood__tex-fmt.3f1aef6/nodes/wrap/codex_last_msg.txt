@@ -1,0 +1,13 @@
+Implemented and verified `Tex.Wrap.step` in `src/Tex/Wrap.lean`. All 355 differential checks passed. `Tex.Wrap.pieces_smaller` proves that both pieces shrink on every split, so rewrapping cannot cycle.
+
+Malformed inline-code spans are left intact rather than reproducing the reference panic. The verified checkpoint was sent.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Tex/Wrap.lean
+WITNESS=Tex.Wrap.step
+LOJITA_RESULT_END
+```

@@ -1,0 +1,9 @@
+Verified `src/Tex/Paths.lean`, exporting `Tex.Paths.resolve` and `Tex.Paths.valid`. Closed POSIX simulations checked path normalization, recursive discovery, nested ignore rules, symlink-cycle avoidance, and the trace-directory flag. All runs finished with no open descriptors. The parent received the verified checkpoint.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Tex/Paths.lean
+WITNESS=Tex.Paths.resolve
+LOJITA_RESULT_END

@@ -1,0 +1,25 @@
+Implemented and kernel-verified the formatter in pure Lean 4. The static ELF and its seal are staged at `.node/testbed/executable` and `.node/testbed/executable.seal`.
+
+The final build passed all 402 differential cases, covering formatting, diagnostics, configuration, recursive discovery, and CLI output. Separate file tests confirmed that `--check` preserves input and `--fail-on-change` rewrites it and returns status 1 when appropriate.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Tex/Main.lean
+WITNESS=
+DEP=src/Tex/Types.lean
+DEP=src/Tex/Docs.lean
+DEP=src/Tex/Runtime.lean
+DEP=src/Tex/Settings.lean
+DEP=src/Tex/Service.lean
+DEP=src/Tex/Dispatch.lean
+DEP=src/Tex/Cli.lean
+DEP=src/Tex/Config.lean
+DEP=src/Tex/Paths.lean
+DEP=src/Tex/LayoutLex.lean
+DEP=src/Tex/Layout.lean
+DEP=src/Tex/Wrap.lean
+LOJITA_RESULT_END
+```

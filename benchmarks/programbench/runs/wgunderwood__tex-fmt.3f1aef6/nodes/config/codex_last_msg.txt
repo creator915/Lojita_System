@@ -1,0 +1,11 @@
+Implemented and verified `Tex.Config.apply` in `src/Tex/Config.lean`. All 49 closed-evaluation checks passed, and the checkpoint was sent.
+
+The unprobed `wrapmin` cutoff is set to 10: when omitted, it equals `wraplen` through 10 and `wraplen - 10` above 10.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Tex/Config.lean
+WITNESS=Tex.Config.apply
+LOJITA_RESULT_END

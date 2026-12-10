@@ -1,0 +1,12 @@
+Implemented and kernel-verified `Tex.Layout.format`. Across 115 randomized no-wrap cases, formatted output and diagnostics matched the reference exactly. Nested wrapping tests also passed, along with stress tests covering 48,000 lines and 8,000 commands on one line. Final checkpoint sent.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Tex/Layout.lean
+DEP=src/Tex/LayoutLex.lean
+WITNESS=Tex.Layout.format
+LOJITA_RESULT_END
+```

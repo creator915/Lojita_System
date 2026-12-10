@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **5**
+- Completed records: **6**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -9,3 +9,4 @@
 | `wfxr__csview.8ac4de0` | T0 | DONE | 99.1% (345/348) | 1249s / 44s |  |
 | `psampaz__go-mod-outdated.bb79367` | T1 | DONE | 97.6% (334/342) | 1259s / 120s |  |
 | `wfxr__code-minimap.0ddeea5` | T1 | DONE | 99.4% (367/369) | 1289s / 43s |  |
+| `wgunderwood__tex-fmt.3f1aef6` | T1 | DONE | 99.7% (494/495) | 1283s / 58s |  |
