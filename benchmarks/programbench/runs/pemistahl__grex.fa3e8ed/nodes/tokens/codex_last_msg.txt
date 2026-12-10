@@ -1,0 +1,9 @@
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Grex/Tokens.lean
+WITNESS=Grex.Tokens.tokenize
+DEP=src/Grex/Types.lean
+DEP=src/Grex/TokenUnicode.lean
+LOJITA_RESULT_END

@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 11 files:   0%|          | 0/11 [00:00<?, ?it/s][AFetching 11 files: 100%|██████████| 11/11 [00:00<00:00, 2844.12it/s]
+Evaluating: 100%|█████████████████████████████████████████████████████| 1/1 [01:00<00:00, 60.71s/it]                                                                                                    
+             Evaluation Summary              
+ Instance                 Score  Comment     
+ pemistahl__grex.fa3e8ed    100  1312 tests  
+ Average                    100  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

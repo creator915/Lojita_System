@@ -1,0 +1,151 @@
+# ProgramBench Cleanroom Task: `pemistahl__grex.fa3e8ed`
+
+Build a complete, from-scratch cleanroom implementation of `pemistahl__grex.fa3e8ed` in **pure Lean 4 `Ownership` / `LojitaCtx.Posix.PolyOp`** (`PosixMachine CoreCaps _ UInt32`), verified via `lojita_verify_mod` and compiled into a standalone static Linux ELF via `lojita_seal_deliverable` (staged at `.node/testbed/executable` with its `.seal`).
+
+## Cleanroom Reference Material (Read-Only)
+- `spec/docs/README.md`
+- `spec/docs/LICENSE`
+- **Execute-only black-box oracle (`lojita_probe_ref_oracle`)**: Wraps the compiled reference binary. Treat it strictly as a black-box behavioral oracle — probe it liberally across flags, stdin/files, edge cases, malformed inputs, stdout, stderr, and exit codes to discover exact behavior.
+
+## Reference CLI `--help` Snapshot (from black-box oracle)
+```text
+grex 1.4.6
+© 2019-today Peter M. Stahl <pemistahl@gmail.com>
+Licensed under the Apache License, Version 2.0
+Downloadable from https://crates.io/crates/grex
+Source code at https://github.com/pemistahl/grex
+
+grex generates regular expressions from user-provided test cases.
+
+Usage: grex [OPTIONS] {INPUT...|--file <FILE>}
+
+Input:
+  [INPUT]...
+          One or more test cases separated by blank space
+          
+          Use a hyphen `-` to read test cases from standard input.
+          
+          Conflicts with --file.
+
+  -f, --file <FILE>
+          Reads test cases on separate lines from a file.
+          
+          Lines may be ended with either a newline `\n` or a carriage return with a line feed
+          `\r\n`. The final line ending is optional.
+          
+          Use a hyphen `-` to read the filename from standard input.
+          
+          Conflicts with INPUT...
+
+Digit Options:
+  -d, --digits
+          Converts any Unicode decimal digit to \d.
+          
+          Takes precedence over --words if both are set. Decimal digits are converted to \d,
+          remaining word characters to \w.
+          
+          Takes precedence over --non-spaces if both are set. Decimal digits are converted to \d,
+          remaining non-space characters to \S.
+
+  -D, --non-digits
+          Converts any character which is not a Unicode decimal digit to \D.
+          
+          Takes precedence over --non-words if both are set. Non-digits which are also non-word
+          characters are converted to \D.
+          
+          Takes precedence over --non-spaces if both are set. Non-digits which are also non-space
+          characters are converted to \D.
+
+Whitespace Options:
+  -s, --spaces
+          Converts any Unicode whitespace character to \s.
+          
+          Takes precedence over --non-digits if both are set. Whitespace is converted to \s,
+          remaining non-digits to \D.
+          
+          Takes precedence over --non-words if both are set. Whitespace is converted to \s,
+          remaining non-word characters to \W.
+
+  -S, --non-spaces
+          Converts any character which is not a Unicode whitespace character to \S
+
+Word Options:
+  -w, --words
+          Converts any Unicode word character to \w.
+          
+          Takes precedence over --non-digits if both are set. Word characters are converted to \w,
+          remaining non-digits to \D.
+          
+          Takes precedence over --non-spaces if both are set. Word characters are converted to \w,
+          remaining non-whitespace to \S.
+
+  -W, --non-words
+          Converts any character which is not a Unicode word character to \W.
+          
+          Takes precedence over --non-spaces if both are set. Non-word characters which are also
+          non-whitespace are converted to \W.
+
+Escaping Options:
+  -e, --escape
+          Replaces all non-ASCII characters with unicode escape sequences
+
+      --with-surrogates
+          Converts astral code points to surrogate pairs if --escape is set
+
+Repetition Options:
+  -r, --repetitions
+          Detects repeated non-overlapping substrings and converts them to {min,max} quantifier
+          notation
+
+      --min-repetitions <QUANTITY>
+          Specifies the minimum quantity of substring repetitions to be converted if --repetitions
+          is set
+          
+          [default: 1]
+
+      --min-substring-length <LENGTH>
+          Specifies the minimum length a repeated substring must have in order to be converted if
+          --repetitions is set
+          
+          [default: 1]
+
+Anchor Options:
+      --no-start-anchor
+          Removes the caret anchor `^` from the resulting regular expression.
+          
+          By default, the caret anchor is added to every generated regular expression which
+          guarantees that the expression matches the test cases given as input only at the start of
+          a string.
+          
+          This flag removes the anchor, thereby allowing to match the test cases also when they do
+    
+```
+
+## Engineering & Architectural Requirements
+1. **100% Pure Lean 4 `Ownership` / Frozen POSIX IO** (zero `sorry`, zero `partial`, zero `unsafe`, zero `IO.*`, zero shell):
+   - Inspect `LojitaCtx/Posix/PolyOp.lean`, `LojitaCtx/Io/Buf.lean`, `LojitaCtx/Io/FsLib.lean`, and `Ownership/PosixFunctor.lean` via `lojita_read_file` as needed.
+   - **Important `lojita-kerneld` Lean 4 tip**: On nested/mutually recursive AST inductive types, attach `deriving Inhabited` and do NOT attach `deriving BEq` (Lean's auto-derived `BEq` on nested inductives emits `._unsafe_rec`, which `lojita-kerneld` rejects as `UNSAFE_VIOLATION`). Write explicit structural equality functions instead.
+   - Keep all deliverable modules under `src/` free of `Mathlib.*` so `lojita_seal_deliverable` links a slim (`~7-9 MB`) static Linux ELF quickly.
+   - Put all modules in a clean namespace under `src/<Pkg>/...` (for example `src/App/Types.lean`, ..., `src/App/Main.lean` exporting `def app := ... : PosixMachine CoreCaps _ UInt32`).
+   - **Do NOT create `src/Main.lean`**: the submission packager generates `src/Main.lean` wrapping your `<Pkg>.Main.app` automatically.
+
+2. **Parallel Fractal Decomposition & Milestone Checkpoints**:
+   - Once shared core types verify, use `lojita_node_spawn` + `lojita_node_wait` / `lojita_node_poll` to fan out independent modules concurrently across `nodes/<submod>` (`leaf_closed` or `leaf_workbench`).
+   - Push periodic progress milestones via `lojita_report_checkpoint` whenever a major module verifies or a differential test milestone passes.
+
+3. **Build Early, Seal, & Differentially Verify**:
+   - Build and seal `.node/testbed/executable` via `lojita_seal_deliverable(mainFile="src/<Pkg>/Main.lean", entry="<Pkg>.Main.app", outRel="executable", deps=[...])`.
+   - Run thorough differential tests comparing `lojita_test_sealed_exe` against `lojita_probe_ref_oracle` on normal, boundary, error, and flag-combination cases until stdout, stderr, and exit codes match faithfully.
+
+4. **Mandatory Final Output Receipt**:
+   - List every local `src/...` dependency module in topological order as `DEP=...`, and set `FILE=src/<Pkg>/Main.lean`:
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/<Pkg>/Main.lean
+WITNESS=
+DEP=src/<Pkg>/Types.lean
+LOJITA_RESULT_END
+```

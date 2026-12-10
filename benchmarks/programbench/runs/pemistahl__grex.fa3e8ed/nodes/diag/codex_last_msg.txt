@@ -1,0 +1,13 @@
+Implemented `Grex.Diagnostics.syntaxPanic?` in `src/Grex/Diagnostics.lean`. The module passed kernel verification, and all 12 supplied panic bodies matched byte-for-byte. Additional tests confirmed that either anchor suppresses the panic and that literal surrogate-lookalikes do not trigger it.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Grex/Diagnostics.lean
+WITNESS=Grex.Diagnostics.syntaxPanic?
+DEP=src/Grex/Types.lean
+DEP=src/Grex/Render.lean
+LOJITA_RESULT_END
+```

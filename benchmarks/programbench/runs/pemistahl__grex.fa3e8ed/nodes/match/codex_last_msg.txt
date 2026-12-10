@@ -1,0 +1,13 @@
+Implemented and kernel-verified `Grex.Match.oneMatch`. Copy only `src/Grex/Match.lean`; the ASCII `TokenUnicode` harness is leaf-only.
+
+All 38 named tests passed, with zero mismatches in 7,006 comparisons against a backtracking reference. `(b|baa)` on `"baab"` returns `false` because it finds two matches. Optional epsilon returns `true` on `""` and `false` on `"x"`.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Grex/Match.lean
+WITNESS=Grex.Match.oneMatch
+DEP=src/Grex/Types.lean
+DEP=src/Grex/TokenUnicode.lean
+LOJITA_RESULT_END

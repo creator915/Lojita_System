@@ -1,0 +1,8 @@
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Grex/Render.lean
+DEP=src/Grex/Types.lean
+WITNESS=Grex.Render.render
+LOJITA_RESULT_END

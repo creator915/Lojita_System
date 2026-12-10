@@ -1,0 +1,10 @@
+Updated `Grex.Types` and kernel-verified `Grex.Algebra.concat` and `Grex.Algebra.union`. All 1,024 ASCII test operations matched the supplied JavaScript model’s ASTs, and all 27 targeted regression cases passed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Grex/Algebra.lean
+WITNESS=Grex.Algebra.union
+DEP=src/Grex/Types.lean
+LOJITA_RESULT_END

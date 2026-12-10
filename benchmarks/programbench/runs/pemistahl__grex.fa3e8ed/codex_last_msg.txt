@@ -1,0 +1,25 @@
+Implemented and kernel-verified `Grex.Main.app` in pure Lean 4. The sealed static ELF is staged at `.node/testbed/executable`.
+
+The final binary matched the oracle on 900 regex-generation cases, 28 CLI and error-handling cases, and two 1,200-line file tests. A known difference remains: for `-r --no-anchors c aacc aaacc`, the implementation emits a repetition range where the reference emits two equivalent alternatives. Full Rust panic backtraces are also not reproduced.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Grex/Main.lean
+WITNESS=
+DEP=src/Grex/Types.lean
+DEP=src/Grex/TokenUnicode.lean
+DEP=src/Grex/Tokens.lean
+DEP=src/Grex/Repeat.lean
+DEP=src/Grex/Automaton.lean
+DEP=src/Grex/Ranges.lean
+DEP=src/Grex/Algebra.lean
+DEP=src/Grex/Render.lean
+DEP=src/Grex/Match.lean
+DEP=src/Grex/Diagnostics.lean
+DEP=src/Grex/Generate.lean
+DEP=src/Grex/Cli.lean
+DEP=src/Grex/HelpEnv.lean
+DEP=src/Grex/Stream.lean
+LOJITA_RESULT_END

@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **37**
+- Completed records: **38**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -41,3 +41,4 @@
 | `nikoladucak__caps-log.2cf2d1e` | T1 | FAILED | 0.0% (0/0) | 1404s / 1800s | EVAL_NO_JSON_RC_124 |
 | `esubaalew__run.0fb9dec` | T1 | DONE | 74.4% (1122/1507) | 1597s / 1420s |  |
 | `sigoden__argc.04a08f1` | T1 | DONE | 88.7% (1251/1410) | 2259s / 105s |  |
+| `pemistahl__grex.fa3e8ed` | T1 | DONE | 99.9% (1517/1518) | 2694s / 61s |  |
