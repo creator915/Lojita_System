@@ -1,0 +1,13 @@
+Import only `src/Sd/Atom.lean`, using the parent’s existing `Sd.Types` and `Sd.Unicode`. The revised module verified, all 122 closed regression checks passed, and the parent checkpoint was sent.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Sd/Atom.lean
+WITNESS=Sd.Atom.bracket
+DEP=src/Sd/Types.lean
+DEP=src/Sd/Unicode.lean
+LOJITA_RESULT_END
+```

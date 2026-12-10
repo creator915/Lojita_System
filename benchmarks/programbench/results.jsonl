@@ -17,3 +17,4 @@
 {"iid":"sitkevij__hex.61ae69b","tier":1,"status":"DONE","score_pct":"98.5","passed":864,"total":877,"solve_sec":1005,"eval_sec":57,"error_code":"","note":"main=Hx.Main mods=9"}
 {"iid":"shashwatah__jot.a92aad8","tier":1,"status":"DONE","score_pct":"82.0","passed":694,"total":846,"solve_sec":1390,"eval_sec":140,"error_code":"","note":"main=Jot.Main mods=10"}
 {"iid":"sclevine__yj.8016400","tier":1,"status":"DONE","score_pct":"99.2","passed":819,"total":825,"solve_sec":1975,"eval_sec":65,"error_code":"","note":"main=Yj.Main mods=26"}
+{"iid":"chmln__sd.87d1ba5","tier":1,"status":"DONE","score_pct":"99.1","passed":862,"total":869,"solve_sec":2004,"eval_sec":65,"error_code":"","note":"main=Sd.Main mods=12"}

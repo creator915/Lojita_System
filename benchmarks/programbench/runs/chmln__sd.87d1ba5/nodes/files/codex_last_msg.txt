@@ -1,0 +1,13 @@
+Implemented and kernel-verified `Sd.Files.run` and `Sd.Files.emit` in `src/Sd/Files.lean`. Both preserve raw bytes. Multi-file preview banners retain the supplied path spelling.
+
+File edits prevalidate all paths, follow symlinks, preserve hard links and ordinary mode bits, and skip writes when content is unchanged. Rollback after a partial write is best-effort, not crash-atomic.
+
+All 19 in-memory regression tests passed. No host files were modified during testing.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Sd/Files.lean
+WITNESS=Sd.Files.run
+LOJITA_RESULT_END

@@ -1,0 +1,10 @@
+Implemented and kernel-verified `Sd.Cli.parse`. All 33 supplied cases matched at the parser boundary, and 26 additional edge cases passed. The parent received the final source paths and verification seal.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Sd/Cli.lean
+WITNESS=Sd.Cli.parse
+DEP=src/Sd/Types.lean
+LOJITA_RESULT_END

@@ -1,0 +1,26 @@
+Built and verified `Sd.Main.app` in pure Lean 4. The sealed static ELF is staged at `.node/testbed/executable`.
+
+The final build matched the oracle’s stdout, stderr, and exit status on **1,406 differential cases**. A separate filesystem test passed for binary edits across read chunks, symlink handling, permission preservation, and truncation.
+
+Two limits remain: the compiled-regex size cutoff is estimated, and interactive terminal styling was not verified.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Sd/Main.lean
+WITNESS=
+DEP=src/Sd/Types.lean
+DEP=src/Sd/UcdData.lean
+DEP=src/Sd/Unicode.lean
+DEP=src/Sd/Atom.lean
+DEP=src/Sd/Pattern.lean
+DEP=src/Sd/Matcher.lean
+DEP=src/Sd/Literal.lean
+DEP=src/Sd/Subst.lean
+DEP=src/Sd/Cli.lean
+DEP=src/Sd/Files.lean
+DEP=src/Sd/Driver.lean
+LOJITA_RESULT_END
+```

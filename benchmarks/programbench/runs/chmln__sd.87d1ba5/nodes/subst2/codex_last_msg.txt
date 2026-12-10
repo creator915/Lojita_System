@@ -1,0 +1,10 @@
+Implemented and kernel-verified `Sd.Subst.compile` and `Sd.Subst.render`. All 46 regression checks passed, including exact ambiguity diagnostics, fixed replacements, and byte-preserving capture rendering. The parent received the completion checkpoint.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Sd/Subst.lean
+DEP=src/Sd/Types.lean
+WITNESS=Sd.Subst.compile
+LOJITA_RESULT_END

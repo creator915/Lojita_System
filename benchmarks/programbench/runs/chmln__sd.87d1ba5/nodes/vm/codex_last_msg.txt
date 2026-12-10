@@ -1,0 +1,15 @@
+Implemented and kernel-verified `Sd.Matcher.findAll` in `src/Sd/Matcher.lean`. All 43 semantic checks and the 5,000-match stress test passed.
+
+The parent checkpoint was sent. Copy only `Matcher.lean`; verification used a local `Sd.Unicode` test double, not the parent’s Unicode implementation.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Sd/Matcher.lean
+WITNESS=Sd.Matcher.findAll
+DEP=src/Sd/Types.lean
+DEP=src/Sd/Unicode.lean
+LOJITA_RESULT_END
+```

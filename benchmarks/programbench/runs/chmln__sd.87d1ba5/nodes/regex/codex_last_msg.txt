@@ -1,0 +1,14 @@
+Implemented and kernel-verified `Sd.Pattern.compile` in `src/Sd/Pattern.lean`. All 30 diagnostic checks, 31 parser checks, and capture metadata and repeat-budget checks passed.
+
+The parent received the verified seal. Import only `Pattern.lean`; local verification used temporary `Atom` and `Unicode` fixtures. The repeat-size guard estimates compiled growth rather than exact backend allocation.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Sd/Pattern.lean
+WITNESS=Sd.Pattern.compile
+DEP=src/Sd/Types.lean
+DEP=src/Sd/Unicode.lean
+DEP=src/Sd/Atom.lean
+LOJITA_RESULT_END
