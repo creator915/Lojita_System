@@ -1,0 +1,13 @@
+Implemented and kernel-verified `CsView.Render.Stream`, `start`, and `feed`. Once the sample is complete, the stream emits available rows and retains only the layout and row count. The batch `render` API now uses one final `feed`.
+
+All 15,232 chunk/configuration tests matched the previous batch renderer, including intermediate output timing, empty records, EOF, and terminal errors. `CsView.Types` was unchanged.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/CsView/Render.lean
+WITNESS=
+DEP=src/CsView/Types.lean
+DEP=src/CsView/Width.lean
+LOJITA_RESULT_END

@@ -1,0 +1,11 @@
+Implemented and verified `CsView.Pager.openOutput` and `finishOutput`. Disabled or redirected output stays on stdout. On a TTY, the adapter selects `CSVIEW_PAGER`, then `PAGER`, then `less -FRSX`, and launches it without a shell in the caller’s process group. Setup failures fall back to stdout; cleanup closes the pipe writer before reaping the child.
+
+All 16 pure syscall-transcript checks passed. No external binary was run.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/CsView/Pager.lean
+WITNESS=CsView.Pager.openOutput
+LOJITA_RESULT_END

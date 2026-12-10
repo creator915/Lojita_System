@@ -1,0 +1,12 @@
+Implemented and kernel-verified `CsView.Csv.Decoder`, `start`, and `feed`. Each call emits only newly completed rows; the decoder retains the unfinished record and stream metadata, not prior rows. Batch `parse` uses the same scanner.
+
+All 40,670 differential cases matched the previous parser. Temporary test modules were removed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/CsView/Csv.lean
+WITNESS=
+DEP=src/CsView/Types.lean
+LOJITA_RESULT_END

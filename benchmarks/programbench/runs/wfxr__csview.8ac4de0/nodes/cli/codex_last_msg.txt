@@ -1,0 +1,12 @@
+Updated `CsView.Cli.parse` to recognize `--seq` as a hidden alias for `--number`, select the nearest Jaro suggestion above `0.70`, and match the contextual usage and error precedence shown in the fixtures.
+
+The module verified and passed all 39 new fixtures, all 48 original fixtures, and 11 additional checks.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/CsView/Cli.lean
+WITNESS=
+DEP=src/CsView/Types.lean
+LOJITA_RESULT_END

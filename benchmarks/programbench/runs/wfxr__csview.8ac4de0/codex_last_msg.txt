@@ -1,0 +1,19 @@
+Implemented and verified `CsView.Main.app` in pure Lean 4. The sealed static executable is staged at `.node/testbed/executable`.
+
+All 1,003 final differential cases matched the oracle on stdout, stderr, and exit status. Interactive paging was checked with simulated POSIX calls, not a live terminal.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/CsView/Main.lean
+WITNESS=
+DEP=src/CsView/Types.lean
+DEP=src/CsView/UnicodeData.lean
+DEP=src/CsView/Width.lean
+DEP=src/CsView/Cli.lean
+DEP=src/CsView/Csv.lean
+DEP=src/CsView/Render.lean
+DEP=src/CsView/Pager.lean
+DEP=src/CsView/Runtime.lean
+LOJITA_RESULT_END
