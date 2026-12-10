@@ -1,0 +1,12 @@
+Implemented and kernel-verified `Sloth.Raster.render`. Differential tests covered rotations, shading thresholds, depth ties, overlapping meshes, and zero-size panics. The shared `Sloth.Types` is the only dependency.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Sloth/Raster.lean
+WITNESS=Sloth.Raster.render
+DEP=src/Sloth/Types.lean
+LOJITA_RESULT_END
+```

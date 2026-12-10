@@ -1,0 +1,10 @@
+`Sloth.Terminal.run` is implemented and kernel-verified. Arrow keys rotate, Space or `s` toggles spin, and `q`, Esc, or Ctrl-C exits. All eight simulation checks passed, including resize, terminal restoration after errors, and the exact headless stderr with exit code 1 and empty stdout.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Sloth/Terminal.lean
+DEP=src/Sloth/Types.lean
+WITNESS=Sloth.Terminal.run
+LOJITA_RESULT_END

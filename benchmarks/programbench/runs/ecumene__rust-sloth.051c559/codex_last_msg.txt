@@ -1,0 +1,23 @@
+Implemented and kernel-verified `Sloth.Main.app`. The sealed static ELF is staged at `.node/testbed/executable`.
+
+All 225 cases in the final differential run matched the oracle’s stdout, stderr, and exit status after normalizing panic PIDs. Interactive TTY behavior was tested against the POSIX model rather than a live reference terminal. The framebuffer is capped at 67,108,864 slots.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Sloth/Main.lean
+WITNESS=
+DEP=src/Sloth/Types.lean
+DEP=src/Sloth/Frames.lean
+DEP=src/Sloth/CLI.lean
+DEP=src/Sloth/DebugChars.lean
+DEP=src/Sloth/ModelText.lean
+DEP=src/Sloth/Mtl.lean
+DEP=src/Sloth/Obj.lean
+DEP=src/Sloth/Stl.lean
+DEP=src/Sloth/Model.lean
+DEP=src/Sloth/Terminal.lean
+DEP=src/Sloth/Driver.lean
+DEP=src/Sloth/Raster.lean
+LOJITA_RESULT_END

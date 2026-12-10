@@ -1,0 +1,10 @@
+Implemented and kernel-verified `Sloth.CLI.parse`. All 50 supplied help, version, and error cases matched byte for byte. Eight successful parse tests also passed, covering raw values, filename preservation, and root/image option separation.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Sloth/CLI.lean
+DEP=src/Sloth/Types.lean
+WITNESS=Sloth.CLI.parse
+LOJITA_RESULT_END

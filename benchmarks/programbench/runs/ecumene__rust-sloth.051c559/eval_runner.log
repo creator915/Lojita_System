@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 13 files:   0%|          | 0/13 [00:00<?, ?it/s][AFetching 13 files: 100%|██████████| 13/13 [00:00<00:00, 1956.23it/s]
+Evaluating: 100%|████████████████████████████████████████████████████| 1/1 [02:18<00:00, 138.99s/it]                                                                                                    
+               Evaluation Summary                
+ Instance                     Score  Comment     
+ ecumene__rust-sloth.051c559     96  380 tests   
+ Average                         96  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.
