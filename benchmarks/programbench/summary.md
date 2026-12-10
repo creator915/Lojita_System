@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **16**
+- Completed records: **17**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -20,3 +20,4 @@
 | `clog-tool__clog-cli.7066cba` | T1 | DONE | 89.7% (698/778) | 1717s / 100s |  |
 | `kyoh86__richgo.313114f` | T1 | DONE | 68.2% (537/787) | 1039s / 429s |  |
 | `bensadeh__tailspin.6278437` | T1 | DONE | 99.7% (783/785) | 1856s / 131s |  |
+| `sitkevij__hex.61ae69b` | T1 | DONE | 98.5% (864/877) | 1005s / 57s |  |

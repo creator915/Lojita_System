@@ -14,3 +14,4 @@
 {"iid":"clog-tool__clog-cli.7066cba","tier":1,"status":"DONE","score_pct":"89.7","passed":698,"total":778,"solve_sec":1717,"eval_sec":100,"error_code":"","note":"main=Clog.Main mods=10"}
 {"iid":"kyoh86__richgo.313114f","tier":1,"status":"DONE","score_pct":"68.2","passed":537,"total":787,"solve_sec":1039,"eval_sec":429,"error_code":"","note":"main=Richgo.Main mods=12"}
 {"iid":"bensadeh__tailspin.6278437","tier":1,"status":"DONE","score_pct":"99.7","passed":783,"total":785,"solve_sec":1856,"eval_sec":131,"error_code":"","note":"main=Spin.Main mods=21"}
+{"iid":"sitkevij__hex.61ae69b","tier":1,"status":"DONE","score_pct":"98.5","passed":864,"total":877,"solve_sec":1005,"eval_sec":57,"error_code":"","note":"main=Hx.Main mods=9"}

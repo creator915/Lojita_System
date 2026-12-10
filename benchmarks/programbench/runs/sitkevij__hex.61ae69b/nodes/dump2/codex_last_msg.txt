@@ -1,0 +1,10 @@
+Verified `Hx.Dump.render`, `row`, and `footer`. All 25 supplied probes matched exactly, and a colored-row test covered all 256 byte values. The complete `Hx.Dump` source was sent via checkpoint.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Hx/Dump.lean
+DEP=src/Hx/Types.lean
+WITNESS=
+LOJITA_RESULT_END

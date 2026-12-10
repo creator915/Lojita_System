@@ -1,0 +1,10 @@
+Verified `Hx.Cli.parse`, `inputBeforeError`, and `parseWithInput`. All 46 supplied cases matched at the parser boundary, and 20 additional edge cases passed. The verified source was sent through six checkpoint messages.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Hx/Cli.lean
+WITNESS=
+DEP=src/Hx/Types.lean
+LOJITA_RESULT_END

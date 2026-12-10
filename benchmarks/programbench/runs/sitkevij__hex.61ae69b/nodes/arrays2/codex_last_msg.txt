@@ -1,0 +1,12 @@
+Verified `Hx.Arrays.render` against all 28 supplied outputs. The streaming API matched those outputs at every pair of chunk boundaries, and all 256 byte literals formatted correctly. Sent the verified source via checkpoint.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Hx/Arrays.lean
+WITNESS=
+DEP=src/Hx/Types.lean
+LOJITA_RESULT_END
+```

@@ -1,0 +1,21 @@
+Implemented `hx` in pure Lean 4, verified `Hx.Main.app`, and sealed the static ELF at `.node/testbed/executable`.
+
+The final binary matched the oracle on 1,236 differential cases covering all output modes, all 256 byte values, multi-chunk reads, wave precision, and CLI errors. Comparisons ignored elapsed time and the process ID in one panic diagnostic.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Hx/Main.lean
+WITNESS=
+DEP=src/Hx/Types.lean
+DEP=src/Hx/Port.lean
+DEP=src/Hx/Wave.lean
+DEP=src/Hx/Stream.lean
+DEP=src/Hx/Dump.lean
+DEP=src/Hx/Arrays.lean
+DEP=src/Hx/CliText.lean
+DEP=src/Hx/Cli.lean
+LOJITA_RESULT_END
+```
