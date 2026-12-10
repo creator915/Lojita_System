@@ -488,11 +488,12 @@ private def runPipelineMachine (ws driverBin : Bytes) (opts : RunOpts) :=
                       triggerStopFree ws r
                       cur := { cur with stopped := true, stopReason := r }
                       spawnLog := spawnLog ++ b "[STOP_TRIGGERED] " ++ r ++ [10]
-                    else if memMB < 2048 then
-                      let r := b "CIRCUIT_BREAKER: LOW_MEM_MB=" ++ natToBytes memMB
+                    else if memMB < 4096 then
+                      let r := b "CIRCUIT_BREAKER: LOW_MEM_MB=" ++ natToBytes memMB ++ b " KILL_ACTIVE"
                       triggerStopFree ws r
-                      cur := { cur with stopped := true, stopReason := r }
-                      spawnLog := spawnLog ++ b "[STOP_TRIGGERED] " ++ r ++ [10]
+                      abortLiveListFree cur.solving
+                      cur := { cur with stopped := true, stopReason := r, solving := [] }
+                      spawnLog := spawnLog ++ b "[STOP_TRIGGERED_AND_ABORTED] " ++ r ++ [10]
                   -- B1. Always drain finishQueue (Stage 3+4) even when stopped so completed work is persisted & pushed!
                   if cur.finishing?.isNone then
                     match cur.finishQueue with

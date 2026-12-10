@@ -487,10 +487,13 @@ def triageSyntax (root : Syntax) : Except SyntaxViolation Unit := do
           throw (tabooViolation .wideDecidableEq stx
             s!"inductive has {numCtors} constructors with `deriving DecidableEq` (limit: {maxDecidableEqCtors})")
 
-    -- T6 & Security: `decide` tactic (`decide +native` is forbidden; heavy `by decide` is shunted)
+    -- T6 & Security: `decide` / `decide_cbv` tactics (`decide +native` is forbidden; heavy targets are shunted)
     if kind == ``Lean.Parser.Tactic.decide then
       if decideHasNativeConfig stx then
         throw (violation "forbiddenMetaprogramming" stx "decide +native")
+      if sawDecideTactic.isNone then
+        sawDecideTactic := some stx
+    else if kind == `Lean.Parser.Tactic.decide_cbv then
       if sawDecideTactic.isNone then
         sawDecideTactic := some stx
 
@@ -508,8 +511,12 @@ def triageSyntax (root : Syntax) : Except SyntaxViolation Unit := do
 
   if let some decStx := sawDecideTactic then
     if commandHasHeavyDecideTarget root then
-      throw (tabooViolation .heavyDecide decStx
-        "`by decide` used on String / ByteArray / Array / Posix.Machine or large literal (> 64 bytes/items)")
+      if decStx.getKind == `Lean.Parser.Tactic.decide_cbv then
+        throw (tabooViolation .cbvBlowup decStx
+          "`by decide_cbv` used on String / ByteArray / Array / Posix.Machine or large literal (> 64 bytes/items)")
+      else
+        throw (tabooViolation .heavyDecide decStx
+          "`by decide` used on String / ByteArray / Array / Posix.Machine or large literal (> 64 bytes/items)")
 
 /-! ### Module Envelope Parsing, Rendering, Serialization & Surface Morphisms -/
 

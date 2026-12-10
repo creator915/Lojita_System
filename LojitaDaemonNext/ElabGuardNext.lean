@@ -184,17 +184,22 @@ private def envMentionsWF (env : Environment) (currNs : Name) (cmd : Syntax) : B
           return true
   return false
 
+private def isCbvCommand (cmd : Syntax) : Bool :=
+  cmdHasTacticWord cmd "cbv" || cmdHasTacticWord cmd "decide_cbv"
+
 /-- Classify elaboration timeouts / recursion / memory faults into precise `TabooError` diagnostics. -/
 private def classifyElabFailure (env : Environment) (currNs : Name) (cmd : Syntax) (msg : String) : String :=
   let offset := (cmd.getPos?.getD 0).byteIdx
   let isHeartbeat := msg.contains "deterministic timeout" || msg.contains "heartbeats"
   let isDeepRec   := msg.contains "maximum recursion depth" || msg.contains "deep recursion"
   let isMem       := msg.contains "excessive memory"
-  if !isHeartbeat && !isDeepRec && !isMem then
+  let isCbvSteps  := msg.contains "maximum number of steps" || msg.contains "cbv.maxSteps"
+  if !isHeartbeat && !isDeepRec && !isMem && !isCbvSteps then
     s!"ELABORATION_ERROR: {msg}"
   else
     let code : TabooCode :=
       if isMem then .excessiveMemory
+      else if isCbvSteps || (isCbvCommand cmd && isHeartbeat) then .cbvBlowup
       else if cmdHasTacticWord cmd "decide" then .decideTimeout
       else if cmdHasTacticWord cmd "rfl" && envMentionsWF env currNs cmd then .wfKernelUnfold
       else if isDeepRec then .deepRecursion
@@ -208,80 +213,107 @@ structure ElabGuardedResult where
   largeFuelDefs : NameSet
 
 /-- Stage 2: Elaborate commands sequentially on a dedicated 64 MiB worker thread with per-command
-    `withCurrHeartbeats`, `safeElabOptions` (`postponeCompile := true`, `maxRecDepth := 2048`),
-    and post-command `Expr` DAG inspection (`TABOO_HUGE_POW_SHIFT` & `largeFuelDefs`). -/
+    `withCurrHeartbeats`, `safeElabOptions` (`postponeCompile := true`, `maxRecDepth := 1024`,
+    `cbv.maxSteps := 12000`), hard 40 ms `CancelToken` RSS watchdog, and post-command `Expr` DAG
+    inspection (`TABOO_HUGE_POW_SHIFT` & `largeFuelDefs`). -/
 def elabCommandsGuarded (env : Environment) (src : String) (cmds : Array Syntax)
     (stagedData := false) (opts : Options := safeElabOptions) : IO ElabGuardedResult := do
   initKernelLimits
-  let task ← IO.asTask (prio := .dedicated) do
-    let ctx : Command.Context := {
-      fileName := env.mainModule.toString
-      fileMap  := src.toFileMap
-      snap?    := none
-      cancelTk? := none
-    }
-    let state := Command.mkState env {} opts
-    let state := {
-      state with
-      infoState := { enabled := false }
-      scopes    := state.scopes.map fun s => { s with isNoncomputable := stagedData }
-    }
-    let action : Command.CommandElabM (Except String (Array Environment × NameSet)) := do
-      let mut steps := #[]
-      let mut largeFuel : NameSet := {}
-      let mut prevConsts : NameSet :=
-        (← getEnv).checked.get.constants.foldStage2 (fun acc n _ => acc.insert n) {}
-      for cmd in cmds do
-        let curEnvBefore ← getEnv
-        let curNsBefore ← getCurrNamespace
-        let savedScopes := (← get).scopes
-        if isRflOnlyTheorem cmd then
-          modify fun s => {
-            s with scopes := s.scopes.map fun sc =>
-              { sc with opts := sc.opts.set `maxHeartbeats (2000 : Nat) }
-          }
-        try
-          let cmd' ← auditCommand cmd
-          -- `elabCommandTopLevel` creates a fresh per-command `Core.Context` with `initHeartbeats`.
-          Command.elabCommandTopLevel cmd'
-          if isRflOnlyTheorem cmd then
+  let (res, watchdogReason?) ← withRssCancelWatchdog fun tk => do
+    let task ← IO.asTask (prio := .dedicated) do
+      let ctx : Command.Context := {
+        fileName := env.mainModule.toString
+        fileMap  := src.toFileMap
+        snap?    := none
+        cancelTk? := some tk
+      }
+      let state := Command.mkState env {} opts
+      let state := {
+        state with
+        infoState := { enabled := false }
+        scopes    := state.scopes.map fun s => { s with isNoncomputable := stagedData }
+      }
+      let action : Command.CommandElabM (Except String (Array Environment × NameSet)) := do
+        let mut steps := #[]
+        let mut largeFuel : NameSet := {}
+        let mut prevConsts : NameSet :=
+          (← getEnv).checked.get.constants.foldStage2 (fun acc n _ => acc.insert n) {}
+        for cmd in cmds do
+          if ← tk.isSet then
+            let offset := (cmd.getPos?.getD 0).byteIdx
+            return .error (toString ({ code := .excessiveMemory, offset, detail := "preempted by RSS memory watchdog" : TabooError }))
+          let curEnvBefore ← getEnv
+          let curNsBefore ← getCurrNamespace
+          let savedScopes := (← get).scopes
+          let tightenedRfl := isRflOnlyTheorem cmd
+          let tightenedCbv := !tightenedRfl && isCbvCommand cmd
+          if tightenedRfl then
+            modify fun s => {
+              s with scopes := s.scopes.map fun sc =>
+                { sc with opts := sc.opts.set `maxHeartbeats (2000 : Nat) }
+            }
+          else if tightenedCbv then
+            modify fun s => {
+              s with scopes := s.scopes.map fun sc =>
+                { sc with opts := (sc.opts.set `maxHeartbeats (6000 : Nat)).set `cbv.maxSteps (10000 : Nat) }
+            }
+          try
+            let cmd' ← auditCommand cmd
+            -- `elabCommandTopLevel` creates a fresh per-command `Core.Context` with `initHeartbeats`
+            -- and inherits `cancelTk? := some tk` for both `Core.checkSystem` and C++ `addDeclCore`.
+            Command.elabCommandTopLevel cmd'
+            if tightenedRfl || tightenedCbv then
+              modify fun s => { s with scopes := savedScopes }
+          catch ex =>
             modify fun s => { s with scopes := savedScopes }
-        catch ex =>
-          modify fun s => { s with scopes := savedScopes }
-          let emsg ← ex.toMessageData.toString
-          return .error (classifyElabFailure curEnvBefore curNsBefore cmd emsg)
-        let log := (← get).messages
-        if log.hasErrors then
-          let messages ← log.toList.mapM fun m => m.toString
-          let joined := String.intercalate "\n" messages
-          return .error (classifyElabFailure curEnvBefore curNsBefore cmd joined)
-        if log.toList.any (·.kind == `hasSorry) then
-          return .error "SORRY_AXIOM_VIOLATION: elaborated declaration uses sorryAx"
-        let curEnv ← getEnv
-        let kenv := curEnv.checked.get
-        let newNames := kenv.constants.foldStage2 (fun acc n _ =>
-          if prevConsts.contains n then acc else acc.push n) #[]
-        for n in newNames do
-          prevConsts := prevConsts.insert n
-          if let some info := kenv.find? n then
-            let roots := match info.value? (allowOpaque := true) with
-              | some v => #[info.type, v]
-              | none   => #[info.type]
-            match inspectExprDAG curEnv n roots with
-            | .error te =>
-              let te := { te with offset := (cmd.getPos?.getD 0).byteIdx }
-              return .error (toString te)
-            | .ok hasLargeFuel =>
-              if hasLargeFuel then largeFuel := largeFuel.insert n
-        steps := steps.push curEnv
-      return .ok (steps, largeFuel)
-    match ← EIO.toIO' ((action ctx).run state) with
-    | .error e =>
-      throw (IO.userError s!"ELABORATION_ERROR: {← e.toMessageData.toString}")
-    | .ok (.error formatted, _) =>
-      throw (IO.userError formatted)
-    | .ok (.ok (steps, largeFuel), st) =>
-      return { env := st.env, steps, largeFuelDefs := largeFuel }
-  IO.ofExcept (← IO.wait task)
+            if (← tk.isSet) || ex.isInterrupt then
+              let offset := (cmd.getPos?.getD 0).byteIdx
+              return .error (toString ({ code := .excessiveMemory, offset, detail := "preempted by RSS memory watchdog during elaboration" : TabooError }))
+            let emsg ← ex.toMessageData.toString
+            return .error (classifyElabFailure curEnvBefore curNsBefore cmd emsg)
+          if ← tk.isSet then
+            let offset := (cmd.getPos?.getD 0).byteIdx
+            return .error (toString ({ code := .excessiveMemory, offset, detail := "preempted by RSS memory watchdog" : TabooError }))
+          let log := (← get).messages
+          if log.hasErrors then
+            let messages ← log.toList.mapM fun m => m.toString
+            let joined := String.intercalate "\n" messages
+            return .error (classifyElabFailure curEnvBefore curNsBefore cmd joined)
+          if log.toList.any (·.kind == `hasSorry) then
+            return .error "SORRY_AXIOM_VIOLATION: elaborated declaration uses sorryAx"
+          let curEnv ← getEnv
+          let kenv := curEnv.checked.get
+          let newNames := kenv.constants.foldStage2 (fun acc n _ =>
+            if prevConsts.contains n then acc else acc.push n) #[]
+          for n in newNames do
+            prevConsts := prevConsts.insert n
+            if let some info := kenv.find? n then
+              let roots := match info.value? (allowOpaque := true) with
+                | some v => #[info.type, v]
+                | none   => #[info.type]
+              match inspectExprDAG curEnv n roots with
+              | .error te =>
+                let te := { te with offset := (cmd.getPos?.getD 0).byteIdx }
+                return .error (toString te)
+              | .ok hasLargeFuel =>
+                if hasLargeFuel then largeFuel := largeFuel.insert n
+          steps := steps.push curEnv
+        return .ok (steps, largeFuel)
+      match ← EIO.toIO' ((action ctx).run state) with
+      | .error e =>
+        if (← tk.isSet) || e.isInterrupt then
+          throw (IO.userError (toString ({ code := .excessiveMemory, detail := "preempted by RSS memory watchdog" : TabooError })))
+        throw (IO.userError s!"ELABORATION_ERROR: {← e.toMessageData.toString}")
+      | .ok (.error formatted, _) =>
+        throw (IO.userError formatted)
+      | .ok (.ok (steps, largeFuel), st) =>
+        return { env := st.env, steps, largeFuelDefs := largeFuel }
+    IO.ofExcept (← IO.wait task)
+  match res, watchdogReason? with
+  | .ok r, none => return r
+  | _, some reason =>
+    throw (IO.userError (toString ({ code := .excessiveMemory, detail := reason : TabooError })))
+  | .error e, none =>
+    throw e
 
 end LojitaDaemonNext.Kernel

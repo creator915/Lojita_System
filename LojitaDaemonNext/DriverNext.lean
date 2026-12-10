@@ -51,6 +51,19 @@ private def LruCache.insert {α β : Type} [BEq α] [Hashable α]
       | none => c.entries
     { c with tick := t, entries := entries'.insert k (t, v) }
 
+private def LruCache.evictOldestHalf {α β : Type} [BEq α] [Hashable α]
+    (c : LruCache α β) : LruCache α β :=
+  if c.entries.size <= 2 then
+    { c with entries := {} }
+  else
+    let pairs := c.entries.fold (init := (#[] : Array (Nat × α × β))) fun acc k (t, v) =>
+      acc.push (t, k, v)
+    let sorted := pairs.qsort fun a b => a.1 > b.1
+    let keepN := sorted.size / 2
+    let kept := (sorted.extract 0 keepN).foldl (init := ({} : Std.HashMap α (Nat × β))) fun m (t, k, v) =>
+      m.insert k (t, v)
+    { c with entries := kept }
+
 private structure CompiledModEntry where
   md      : ModuleData
   objPath : System.FilePath
@@ -61,12 +74,13 @@ private structure Resident where
   imports          : ImportState
   base             : Environment
   extCount         : Nat × Nat := (0, 0)
-  cacheCap         : Nat := 512
+  cacheCap         : Nat := 128
   worldRunnerReady : Bool := false
   ambientEnvs      : LruCache (Array Name) Environment := {}
   modules          : LruCache ModuleKey Snapshot := {}
   parents          : LruCache (Array Name × Array String) Environment := {}
   compiledMods     : LruCache String CompiledModEntry := {}
+  irMods           : LruCache String ModuleData := {}
   preludeAudit     : PreludeAudit := default
 
 private initialize session : IO.Ref (Option Resident) ← IO.mkRef none
@@ -78,13 +92,13 @@ private def isAmbientName (n : Name) : Bool :=
 
 private def readCacheCap : IO Nat := do
   match ← IO.getEnv "LOJITA_CACHE_CAP" with
-  | some s => return max 1 (s.trimAscii.toString.toNat?.getD 512)
-  | none   => return 512
+  | some s => return max 1 (s.trimAscii.toString.toNat?.getD 128)
+  | none   => return 128
 
 private def preloadMathlibEnabled : IO Bool := do
   match ← IO.getEnv "LOJITA_PRELOAD_MATHLIB" with
-  | some s => return s.trimAscii.toString != "0"
-  | none   => return true
+  | some s => return s.trimAscii.toString == "1"
+  | none   => return false
 
 private def slimBaseImports : Array Import :=
   LojitaCtx.Ambient.preloadModules.toArray.map fun m => { module := m.toName }
@@ -185,7 +199,7 @@ private def packageSearchPaths (lib : System.FilePath) : IO (List System.FilePat
   return out
 
 private def start (lib : System.FilePath) : IO Resident := do
-  initKernelLimits 64 32768
+  initKernelLimits 64 8192
   let cap ← readCacheCap
   let bootImps ← bootPreloadImportsIO
   let lib ← IO.FS.realPath lib
@@ -207,13 +221,30 @@ private def start (lib : System.FilePath) : IO Resident := do
   let extCount ← getEnvExtensionCount
   let r : Resident := {
     lib, imports := state, base, extCount, cacheCap := cap
-    ambientEnvs  := LruCache.empty (min 64 cap)
+    ambientEnvs  := LruCache.empty (min 32 cap)
     modules      := LruCache.empty cap
-    parents      := LruCache.empty (min 256 cap)
+    parents      := LruCache.empty (min 128 cap)
     compiledMods := LruCache.empty (cap * 2)
+    irMods       := LruCache.empty (cap * 2)
   }
   session.set (some r)
   return r
+
+/-- RSS-driven cache eviction: if resident RSS exceeds `LOJITA_CACHE_HIGH_WATER_MB`,
+    evict the coldest half of all LRU caches so byte footprint stays bounded regardless of entry size. -/
+private def evictCacheIfOverWater : IO Unit := do
+  let highWaterKB := (← readCacheHighWaterMB 4096) * 1024
+  let rssKB ← readProcessRssKB
+  if rssKB > highWaterKB then
+    if let some r ← session.get then
+      session.set (some {
+        r with
+        ambientEnvs  := r.ambientEnvs.evictOldestHalf
+        modules      := r.modules.evictOldestHalf
+        parents      := r.parents.evictOldestHalf
+        compiledMods := r.compiledMods.evictOldestHalf
+        irMods       := r.irMods.evictOldestHalf
+      })
 
 private def resident : IO Resident := do
   if let some r ← session.get then return r
@@ -266,10 +297,11 @@ private def syncResidentExtensions : IO Resident := do
     r with
     base         := newBase
     extCount     := cur2
-    ambientEnvs  := LruCache.empty (min 64 r.cacheCap)
-    parents      := LruCache.empty (min 256 r.cacheCap)
+    ambientEnvs  := LruCache.empty (min 32 r.cacheCap)
+    parents      := LruCache.empty (min 128 r.cacheCap)
     modules      := LruCache.empty r.cacheCap
     compiledMods := LruCache.empty (r.cacheCap * 2)
+    irMods       := LruCache.empty (r.cacheCap * 2)
   }
   session.set (some r')
   return r'
@@ -326,7 +358,7 @@ private def installGrammarResolver : IO Unit :=
 
 def preload (lib : System.FilePath := ".lake/build/lib/lean") : IO Unit :=
   driverLock.atomically do
-    initKernelLimits 64 32768
+    initKernelLimits 64 8192
     if let some r ← session.get then
       unless (← IO.FS.realPath lib) == r.lib do
         throw (IO.userError "resident library path changed")
@@ -502,13 +534,89 @@ private def checked (deps children : List LeanMod) (m : LeanMod) (spec : Bool) :
   return s
 
 def checkClosedModule (deps : List LeanMod) (main : LeanMod) : IO Snapshot :=
-  driverLock.atomically do checked deps [] main false
+  driverLock.atomically do
+    evictCacheIfOverWater
+    let snap ← checked deps [] main false
+    evictCacheIfOverWater
+    return snap
 
 abbrev checkModule := checkClosedModule
 
+/-- Materialize a complete IR-compiled `Environment` for `main` and all its transitive user
+    dependencies (`topoSnaps`), caching compiled `ModuleData` in `r.irMods` so repeated evaluations
+    are fast and upstream user functions always have valid IR (zero LCNF missing-IR panics). -/
+private def materializeIrEnvForEval (topoSnaps : Array Snapshot) (mainName : Name) :
+    IO Environment := do
+  let mut rCur ← resident
+  let mut irImages : NameMap (Array (Name × ModuleData)) := {}
+  let mut mainCompiledEnv? : Option Environment := none
+  for snap in topoSnaps do
+    let modName := snap.env.mainModule
+    let isMain := modName == mainName
+    let userDeps := snap.mod.imports.filterMap fun imp =>
+      if isAmbientName imp.imod.toLeanName then none
+      else some imp.imod.toLeanName
+    let upImgs := dedupImages (userDeps.toArray.flatMap fun dn => (irImages.find? dn).getD #[])
+    let (irHit?, ir') := rCur.irMods.get? snap.contentHash
+    rCur := { rCur with irMods := ir' }
+    let (cmHit?, cm') := rCur.compiledMods.get? snap.contentHash
+    rCur := { rCur with compiledMods := cm' }
+    let cachedMd? : Option ModuleData := irHit? <|> cmHit?.map (·.md)
+    if !isMain then
+      match cachedMd? with
+      | some md =>
+        let allImgs := dedupImages (upImgs.push (modName, md))
+        irImages := irImages.insert modName allImgs
+      | none =>
+        let envForIr ← if userDeps.isEmpty then
+            materializeIrOnly snap.env
+          else do
+            let baseRoots := slimBaseImports ++ snap.extraAmbient.map ({ module := · })
+            let imports := baseRoots ++ userDeps.toArray.map ({ module := · })
+            let base ← withImportLock <| withImporting do
+              unsafe enableInitializersExecution
+              let sliced := sliceImportState rCur.imports baseRoots
+              importResidentImages sliced upImgs imports codeGenOptions
+            let src := renderLeanMod snap.mod
+            let (_, cmds) ← ioChecked ((readEnvelopeWithEnv base src).mapError toString)
+            let elabRes ← elabCommandsGuarded (base.setMainModule modName) src cmds false codeGenOptions
+            pure elabRes.env
+        let md ← mkModuleData envForIr
+        rCur := { rCur with irMods := rCur.irMods.insert snap.contentHash md }
+        let allImgs := dedupImages (upImgs.push (modName, md))
+        irImages := irImages.insert modName allImgs
+    else
+      let envForIr ← if userDeps.isEmpty then
+          materializeIrOnly snap.env
+        else do
+          let baseRoots := slimBaseImports ++ snap.extraAmbient.map ({ module := · })
+          let imports := baseRoots ++ userDeps.toArray.map ({ module := · })
+          let base ← withImportLock <| withImporting do
+            unsafe enableInitializersExecution
+            let sliced := sliceImportState rCur.imports baseRoots
+            importResidentImages sliced upImgs imports codeGenOptions
+          let src := renderLeanMod snap.mod
+          let (_, cmds) ← ioChecked ((readEnvelopeWithEnv base src).mapError toString)
+          let elabRes ← elabCommandsGuarded (base.setMainModule modName) src cmds false codeGenOptions
+          pure elabRes.env
+      let md ← mkModuleData envForIr
+      rCur := { rCur with irMods := rCur.irMods.insert snap.contentHash md }
+      mainCompiledEnv? := some envForIr
+  session.set (some rCur)
+  let some compiledEnv := mainCompiledEnv?
+    | throw (IO.userError s!"EVAL_FAST_INTERNAL: missing compiled environment for {mainName}")
+  return compiledEnv
+
 def evalFastDecl (deps : List LeanMod) (main : LeanMod) (decl : QName) :
     IO (String × String) := driverLock.atomically do
-  let snap ← checked deps [] main false
+  evictCacheIfOverWater
+  let mods := deps ++ [main]
+  let (snaps, topoSnaps) ← checkBundleOrdered mods []
+  for d in deps do
+    if let some snap := snaps.find? d.modName.toLeanName then
+      ioChecked (auditAxioms snap.axioms {})
+  let some snap := snaps.find? main.modName.toLeanName
+    | throw (IO.userError "missing main module")
   let n := decl.toLeanName
   let some info := snap.env.checked.get.find? n
     | throw (IO.userError s!"EVAL_FAST_DECL_MISSING: {decl}")
@@ -516,13 +624,16 @@ def evalFastDecl (deps : List LeanMod) (main : LeanMod) (decl : QName) :
     throw (IO.userError s!"EVAL_FAST_UNSUPPORTED: {decl} must be universe-monomorphic")
   let some val := info.value?
     | throw (IO.userError s!"EVAL_FAST_UNSUPPORTED: {decl} has no defining body")
+  -- Channel A1: Zero-compile pure heap ground evaluator (< 1 ms)
   if let some g := evalGround? snap.env val then
     return ("ground", g.prettyShort)
-  if info.type.isConstOf ``Nat then
-    match ← evalPureNatConstBounded snap.env n with
-    | .ok v    => return ("bytecode", toString v)
-    | .error e => throw (IO.userError (toString e))
-  throw (IO.userError s!"EVAL_FAST_UNSUPPORTED: {decl} did not reduce to a supported ground value")
+  -- Channel A2: Full-type bounded IR bytecode evaluator (Nat, Bool, String, Int, Char, UInt*, Repr/ToString)
+  let compiledEnv ← materializeIrEnvForEval topoSnaps main.modName.toLeanName
+  let res ← evalClosedExprBounded compiledEnv n
+  evictCacheIfOverWater
+  match res with
+  | .ok v    => return ("bytecode", v)
+  | .error e => throw (IO.userError (toString e))
 
 private def entryOwner (bundle : Bundle) (entry : QName) : IO Snapshot := do
   let n := entry.toLeanName
@@ -764,6 +875,7 @@ def compileVerifiedExeWithReport (deps : List LeanMod) (entry : QName)
           if rLatest.extCount == plan.extCountBefore then
             let cmUpdated := newEntries.foldl (fun cm (h, e) => cm.insert h e) rLatest.compiledMods
             session.set (some { rLatest with compiledMods := cmUpdated })
+        evictCacheIfOverWater
     return report
 
 def compileVerifiedExe (deps : List LeanMod) (entry : QName)

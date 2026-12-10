@@ -195,65 +195,79 @@ def runCcBounded (args : Array String) (timeoutSec : Nat := 30) : IO Unit := do
 def materializeAndEmitC (env : Environment) (outPath : System.FilePath) :
     IO (Environment × String × Nat) := do
   initKernelLimits
-  let task ← IO.asTask (prio := .dedicated) do
-    let ctx : Core.Context := {
-      fileName := env.mainModule.toString
-      fileMap  := default
-      options  := codeGenOptions
-      maxHeartbeats := Core.getMaxHeartbeats codeGenOptions
-      maxRecDepth   := 4096
-    }
-    let groups := deferredCompileGroupsExt.getState env
-    let action : CoreM String := do
-      for grp in groups do
+  let (res, watchdogReason?) ← withRssCancelWatchdog fun tk => do
+    let task ← IO.asTask (prio := .dedicated) do
+      let ctx : Core.Context := {
+        fileName := env.mainModule.toString
+        fileMap  := default
+        options  := codeGenOptions
+        maxHeartbeats := Core.getMaxHeartbeats codeGenOptions
+        maxRecDepth   := 4096
+        cancelTk?     := some tk
+      }
+      let groups := deferredCompileGroupsExt.getState env
+      let action : CoreM String := do
+        for grp in groups do
+          Core.withCurrHeartbeats do
+            runFullCompileDecls grp
         Core.withCurrHeartbeats do
-          runFullCompileDecls grp
-      Core.withCurrHeartbeats do
-        Compiler.LCNF.emitC (← getEnv).mainModule
-    try
-      let (cSrc, st) ← action.toIO ctx { env }
-      IO.FS.writeFile outPath cSrc
-      let (optTag, _) := selectCcOptFlags cSrc
-      return (st.env, optTag, cSrc.utf8ByteSize)
-    catch e =>
-      let msg := toString e
-      if msg.contains "deterministic timeout" || msg.contains "heartbeats" ||
-         msg.contains "deep recursion" || msg.contains "maximum recursion depth" ||
-         msg.contains "excessive memory" then
-        let te : TabooError := { code := .lcnfCompileBlowup, detail := msg }
-        throw (IO.userError (toString te))
-      throw e
-  IO.ofExcept (← IO.wait task)
+          Compiler.LCNF.emitC (← getEnv).mainModule
+      try
+        let (cSrc, st) ← action.toIO ctx { env }
+        IO.FS.writeFile outPath cSrc
+        let (optTag, _) := selectCcOptFlags cSrc
+        return (st.env, optTag, cSrc.utf8ByteSize)
+      catch e =>
+        let msg := toString e
+        if msg.contains "deterministic timeout" || msg.contains "heartbeats" ||
+           msg.contains "deep recursion" || msg.contains "maximum recursion depth" ||
+           msg.contains "excessive memory" || msg.contains "interrupted" then
+          let te : TabooError := { code := .lcnfCompileBlowup, detail := msg }
+          throw (IO.userError (toString te))
+        throw e
+    IO.ofExcept (← IO.wait task)
+  match res, watchdogReason? with
+  | .ok v, none => return v
+  | _, some reason =>
+    throw (IO.userError (toString ({ code := .excessiveMemory, detail := reason : TabooError })))
+  | .error e, none => throw e
 
 /-- Materialize deferred LCNF + IR declarations without emitting `.c` (used when a content-addressed `.o`
     already exists on disk and only `ModuleData` is needed for downstream modules). -/
 def materializeIrOnly (env : Environment) : IO Environment := do
   initKernelLimits
-  let task ← IO.asTask (prio := .dedicated) do
-    let ctx : Core.Context := {
-      fileName := env.mainModule.toString
-      fileMap  := default
-      options  := codeGenOptions
-      maxHeartbeats := Core.getMaxHeartbeats codeGenOptions
-      maxRecDepth   := 4096
-    }
-    let groups := deferredCompileGroupsExt.getState env
-    let action : CoreM Unit := do
-      for grp in groups do
-        Core.withCurrHeartbeats do
-          runFullCompileDecls grp
-    try
-      let (_, st) ← action.toIO ctx { env }
-      return st.env
-    catch e =>
-      let msg := toString e
-      if msg.contains "deterministic timeout" || msg.contains "heartbeats" ||
-         msg.contains "deep recursion" || msg.contains "maximum recursion depth" ||
-         msg.contains "excessive memory" then
-        let te : TabooError := { code := .lcnfCompileBlowup, detail := msg }
-        throw (IO.userError (toString te))
-      throw e
-  IO.ofExcept (← IO.wait task)
+  let (res, watchdogReason?) ← withRssCancelWatchdog fun tk => do
+    let task ← IO.asTask (prio := .dedicated) do
+      let ctx : Core.Context := {
+        fileName := env.mainModule.toString
+        fileMap  := default
+        options  := codeGenOptions
+        maxHeartbeats := Core.getMaxHeartbeats codeGenOptions
+        maxRecDepth   := 4096
+        cancelTk?     := some tk
+      }
+      let groups := deferredCompileGroupsExt.getState env
+      let action : CoreM Unit := do
+        for grp in groups do
+          Core.withCurrHeartbeats do
+            runFullCompileDecls grp
+      try
+        let (_, st) ← action.toIO ctx { env }
+        return st.env
+      catch e =>
+        let msg := toString e
+        if msg.contains "deterministic timeout" || msg.contains "heartbeats" ||
+           msg.contains "deep recursion" || msg.contains "maximum recursion depth" ||
+           msg.contains "excessive memory" || msg.contains "interrupted" then
+          let te : TabooError := { code := .lcnfCompileBlowup, detail := msg }
+          throw (IO.userError (toString te))
+        throw e
+    IO.ofExcept (← IO.wait task)
+  match res, watchdogReason? with
+  | .ok v, none => return v
+  | _, some reason =>
+    throw (IO.userError (toString ({ code := .excessiveMemory, detail := reason : TabooError })))
+  | .error e, none => throw e
 
 private def readCcJobs : IO Nat := do
   match ← IO.getEnv "LOJITA_CC_JOBS" with
@@ -353,5 +367,98 @@ def evalPureNatConstBounded (env : Environment) (declName : Name)
     match res with
     | .ok v    => return v
     | .error e => throw (IO.userError e)
+
+/-- Try to elaborate & IR-compile a type-checked `String` wrapper `_lojita_eval_wire` for any closed
+    printable/Repr declaration `declName` in an already-IR-materialized `compiledEnv`. -/
+private def buildEvalWireEnv (compiledEnv : Environment) (declName : Name) : IO (Option Environment) := do
+  let q := s!"_root_.{declName}"
+  let candidates : Array String := #[
+    s!"def _lojita_eval_wire : String := _root_.reprStr ({q})",
+    s!"def _lojita_eval_wire : String := _root_.toString ({q})",
+    s!"def _lojita_eval_wire : String := _root_.reprStr (ByteArray.toList ({q}))"
+  ]
+  for src in candidates do
+    match Parser.runParserCategory compiledEnv `command src with
+    | .error _ => continue
+    | .ok cmd =>
+      try
+        let res ← elabCommandsGuarded compiledEnv src #[cmd] false codeGenOptions
+        if let some ci := res.env.checked.get.find? `_lojita_eval_wire then
+          if ci.levelParams.isEmpty && ci.type.isConstOf ``String then
+            return some res.env
+      catch _ =>
+        continue
+  return none
+
+/-- General high-performance bounded bytecode evaluator for ANY closed monomorphic computable declaration
+    (`Nat`, `Bool`, `String`, `Int`, `Char`, `UInt*`, `ByteArray`, `List`, `Array`, `Option`, `Prod`,
+    and any user type with `Repr` or `ToString`).
+    Requires `compiledEnv` to already have IR materialized for all transitive user dependencies
+    (see `DriverNext.materializeIrEnvForEval`), eliminating LCNF missing-IR panics. -/
+def evalClosedExprBounded (compiledEnv : Environment) (declName : Name)
+    (maxHeartbeatsK : Nat := 2000) : IO (Except TabooError String) := do
+  let some info := compiledEnv.checked.get.find? declName
+    | return .error { code := .interpreterLimit, detail := s!"constant `{declName}` not found" }
+  unless info.levelParams.isEmpty do
+    return .error { code := .interpreterLimit, detail := s!"constant `{declName}` must be universe-monomorphic" }
+  initKernelLimits
+  let evalOpts := codeGenOptions.set `maxHeartbeats maxHeartbeatsK
+  let hbLimit := (maxHeartbeatsK * 1000).toUSize
+  let ty := info.type
+  if ty.isConstOf ``Nat then
+    runBoundedTask hbLimit do
+      match unsafe evalConstCoreGuarded Nat compiledEnv evalOpts declName with
+      | .ok v    => return toString v
+      | .error e => throw (IO.userError e)
+  else if ty.isConstOf ``Bool then
+    runBoundedTask hbLimit do
+      match unsafe evalConstCoreGuarded Bool compiledEnv evalOpts declName with
+      | .ok v    => return toString v
+      | .error e => throw (IO.userError e)
+  else if ty.isConstOf ``String then
+    runBoundedTask hbLimit do
+      match unsafe evalConstCoreGuarded String compiledEnv evalOpts declName with
+      | .ok v    => return reprStr v
+      | .error e => throw (IO.userError e)
+  else if ty.isConstOf ``Int then
+    runBoundedTask hbLimit do
+      match unsafe evalConstCoreGuarded Int compiledEnv evalOpts declName with
+      | .ok v    => return toString v
+      | .error e => throw (IO.userError e)
+  else if ty.isConstOf ``Char then
+    runBoundedTask hbLimit do
+      match unsafe evalConstCoreGuarded Char compiledEnv evalOpts declName with
+      | .ok v    => return reprStr v
+      | .error e => throw (IO.userError e)
+  else if ty.isConstOf ``UInt8 then
+    runBoundedTask hbLimit do
+      match unsafe evalConstCoreGuarded UInt8 compiledEnv evalOpts declName with
+      | .ok v    => return toString v.toNat
+      | .error e => throw (IO.userError e)
+  else if ty.isConstOf ``UInt16 then
+    runBoundedTask hbLimit do
+      match unsafe evalConstCoreGuarded UInt16 compiledEnv evalOpts declName with
+      | .ok v    => return toString v.toNat
+      | .error e => throw (IO.userError e)
+  else if ty.isConstOf ``UInt32 then
+    runBoundedTask hbLimit do
+      match unsafe evalConstCoreGuarded UInt32 compiledEnv evalOpts declName with
+      | .ok v    => return toString v.toNat
+      | .error e => throw (IO.userError e)
+  else if ty.isConstOf ``UInt64 then
+    runBoundedTask hbLimit do
+      match unsafe evalConstCoreGuarded UInt64 compiledEnv evalOpts declName with
+      | .ok v    => return toString v.toNat
+      | .error e => throw (IO.userError e)
+  else
+    let some wireEnv ← buildEvalWireEnv compiledEnv declName
+      | return .error {
+          code := .interpreterLimit
+          detail := s!"EVAL_FAST_UNSUPPORTED: `{declName}` has no `Repr`/`ToString` instance for bytecode serialization"
+        }
+    runBoundedTask hbLimit do
+      match unsafe evalConstCoreGuarded String wireEnv evalOpts `_lojita_eval_wire with
+      | .ok v    => return v
+      | .error e => throw (IO.userError e)
 
 end LojitaDaemonNext.Kernel
