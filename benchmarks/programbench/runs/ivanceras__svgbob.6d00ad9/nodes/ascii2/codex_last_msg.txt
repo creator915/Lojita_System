@@ -1,0 +1,14 @@
+Implemented and verified `Bob.Ascii.glyph` in `src/Bob/Ascii.lean`. It emits absolute-coordinate fragments for recognized ASCII geometry and returns `none` for text fallback. Marker encoding and ordering were reported to the integration worker.
+
+One known limit: diagonal `#` markers use x-offsets `1` and `7` because `Pt` cannot represent the reference offsets `1.2` and `6.8`.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Bob/Ascii.lean
+WITNESS=Bob.Ascii.glyph
+DEP=src/Bob/Types.lean
+LOJITA_RESULT_END
+```

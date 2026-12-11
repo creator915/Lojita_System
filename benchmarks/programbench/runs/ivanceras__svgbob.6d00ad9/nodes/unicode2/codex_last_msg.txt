@@ -1,0 +1,12 @@
+Implemented and verified `Bob.Unicode.glyph`. It emits absolute pixel coordinates for 93 Unicode drawing glyphs, handles context-sensitive `’`, consumes 19 Unicode whitespace characters, and returns `none` for unsupported characters.
+
+All 577 oracle-based regression cases passed, including translated coordinates and all 256 directional neighbor combinations for `’`. `rawGlyph` is also available for downstream line joining and shape recognition.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Bob/Unicode.lean
+WITNESS=Bob.Unicode.glyph
+DEP=src/Bob/Types.lean
+LOJITA_RESULT_END

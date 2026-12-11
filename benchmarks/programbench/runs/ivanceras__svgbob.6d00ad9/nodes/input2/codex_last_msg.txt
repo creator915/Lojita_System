@@ -1,0 +1,17 @@
+Implemented and verified `Bob.Input.prepare`. All 44 oracle-derived layout checks passed, covering dimensions, components, quote positions and text, and legend CSS.
+
+- **Bounds:** Only occupied, unquoted cells count. Empty, whitespace-only, and quote-only drawings all produce a **16×32** canvas.
+- **Grid:** Tabs and lone CRs occupy one blank column; CRLF starts one new row. Unquoted combining marks occupy one column, wide glyphs generally occupy two, and U+17D8 occupies three. Components use 8-adjacency and are ordered by their first row-major cell.
+- **Quotes:** A `"` opens a literal even after a backslash. It closes on the same row at the next `"` not immediately preceded by `\`, regardless of backslash parity. Backslashes are preserved; NULs are removed. An unmatched opener stays in the grid. Quote anchors use the original opening column, but subsequent grid cells use the replacement width: in `"中"X`, the quote starts at column 0 and `X` lands in column 5. Emoji sequences and script ligatures can also change replacement width.
+- **Legend:** The first literal `# Legend:` may occur midline. It must be followed by optional spaces or tabs and one CR or LF. Rules use `name = {body}` with verbatim bodies and no leading indentation. A blank or malformed rule stops parsing. In particular, a CRLF after the header leaves an extra LF, so no rules are read.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Bob/Input.lean
+WITNESS=Bob.Input.prepare
+DEP=src/Bob/Types.lean
+LOJITA_RESULT_END
+```

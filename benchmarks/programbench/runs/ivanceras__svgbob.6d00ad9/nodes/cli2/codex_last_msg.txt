@@ -1,0 +1,12 @@
+Implemented and kernel-verified `Bob.Cli.parse` and the exact `Bob.Types` interface. The final regression run matched the oracle on all 102 cases and 18 additional PTY diagnostics.
+
+For exact error precedence, call `parseDeferred`, read the input, then call `validateOptions`. When several flags are independently invalid, the parser reports one in a stable order; the reference’s choice varies between runs.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Bob/Cli.lean
+WITNESS=Bob.Cli.parse
+DEP=src/Bob/Types.lean
+LOJITA_RESULT_END

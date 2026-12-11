@@ -1,0 +1,10 @@
+Implemented and verified `Bob.Patterns.detect`. It recognizes 16 oracle-confirmed circle sizes and their supported partial arcs, preserves the order of remaining cells, and emits no fallback glyphs. All 172 full and partial stencil cases passed closed Lean evaluation against oracle results.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Bob/Patterns.lean
+WITNESS=Bob.Patterns.detect
+DEP=src/Bob/Types.lean
+LOJITA_RESULT_END

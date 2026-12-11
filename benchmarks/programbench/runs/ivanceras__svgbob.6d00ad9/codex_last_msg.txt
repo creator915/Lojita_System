@@ -1,0 +1,24 @@
+Implemented `svgbob` in pure Lean 4, kernel-verified `Bob.Main.app`, and staged the sealed static ELF at `.node/testbed/executable`. All 283 final differential tests matched the reference.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Bob/Main.lean
+WITNESS=
+DEP=src/Bob/Types.lean
+DEP=src/Bob/Number.lean
+DEP=src/Bob/Svg.lean
+DEP=src/Bob/Streams.lean
+DEP=src/Bob/Color.lean
+DEP=src/Bob/Batch.lean
+DEP=src/Bob/Cli.lean
+DEP=src/Bob/Input.lean
+DEP=src/Bob/Ascii.lean
+DEP=src/Bob/Unicode.lean
+DEP=src/Bob/Patterns.lean
+DEP=src/Bob/Geometry.lean
+DEP=src/Bob/Diagram.lean
+LOJITA_RESULT_END
+```

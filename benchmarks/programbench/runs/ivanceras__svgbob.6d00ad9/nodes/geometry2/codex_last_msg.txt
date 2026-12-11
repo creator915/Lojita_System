@@ -1,0 +1,12 @@
+Implemented and verified `Bob.Geometry.arrange`. It merges fragments, groups contacts, recognizes rectangles and rounded rectangles, applies contained class labels, and orders groups for SVG serialization. Differential tests covered marker direction, UTF-8 text, nested boxes, and long diagonals.
+
+One API limitation remains: `Frag.arc` has no class field, so it cannot preserve a custom class attached to an arc.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Bob/Geometry.lean
+DEP=src/Bob/Types.lean
+WITNESS=Bob.Geometry.arrange
+LOJITA_RESULT_END

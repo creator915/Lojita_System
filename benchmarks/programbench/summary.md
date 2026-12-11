@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **62**
+- Completed records: **63**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -66,3 +66,4 @@
 | `google__brotli.b3dc9cc` | T3 | DONE | 100.0% (606/606) | 3541s / 60s |  |
 | `astro__deadnix.d590041` | T3 | DONE | 99.5% (706/709) | 1854s / 31s |  |
 | `mgdm__htmlq.6e31bc8` | T3 | DONE | 97.6% (2010/2058) | 2003s / 50s |  |
+| `ivanceras__svgbob.6d00ad9` | T3 | DONE | 96.6% (458/474) | 2604s / 39s |  |
