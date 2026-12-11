@@ -1,0 +1,93 @@
+# ProgramBench Cleanroom Task: `alecthomas__chroma.8d04def`
+
+Build a complete, from-scratch cleanroom implementation of `alecthomas__chroma.8d04def` in **pure Lean 4 `Ownership` / `LojitaCtx.Posix.PolyOp`** (`PosixMachine CoreCaps _ UInt32`), verified via `lojita_verify_mod` and compiled into a standalone static Linux ELF via `lojita_seal_deliverable` (staged at `.node/testbed/executable` with its `.seal`).
+
+## Cleanroom Reference Material (Read-Only)
+- `spec/docs/README.md`
+- `spec/docs/COPYING`
+- `spec/docs/chroma.jpg`
+- **Execute-only black-box oracle (`lojita_probe_ref_oracle`) & Cleanroom Testbed (`lojita_test_sealed_exe`)**: Both run inside the task's exact isolated cleanroom container (`--network=none`, `--read-only`, `--cap-drop=ALL`, zero shell) with all task shared libraries, external runtimes (`go`/`git`/`python3`/`i3`/etc.), and container `$PATH`. Both support UTF-8/Base64 binary stdin & stdout (with SHA-256), rich FS fixtures (`inputFiles` with `kind`, `modeOctal`, `symlinkTarget`, `mtimeSec`), safe `env` overrides, interactive PTY/TUI scripting (`pty`, `ptyRows`/`ptyCols`, `ptyScript`), declarative `gitOps`, loopback-only `mockHttpRoutes`/`loopbackProbes`, and concurrent `timedFsEvents`. Probe liberally to match exact behavior.
+
+## Reference CLI `--help` Snapshot (from black-box oracle)
+```text
+Usage: executable [<files> ...] [flags]
+
+Chroma is a general purpose syntax highlighting library and corresponding
+command, for Go.
+
+Arguments:
+  [<files> ...]    Files to highlight.
+
+Flags:
+  -h, --help               Show context-sensitive help.
+      --version            Show version.
+      --list               List lexers, styles and formatters.
+      --unbuffered         Do not buffer output.
+      --trace              Trace lexer states as they are traversed.
+      --check              Do not format, check for tokenisation errors instead.
+      --filename=STRING    Filename to use for selecting a lexer when reading
+                           from stdin.
+      --fail               Exit silently with status 1 if no specific lexer was
+                           found.
+
+Select lexer and style:
+  -l, --lexer="autodetect"    Lexer to use when formatting or path to an XML
+                              file to load.
+  -s, --style="swapoff"       Style to use for formatting or path to an XML file
+                              to load.
+
+Output format:
+  -f, --formatter="terminal"    Formatter to use.
+      --json                    Convenience flag to use JSON formatter.
+      --html                    Convenience flag to use HTML formatter.
+      --svg                     Convenience flag to use SVG formatter.
+
+HTML formatter options:
+  --html-prefix=PREFIX             HTML CSS class prefix.
+  --html-styles                    Output HTML CSS styles.
+  --html-all-styles                Output all HTML CSS styles, including
+                                   redundant ones.
+  --html-only                      Output HTML fragment.
+  --html-inline-styles             Output HTML with inline styles (no classes).
+  --html-tab-width=8               Set the HTML tab width.
+  --html-lines                     Include line numbers in output.
+  --html-lines-table               Split line numbers and code in a HTML table
+  --html-lines-style=STRING        Style for line numbers.
+  --html-highlight=N[:M][,...]     Highlight these lines.
+  --html-highlight-style=STRING    Style used for highlighting lines.
+  --html-base-line=1               Base line number.
+  --html-prevent-surrounding-pre
+                                   Prevent the surrounding pre tag.
+  --html-linkable-lines            Make the line numbers linkable and be a link
+                                   to themselves.
+
+```
+
+## Engineering & Architectural Requirements
+1. **100% Pure Lean 4 `Ownership` / Frozen POSIX IO** (zero `sorry`, zero `partial`, zero `unsafe`, zero `IO.*`, zero shell):
+   - Inspect `LojitaCtx/Posix/PolyOp.lean`, `LojitaCtx/Io/Buf.lean`, `LojitaCtx/Io/FsLib.lean`, and `Ownership/PosixFunctor.lean` via `lojita_read_file` as needed.
+   - **Important `lojita-kerneld` Lean 4 tip**: On nested/mutually recursive AST inductive types, attach `deriving Inhabited` and do NOT attach `deriving BEq` (Lean's auto-derived `BEq` on nested inductives emits `._unsafe_rec`, which `lojita-kerneld` rejects as `UNSAFE_VIOLATION`). Write explicit structural equality functions instead.
+   - Keep all deliverable modules under `src/` free of `Mathlib.*` so `lojita_seal_deliverable` links a slim (`~7-9 MB`) static Linux ELF quickly.
+   - Put all modules in a clean namespace under `src/<Pkg>/...` (for example `src/App/Types.lean`, ..., `src/App/Main.lean` exporting `def app := ... : PosixMachine CoreCaps _ UInt32`).
+   - **Do NOT create `src/Main.lean`**: the submission packager generates `src/Main.lean` wrapping your `<Pkg>.Main.app` automatically.
+
+2. **Parallel Fractal Decomposition & Milestone Checkpoints**:
+   - Once shared core types verify, use `lojita_node_spawn` + `lojita_node_wait` / `lojita_node_poll` to fan out independent modules concurrently across `nodes/<submod>` (`leaf_closed` or `leaf_workbench`).
+   - Push periodic progress milestones via `lojita_report_checkpoint` whenever a major module verifies or a differential test milestone passes.
+
+3. **Build Early, Seal, & Differentially Verify**:
+   - Build and seal `.node/testbed/executable` via `lojita_seal_deliverable(mainFile="src/<Pkg>/Main.lean", entry="<Pkg>.Main.app", outRel="executable", deps=[...])`.
+   - Run thorough differential tests comparing `lojita_test_sealed_exe` against `lojita_probe_ref_oracle` on normal, boundary, error, and flag-combination cases until stdout, stderr, and exit codes match faithfully.
+
+4. **Mandatory Final Output Receipt**:
+   - List every local `src/...` dependency module in topological order as `DEP=...`, and set `FILE=src/<Pkg>/Main.lean`:
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/<Pkg>/Main.lean
+WITNESS=
+DEP=src/<Pkg>/Types.lean
+LOJITA_RESULT_END
+```

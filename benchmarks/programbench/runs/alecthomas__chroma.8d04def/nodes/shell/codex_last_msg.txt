@@ -1,0 +1,15 @@
+Implemented `Chrom.Scripts.lex` in `src/Chrom/Scripts.lean` for all requested languages and aliases. It imports only `Chrom.Types` and returns `none` for unsupported languages.
+
+Kernel verification passed. All supplied token transcripts matched after merging, and `Solution.samplesOK` returned `true`.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.witness
+DEP=src/Chrom/Types.lean
+DEP=src/Chrom/Scripts.lean
+LOJITA_RESULT_END
+```

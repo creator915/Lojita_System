@@ -1,0 +1,11 @@
+Implemented and verified `Chrom.Html.render` and `Chrom.Html.styles`. All 10 supplied examples matched byte-for-byte. Additional oracle checks covered custom styles, line numbering, highlighting, and inline rendering across the available built-in themes.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.verified
+DEP=src/Chrom/Types.lean
+DEP=src/Chrom/Html.lean
+LOJITA_RESULT_END

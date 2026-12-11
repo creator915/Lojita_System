@@ -1,0 +1,15 @@
+Implemented `Chrom.Data.lex` in `src/Chrom/Data.lean` for all 11 requested formats, with the exact `Chrom.Types` interface. The final 63-case cleanroom comparison found no token mismatches after merging.
+
+The kernel verified that merging preserves the full input text, except for Diff’s intentional final-newline padding. This proves text preservation, not exhaustive token-classification parity.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.witness
+DEP=src/Chrom/Types.lean
+DEP=src/Chrom/Data.lean
+LOJITA_RESULT_END
+```

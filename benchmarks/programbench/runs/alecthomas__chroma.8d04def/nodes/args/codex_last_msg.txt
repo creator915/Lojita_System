@@ -1,0 +1,17 @@
+Implemented and verified `Chrom.Args.parse`. **Help and version are deferred:** the first one requested is recorded in `Opts.flags`, even with `=false`.
+
+For exact error precedence, use `Chrom.Args.parseWithPaths`, perform its path checks in order, then handle the result. `Chrom.Args.help` contains the default help text; `helpAtColumns` supports terminal-specific wrapping.
+
+All 168 parser comparisons and 109 help-width checks passed. One known limitation: for an unknown multibyte short flag, the parser reports the full character because `String` cannot represent the isolated UTF-8 byte Kong emits.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.solution
+DEP=src/Chrom/Types.lean
+DEP=src/Chrom/Args.lean
+LOJITA_RESULT_END
+```

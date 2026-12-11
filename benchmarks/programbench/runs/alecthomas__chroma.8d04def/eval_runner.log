@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 3 files:   0%|          | 0/3 [00:00<?, ?it/s][AFetching 3 files: 100%|██████████| 3/3 [00:00<00:00, 2368.33it/s]
+Evaluating: 100%|████████████████████████████████████████████████████| 1/1 [02:42<00:00, 162.98s/it]                                                                                                    
+               Evaluation Summary               
+ Instance                    Score  Comment     
+ alecthomas__chroma.8d04def     61  503 tests   
+ Average                        61  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

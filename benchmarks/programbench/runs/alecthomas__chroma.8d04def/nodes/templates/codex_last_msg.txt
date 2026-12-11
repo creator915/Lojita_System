@@ -1,0 +1,10 @@
+Implemented and verified `Chrom.Template.lex` with support for Go templates, Django/Jinja, Handlebars, and Twig. Four token-stream checks matched the reference CLI, and a fifth confirmed that Go HTML templates pass intervening literal text to the HTML callback.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Chrom/Template.lean
+WITNESS=Chrom.Template.lex
+DEP=src/Chrom/Types.lean
+LOJITA_RESULT_END

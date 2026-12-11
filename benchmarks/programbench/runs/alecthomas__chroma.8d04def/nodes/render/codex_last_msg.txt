@@ -1,0 +1,15 @@
+Implemented `Chrom.Render.render` in `src/Chrom/Render.lean` for all nine requested formatters. The module kernel-checks, and the supplied Monokai examples pass, including the full SVG with its embedded font.
+
+For `terminal256`, equidistant palette colors use a deterministic tie-break; the reference can choose either index.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.witness
+DEP=src/Chrom/Types.lean
+DEP=src/Chrom/Render.lean
+LOJITA_RESULT_END
+```
