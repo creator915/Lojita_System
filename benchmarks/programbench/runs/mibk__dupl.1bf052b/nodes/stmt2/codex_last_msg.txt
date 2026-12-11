@@ -1,0 +1,14 @@
+Implemented and verified `Dupl.Parse.parse` in `src/Dupl/Parse.lean`. It uses the supplied `ExprOps` to build declaration and statement trees and returns path-qualified syntax errors.
+
+Representative AST node counts matched the black-box oracle on all 16 comparison fixtures. The tested diagnostics matched as well; recovery for arbitrary malformed Go is approximate. No executable was built.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Dupl/Parse.lean
+WITNESS=Dupl.Parse.parse
+DEP=src/Dupl/Types.lean
+LOJITA_RESULT_END
+```

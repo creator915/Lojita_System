@@ -1,0 +1,12 @@
+Implemented `Dupl.Lex.scan` and verified it with `src/Dupl/Types.lean` as its only local dependency. Closed tests passed for token spelling and byte offsets, semicolon insertion, Unicode identifiers, literals, and scanner diagnostics. No executable was built.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Dupl/Lex.lean
+WITNESS=Dupl.Lex.scan
+DEP=src/Dupl/Types.lean
+LOJITA_RESULT_END
+```

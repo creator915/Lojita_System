@@ -1,0 +1,12 @@
+Verified `Dupl.Render.render` against 27 exact-output cases covering all flag combinations, same-line clones, HTML escaping, UTF-8, and CRLF. No executable was sealed.
+
+The renderer sorts members by path and start line. The matcher should merge and sort groups using `Dupl.Render.groupOrderKey` before passing them to `render`.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Dupl/Render.lean
+WITNESS=Dupl.Render.render
+DEP=src/Dupl/Types.lean
+LOJITA_RESULT_END

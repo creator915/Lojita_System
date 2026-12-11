@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 12 files:   0%|          | 0/12 [00:00<?, ?it/s][AFetching 12 files: 100%|██████████| 12/12 [00:00<00:00, 2786.76it/s]
+Evaluating: 100%|█████████████████████████████████████████████████████| 1/1 [00:32<00:00, 32.94s/it]                                                                                                    
+           Evaluation Summary           
+ Instance            Score  Comment     
+ mibk__dupl.1bf052b     99  373 tests   
+ Average                99  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

@@ -1,0 +1,10 @@
+Implemented and kernel-verified `Dupl.Expr.ops` using the supplied `Dupl.Types` module unchanged. All 28 AST-shape tests and five span and boundary checks passed. No executable was built.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Dupl/Expr.lean
+WITNESS=Dupl.Expr.ops
+DEP=src/Dupl/Types.lean
+LOJITA_RESULT_END

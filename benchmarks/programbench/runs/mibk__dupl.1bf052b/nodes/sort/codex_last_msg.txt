@@ -1,0 +1,9 @@
+Implemented and kernel-verified `Dupl.TieSort.sort` in `src/Dupl/TieSort.lean`. It matched the reference’s exact tie order in all 65 black-box HTML comparisons, with groups ranging from 8 to 264 members. No extra local dependencies are required.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Dupl/TieSort.lean
+WITNESS=Dupl.TieSort.sort
+LOJITA_RESULT_END

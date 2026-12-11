@@ -1,0 +1,24 @@
+**Assignment was the only child-order reversal found.** A three-way assignment matched `RHS₁, RHS₂, RHS₃, LHS₁, LHS₂, LHS₃` uniquely among all 720 permutations. The method, type, control-flow, and expression probes matched standard Go child order.
+
+The likely parser fixes are **omissions, wrappers, and spans**:
+
+- A method visits `receiver FieldList → name → FuncType → body`. Its `FuncType` span starts at `func`, so it includes the receiver and method name even though neither is a child of `FuncType`.
+- `FuncType` visits parameters then results, skipping generic type parameters. Even an unparenthesized result has a `FieldList → Field → type` wrapper. `TypeSpec` likewise skips type parameters and visits `name → type`.
+- A `Field` visits its names then its type. A struct tag contributes **no node**, but remains inside the field’s source span. `ValueSpec` visits names, type, then values; `ArrayType` visits length then element.
+- `IndexListExpr` is a single **code-0 leaf** spanning the entire expression, e.g. `g[T, []U]`. Neither `g` nor the type arguments are visited.
+
+No reorder is needed for `Range(key,value,x,body)`, `If(init,cond,body,else)`, `For(init,cond,post,body)`, either switch form, or case/communication clauses. Binary, call, selector, index, slice, key-value, and composite literal operands also matched source order.
+
+Findings were checkpointed. No source changed; the previous solution seal was reverified.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.sortKey
+DEP=src/Dupl/Types.lean
+DEP=src/Dupl/Order.lean
+LOJITA_RESULT_END
+```

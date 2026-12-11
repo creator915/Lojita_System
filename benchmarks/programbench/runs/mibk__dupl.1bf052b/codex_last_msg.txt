@@ -1,0 +1,27 @@
+Implemented and verified the pure Lean 4 clone detector. The sealed static ELF is staged at `.node/testbed/executable`.
+
+All 76 cases in the final differential pass matched stdout, stderr, and exit status after timestamp normalization. One known edge difference remains: for a reversed HTML excerpt range, the implementation preserves partial stdout and exit status but omits the Go runtime stack trace.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Dupl/Main.lean
+WITNESS=
+DEP=src/Dupl/Types.lean
+DEP=src/Dupl/Cli.lean
+DEP=src/Dupl/Posix.lean
+DEP=src/Dupl/Directives.lean
+DEP=src/Dupl/Driver.lean
+DEP=src/Dupl/Lex.lean
+DEP=src/Dupl/Expr.lean
+DEP=src/Dupl/Parse.lean
+DEP=src/Dupl/ScanErrors.lean
+DEP=src/Dupl/Analyze.lean
+DEP=src/Dupl/Order.lean
+DEP=src/Dupl/Match.lean
+DEP=src/Dupl/TieSort.lean
+DEP=src/Dupl/Render.lean
+LOJITA_RESULT_END
+```

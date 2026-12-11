@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **80**
+- Completed records: **81**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -84,3 +84,4 @@
 | `ip7z__7zip.839151e` | T4 | DONE | 87.3% (948/1085) | 4193s / 242s |  |
 | `arq5x__bedtools2.dd57059` | T4 | DONE | 91.7% (1003/1093) | 4406s / 100s |  |
 | `oppiliappan__statix.e9df54c` | T3 | DONE | 99.1% (964/972) | 2071s / 37s |  |
+| `mibk__dupl.1bf052b` | T3 | DONE | 99.5% (448/450) | 2431s / 33s |  |

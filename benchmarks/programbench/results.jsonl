@@ -78,3 +78,4 @@
 {"iid":"ip7z__7zip.839151e","tier":4,"status":"DONE","score_pct":"87.3","passed":948,"total":1085,"solve_sec":4193,"eval_sec":242,"error_code":"","note":"main=Seven.Main mods=53"}
 {"iid":"arq5x__bedtools2.dd57059","tier":4,"status":"DONE","score_pct":"91.7","passed":1003,"total":1093,"solve_sec":4406,"eval_sec":100,"error_code":"","note":"main=Bed.Main mods=19"}
 {"iid":"oppiliappan__statix.e9df54c","tier":3,"status":"DONE","score_pct":"99.1","passed":964,"total":972,"solve_sec":2071,"eval_sec":37,"error_code":"","note":"main=Statix.Main mods=12"}
+{"iid":"mibk__dupl.1bf052b","tier":3,"status":"DONE","score_pct":"99.5","passed":448,"total":450,"solve_sec":2431,"eval_sec":33,"error_code":"","note":"main=Dupl.Main mods=15"}
