@@ -1,0 +1,14 @@
+Implemented and verified `Cheat.Complete.run` for both `__complete` and `__completeNoDesc`. All 88 differential cases matched the oracle’s stdout, stderr, and exit code.
+
+Use `Cheat.Complete.needsConfig args` before loading config and `needsSheets args` before scanning sheets. Missing or malformed config must not trigger setup: pass `none` and `[]` without prompting. If only sheet loading fails, keep the config so `--path` completion still works. Forward warnings about skipped cheatpaths only when completion requests config.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Cheat/Complete.lean
+DEP=src/Cheat/Types.lean
+WITNESS=Cheat.Complete.run
+LOJITA_RESULT_END
+```

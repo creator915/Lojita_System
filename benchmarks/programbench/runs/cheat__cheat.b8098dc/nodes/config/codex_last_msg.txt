@@ -1,0 +1,27 @@
+**Verified:** `src/Cheat/ConfigIO.lean` exports `Cheat.ConfigIO.load` and `Cheat.ConfigIO.initOutput` with the requested signatures. A sealed configuration-only test driver matched the reference in **73/73 final cases**, including output bytes, exit status, installer-created files, and interactive prompts. No sheets are loaded.
+
+**Integration notes**
+
+- Import `Cheat.ConfigIO` and call `load env cwd` once. On `.error reply`, emit the reply and stop **even if `reply.code == 0`**: declining or completing installation is a successful terminal outcome. Prompts, warnings, and installer success messages have already been written; do not replay them.
+- **No effective cheatpaths is a load error, not a command-specific error.** It affects `--conf`, `-d`, listing, viewing, editing, removal, and updating. An existing `cwd/.cheat` directory counts as a path. If the editor is also missing, `no editor set` takes precedence. Help, version, completion, and `--init` bypass `load`.
+- `--conf` should print `config.file` plus one newline. An explicit `CHEAT_CONFIG_PATH` suppresses fallback lookup. Relative cheatpaths resolve from the process cwd, not the config directory. `~` and symlinks resolve; `$HOME`, `${HOME}`, `*`, and `**` were **literal** in the reference probes. Missing paths warn and are skipped. No `-p` filtering occurs in `load`.
+- The effective editor uses `VISUAL`, then `EDITOR`, then YAML. The loaded pager comes from YAML; `PAGER` affects template generation. `initOutput` already includes the final newline—emit `reply.out` unchanged.
+- Copy the six `src/Cheat` modules below in dependency order after the supplied `Cheat.Types`. `src/Solution.lean` is only the verification receipt wrapper. The network-disabled installer failure was tested; a successful online community clone was not.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.config
+MODSEAL=Solution@ed5247f1f3cf7f8a399599e7fdaafc0654621976fda1a677e74ff3f77e588fab
+CONFIGIO_MODSEAL=Cheat.ConfigIO@5fa2e89c9860a50f0ddb1106d026c2edc6b98fc9584ccb6f9a45b8450f3e28d6
+DEP=src/Cheat/ConfigFlow.lean
+DEP=src/Cheat/ConfigYaml.lean
+DEP=src/Cheat/ConfigDecode.lean
+DEP=src/Cheat/ConfigInit.lean
+DEP=src/Cheat/ConfigInstall.lean
+DEP=src/Cheat/ConfigIO.lean
+LOJITA_RESULT_END
+```

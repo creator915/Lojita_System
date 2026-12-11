@@ -1,0 +1,21 @@
+`Cheat.Modify.run env cfg o sheets : Act Reply` is implemented and kernel-verified. A focused executable matched the reference on **37 differential cases**, comparing exit status, stdout, stderr, and filesystem results. No full application was built.
+
+**Integration notes**
+
+- Copy `ModifyProc.lean`, `ModifyGit.lean`, and `Modify.lean` from `nodes/modify/src/Cheat/` into `src/Cheat/`. Verify in that order after the existing `Cheat.Types`.
+- **Edit and remove require sheet loading.** Pass sheets from the selected paths without deduplicating them. The module applies the tag filter and selects the last matching configured path. Removing a missing sheet returns 2; removing a read-only sheet returns 1.
+- **Update does not require sheet loading.** Pass `[]` when update wins dispatch. It honors `-p`, ignores `-t`, includes read-only cheatpaths, and continues after individual repository errors. It supports ordinary local Git repositories and filesystem remotes only.
+- For mixed flags, the observed precedence among these action groups is `--conf`/`-d` → edit → list/brief/tags → update → search → remove.
+- Emit configuration warnings **before** calling `run`: the editor inherits live stdin, stdout, and stderr. Afterwards, emit `Reply.out` and `Reply.err` once and return `Reply.code`.
+- Editing a read-only sheet first copies its exact bytes to the last writable path. For a new sheet, the module creates parent directories but leaves file creation to the editor. Editor selection is `VISUAL` → `EDITOR` → `cfg.editor`, with whitespace-split arguments and no shell expansion.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Cheat/Modify.lean
+WITNESS=Cheat.Modify.run
+DEP=src/Cheat/ModifyProc.lean
+DEP=src/Cheat/ModifyGit.lean
+MODSEAL=641d9dcfbe4566ad6bf34cd6e52b35a6f9af60de97d3bc59686ec725763b9cb9
+LOJITA_RESULT_END

@@ -1,0 +1,12 @@
+Implemented and verified `Cheat.ModifyHttp.update`. Sealed differential tests matched the reference’s exit status, output, and worktree/ref changes for fast-forwards, already-current and diverged branches, DNS failures, refused connections, and loopback HTTP discovery errors.
+
+Successful loopback HTTP updates can issue one extra discovery GET. Errors handled solely by Git may omit the server’s response body.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Cheat/ModifyHttp.lean
+DEP=src/Cheat/HttpReply.lean
+WITNESS=Cheat.ModifyHttp.update
+LOJITA_RESULT_END

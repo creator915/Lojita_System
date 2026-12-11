@@ -1,0 +1,23 @@
+Verified `Cheat.Scan.load : List PathSpec → Act (Except Reply (List Sheet))`. No application entry point is required. Copy `SheetYaml.lean`, `Frontmatter.lean`, and `Scan.lean` from this node’s `src/Cheat/`; retain the parent’s `Cheat.Types`.
+
+**Integration notes**
+- Validate configuration and apply `-p` before calling `load`. Scanning is eager: malformed metadata aborts even an unrelated title lookup on the same selected path. Propagate the returned `Reply` unchanged; it already includes the error prefix and newline.
+- Sheets are sorted by title, preserving configuration order for duplicates. Default viewing uses the last matching occurrence; listing and `-a` retain all occurrences. Tags are sorted without deduplication.
+- `body` preserves all whitespace after the frontmatter delimiter; `raw` retains the original text. An empty `syntaxName` means the renderer should use its default shell highlighting.
+- The scanner skips `.git` directories and filenames containing a period, but traverses other hidden directories. It reads regular-file symlinks without descending through directory symlinks. Traversal is bounded and does not open special devices.
+- Config-file prompting belongs to the caller. `load` has a missing-root warning fallback, but config validation should drop missing roots **before** path selection.
+
+A sealed scan-only harness was compared with the reference on metadata, ordering, symlinks, missing paths, and permission errors. All 19 exact-body comparisons passed. Three differences found in 52 metadata comparisons were fixed and retested. The YAML reader targets cheatsheet frontmatter; full YAML conformance is not claimed.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Cheat/Scan.lean
+WITNESS=Cheat.Scan.load
+DEP=src/Cheat/SheetYaml.lean
+DEP=src/Cheat/Frontmatter.lean
+SNAP=0b0a9390d2f6b49f2dec0aaaf4a13b14a2242a1e976596d3cbf3ea8dbe1fc99d
+LOJITA_RESULT_END
+```

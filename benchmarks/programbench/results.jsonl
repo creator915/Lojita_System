@@ -44,3 +44,4 @@
 {"iid":"kyoh86__richgo.313114f","tier":1,"status":"DONE","score_pct":"97.8","passed":770,"total":787,"solve_sec":1884,"eval_sec":161,"error_code":"","note":"main=Rich.Main mods=12"}
 {"iid":"yoav-lavi__melody.f4af9b4","tier":1,"status":"DONE","score_pct":"99.9","passed":1437,"total":1438,"solve_sec":1909,"eval_sec":118,"error_code":"","note":"main=Melody.Main mods=14"}
 {"iid":"nachoparker__dutree.44e877d","tier":1,"status":"DONE","score_pct":"59.9","passed":574,"total":957,"solve_sec":2570,"eval_sec":117,"error_code":"","note":"main=Dutree.Main mods=11"}
+{"iid":"cheat__cheat.b8098dc","tier":2,"status":"DONE","score_pct":"99.3","passed":305,"total":307,"solve_sec":2686,"eval_sec":43,"error_code":"","note":"main=Cheat.Main mods=33"}

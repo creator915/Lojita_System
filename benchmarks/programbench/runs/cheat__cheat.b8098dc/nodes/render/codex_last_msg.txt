@@ -1,0 +1,17 @@
+Verified `Cheat.Render.reply` with dispatch order **list/brief → tags → search → view**. Search and view receive the caller’s painter unchanged. All five dispatch checks passed, including the `(?:)` empty-search case.
+
+`src/Cheat/Types.lean` is supplied by `LOJITA_DEPS`; the remaining dependencies are listed in build order.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Cheat/Render.lean
+WITNESS=Cheat.Render.reply
+DEP=src/Cheat/Regex.lean
+DEP=src/Cheat/PatternChar.lean
+DEP=src/Cheat/Pattern.lean
+DEP=src/Cheat/Query.lean
+LOJITA_RESULT_END
+```

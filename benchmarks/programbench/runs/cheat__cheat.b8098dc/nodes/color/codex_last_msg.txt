@@ -1,0 +1,14 @@
+Implemented and verified `Cheat.Color.highlight`. It renders the sheet body only, with no heading formatting. It supports all three terminal formatters and 49 measured style profiles. Bash, Python, JavaScript, and representative additional syntaxes were tested against `cheat --colorize`; this is a practical approximation, not full Chroma parity.
+
+**Integration:** Call `highlight` when `opts.colorize || (cfg.colorize && stdoutIsTTY)`. An empty syntax selects Bash; an unknown syntax generally falls back to plain text. Missing style and formatter select `bw` and `terminal`. Unknown styles use `swapoff`; invalid nonempty formatters should be rejected during config loading.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Cheat/Color.lean
+WITNESS=Cheat.Color.highlight
+DEP=src/Cheat/Types.lean
+DEP=src/Cheat/ColorStyle.lean
+DEP=src/Cheat/ColorLex.lean
+LOJITA_RESULT_END

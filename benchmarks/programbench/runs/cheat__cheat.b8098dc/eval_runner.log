@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 3 files:   0%|          | 0/3 [00:00<?, ?it/s][AFetching 3 files: 100%|██████████| 3/3 [00:00<00:00, 2029.50it/s]
+Evaluating: 100%|█████████████████████████████████████████████████████| 1/1 [00:42<00:00, 42.23s/it]                                                                                                    
+            Evaluation Summary            
+ Instance              Score  Comment     
+ cheat__cheat.b8098dc    100  297 tests   
+ Average                 100  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.
