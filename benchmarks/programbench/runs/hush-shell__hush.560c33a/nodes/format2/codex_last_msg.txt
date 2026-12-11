@@ -1,0 +1,13 @@
+Implemented `Hush.Format.ast` and `Hush.Format.analyze` in `src/Hush/Format.lean`. The module verified, and `Hush.FormatCheck.allChecks` passed for every supplied AST, program, and diagnostic example on constructed `Node` inputs. Implementation sources were sent to the parent via checkpoints.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Hush/Format.lean
+DEP=src/Hush/FormatCommand.lean
+DEP=src/Hush/FormatLayout.lean
+WITNESS=Hush.Format.analyze
+LOJITA_RESULT_END
+```

@@ -1,0 +1,11 @@
+`Hush.Glob2.paths` is verified in `src/Hush/Glob2.lean` and has no local dependencies. All 26 fixture cases passed in the pure POSIX model, including result ordering and exact error details.
+
+For invalid patterns, `paths` returns `.error detail`; the parent wrapper supplies the `"Invalid pattern"` heading.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Hush/Glob2.lean
+WITNESS=Hush.Glob2.paths
+LOJITA_RESULT_END

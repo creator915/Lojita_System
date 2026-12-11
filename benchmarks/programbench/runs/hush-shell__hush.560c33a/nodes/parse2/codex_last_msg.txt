@@ -1,0 +1,13 @@
+Verified `src/Hush/Parse.lean`. All **56 parser checks passed**, including return recovery, malformed collections and commands, `if` postfixes, and dot-key positions. The 12 integration assets were not mounted here, so I couldn’t rerun them.
+
+No additional formatter tags are needed. A failed dictionary entry is a `pair` with key `***ill-formed***` and a `bad` value; invalid identifiers use the same placeholder spelling.
+
+Bare decimal words from 0–255 are recognized as redirection sources before `>` or `>>`. The oracle examples don’t establish the upper bound; `{ echo 256 > f }` currently keeps `256` as an argument.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Hush/Parse.lean
+WITNESS=Hush.Parse.parse
+LOJITA_RESULT_END

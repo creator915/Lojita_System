@@ -1,0 +1,47 @@
+Implemented Hush in pure Lean 4, verified `Hush.Main.app`, and sealed the static ELF at `.node/testbed/executable`.
+
+All 24 final differential tests matched the reference’s stdout, stderr, and exit status, including all 12 supplied asset scripts and both runnable examples. One known difference outside that suite is dictionary key order in printed and JSON output.
+
+ELF SHA-256: `112144bb895c46e3e9cfeaaee467d3cda50107d7a7ac3af9150e79154ab28cd5`
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Hush/Main.lean
+WITNESS=
+DEP=src/Hush/Types.lean
+DEP=src/Hush/Raw.lean
+DEP=src/Hush/CmdFS.lean
+DEP=src/Hush/Glob.lean
+DEP=src/Hush/CmdWords.lean
+DEP=src/Hush/CmdPlan.lean
+DEP=src/Hush/CmdExec.lean
+DEP=src/Hush/Command.lean
+DEP=src/Hush/CmdWire.lean
+DEP=src/Hush/Async.lean
+DEP=src/Hush/Lex.lean
+DEP=src/Hush/Parse.lean
+DEP=src/Hush/FormatCommand.lean
+DEP=src/Hush/FormatLayout.lean
+DEP=src/Hush/Format.lean
+DEP=src/Hush/Regex.lean
+DEP=src/Hush/Number.lean
+DEP=src/Hush/Runtime.lean
+DEP=src/Hush/RegexBridge.lean
+DEP=src/Hush/Ops.lean
+DEP=src/Hush/Engine.lean
+DEP=src/Hush/ExtraBytes.lean
+DEP=src/Hush/ExtraDecimal.lean
+DEP=src/Hush/ExtraJson.lean
+DEP=src/Hush/RandomStream.lean
+DEP=src/Hush/ExtraOs.lean
+DEP=src/Hush/Extra.lean
+DEP=src/Hush/Builtins.lean
+DEP=src/Hush/Cli.lean
+DEP=src/Hush/Bridge.lean
+DEP=src/Hush/Colorize.lean
+DEP=src/Hush/Driver.lean
+LOJITA_RESULT_END
+```

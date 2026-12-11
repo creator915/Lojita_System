@@ -1,0 +1,7 @@
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Hush/Lex.lean
+WITNESS=Hush.Lex.lex
+LOJITA_RESULT_END

@@ -1,0 +1,13 @@
+Implemented `Hush.Colorize.out` and `Hush.Colorize.err` in `src/Hush/Colorize.lean`. Both are pure; the caller handles `isatty`.
+
+The module verified, and its output matched all three supplied PTY examples byte for byte. Tests also confirmed preservation of CRLF, blank lines, and missing final newlines. The verified source path was checkpointed.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Hush/Colorize.lean
+WITNESS=Hush.Colorize.out
+LOJITA_RESULT_END
+```

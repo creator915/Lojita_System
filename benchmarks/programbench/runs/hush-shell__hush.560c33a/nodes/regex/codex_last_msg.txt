@@ -1,0 +1,13 @@
+`src/Hush/Regex.lean` is verified and ready to copy. Unicode matching now defaults on; `(?-u:...)` selects raw bytes. The four String APIs are unchanged.
+
+All 126 regressions in `src/Hush/RegexChecks.lean` passed, including the requested caret diagnostics. Separate VM checks confirmed that raw `FF` matches `(?-u)\xFF` but not Unicode `\xFF`, and that Unicode dot rejects malformed UTF-8. The parent received the verified checkpoint.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Hush/Regex.lean
+WITNESS=Hush.Regex.compile
+LOJITA_RESULT_END
+```

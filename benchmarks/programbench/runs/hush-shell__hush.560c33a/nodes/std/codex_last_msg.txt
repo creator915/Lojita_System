@@ -1,0 +1,11 @@
+Implemented `Hush.Builtins.call` and `Hush.Builtins.next` in `src/Hush/Builtins.lean`. Kernel verification succeeded, all 20 closed regression checks passed, and the source checkpoint was sent.
+
+For cases not specified by the observations, `push` and `sort` mutate and return `nil`, empty `pop` returns `nil`, `bind` takes `(function, receiver)`, and `range` rejects a zero step.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Hush/Builtins.lean
+WITNESS=Hush.Builtins.call
+LOJITA_RESULT_END

@@ -1,0 +1,22 @@
+Implemented all five `Hush.Async` interfaces. After `Hush.Command`, compile `src/Hush/CmdWire.lean` then `src/Hush/Async.lean`. Existing command APIs are unchanged.
+
+`start` spawns `/proc/self/exe` in a new process group without waiting. Main should consume each returned handle exactly once with `join` or `abort`.
+
+Kernel verification passed, and all nine closed wire and lifecycle checks passed, including reverse-order joins, cancellation, and malformed replies. The native timing example remains to be tested after Main integration.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Solution.lean
+WITNESS=Solution.witness
+DEP=src/Hush/CmdFS.lean
+DEP=src/Hush/CmdWords.lean
+DEP=src/Hush/CmdPlan.lean
+DEP=src/Hush/CmdExec.lean
+DEP=src/Hush/Command.lean
+DEP=src/Hush/CmdWire.lean
+DEP=src/Hush/Async.lean
+LOJITA_RESULT_END
+```

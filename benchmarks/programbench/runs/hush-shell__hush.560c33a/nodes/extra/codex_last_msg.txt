@@ -1,0 +1,17 @@
+Implemented and kernel-verified `Hush.Extra.call` in `src/Hush/Extra.lean` for all listed functions except optional regex. `Hush.ExtraProbe.allPassed` evaluated to `true`, including the two-space JSON example, codec tests, and simulated POSIX calls.
+
+`read()` consumes one line without its LF, `sleep` takes integer milliseconds, and `randint(lo, hi)` excludes `hi`. To propagate `std.export` to child processes, pass `Hush.Extra.envOverride`’s result to `SpawnSpec.envOverride`.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Hush/Extra.lean
+WITNESS=Hush.Extra.call
+DEP=src/Hush/ExtraBytes.lean
+DEP=src/Hush/ExtraDecimal.lean
+DEP=src/Hush/ExtraJson.lean
+DEP=src/Hush/ExtraRandom.lean
+DEP=src/Hush/ExtraOs.lean
+DEP=src/Hush/ExtraGlob.lean
+LOJITA_RESULT_END

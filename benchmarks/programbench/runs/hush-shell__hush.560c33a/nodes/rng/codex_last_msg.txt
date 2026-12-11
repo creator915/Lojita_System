@@ -1,0 +1,11 @@
+Implemented `Hush.RandomStream` using PCG32 seed expansion followed by ChaCha8. `draw` returns `(u64 word, next state)`; `unitFloat` converts the word’s high 53 bits to a `Float`.
+
+Lean evaluation matched **all 18 floats and all 12 inclusive integers** across the six supplied seeds, including the rejection on seed 137. The block-refill and seed-wrap checks also passed. Both the implementation and `src/Hush/RandomStreamChecks.lean` verified.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Hush/RandomStream.lean
+WITNESS=Hush.RandomStream.draw
+LOJITA_RESULT_END
