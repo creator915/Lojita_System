@@ -1,0 +1,11 @@
+Implemented and verified `Nom.Table.format` and `Nom.Table.ttyFormat` in `src/Nom/Table.lean`. Both preserve pair order. The styled formatter emits LF; the terminal supplies any CRLF translation.
+
+All supplied transcripts matched byte-for-byte after accounting for that translation. Six additional edge-case checks passed. Behavior for unprobed Unicode sequences is modeled, not oracle-confirmed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Nom/Table.lean
+WITNESS=Nom.Table.format
+LOJITA_RESULT_END

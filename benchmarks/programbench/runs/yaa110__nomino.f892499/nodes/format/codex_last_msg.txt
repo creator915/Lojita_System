@@ -1,0 +1,16 @@
+Implemented and kernel-verified `Nom.Format.compile`, `render`, and `natLE`. Closed checks passed for 20 render cases, all 9 error probes, and the exact 17-name natural-sort order.
+
+`{01}` aliases `{1}` without advancing the `{}` counter. Missing groups render empty. For `0099`, `{1:}` preserves `0099`, while `{1:2}` produces `99`.
+
+Two choices were not isolated by the probes: a trailing backslash outside a placeholder is discarded, and original spelling breaks natural-sort ties.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Nom/Format.lean
+WITNESS=Nom.Format.compile
+DEP=src/Nom/Types.lean
+LOJITA_RESULT_END
+```

@@ -1,0 +1,19 @@
+Implemented and verified `Nom.Regex.compile` and `Nom.Regex.captures`. Matching is unanchored and leftmost-first. Captures include group `0`, numbered groups, and named aliases; unmatched optional groups are omitted, while matched empty groups are retained.
+
+All 60 matching checks passed, and all 11 supplied error diagnostics matched exactly. Unicode property and case-folding coverage is selective rather than exhaustive.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Nom/Regex.lean
+WITNESS=Nom.Regex.captures
+DEP=src/Nom/Types.lean
+DEP=src/Nom/RegexChar.lean
+DEP=src/Nom/RegexRead.lean
+DEP=src/Nom/RegexClass.lean
+DEP=src/Nom/RegexParse.lean
+DEP=src/Nom/RegexCode.lean
+LOJITA_RESULT_END
+```

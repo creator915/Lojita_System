@@ -1,0 +1,12 @@
+Implemented and kernel-verified `Nom.CLI.parse`. All 54 parser-level checks passed, including exact help text and trailing newlines.
+
+For directory-error priority, use `Nom.CLI.parseWithDir`: when it returns `some dir`, check that directory before reporting a preflight error.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Nom/CLI.lean
+WITNESS=Nom.CLI.parse
+DEP=src/Nom/Types.lean
+LOJITA_RESULT_END

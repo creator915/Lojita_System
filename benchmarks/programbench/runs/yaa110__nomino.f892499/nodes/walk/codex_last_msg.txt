@@ -1,0 +1,14 @@
+Implemented and verified `Nom.Walk.scan`. All 16 closed checks passed. It returns unsorted relative paths in depth-first OS enumeration order, including hidden entries and symlinks without following them.
+
+Depth defaults to one plus the pattern’s literal slash count. `maxDepth` is inclusive and clamps a larger starting depth. At depth zero, the root path is `""`.
+
+Selected non-UTF-8 paths return `path is not valid UTF-8`. Directory I/O failures return a path and errno; exact error wording was not covered by the oracle transcripts.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Nom/Walk.lean
+WITNESS=Nom.Walk.scan
+DEP=src/Nom/Types.lean
+LOJITA_RESULT_END

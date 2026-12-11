@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 9 files:   0%|          | 0/9 [00:00<?, ?it/s][AFetching 9 files: 100%|██████████| 9/9 [00:00<00:00, 2760.82it/s]
+Evaluating: 100%|█████████████████████████████████████████████████████| 1/1 [00:29<00:00, 29.25s/it]                                                                                                    
+             Evaluation Summary             
+ Instance                Score  Comment     
+ yaa110__nomino.f892499     99  313 tests   
+ Average                    99  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

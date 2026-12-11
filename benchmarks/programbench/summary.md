@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **48**
+- Completed records: **49**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -52,3 +52,4 @@
 | `nachoparker__dutree.44e877d` | T1 | DONE | 59.9% (574/957) | 2570s / 117s |  |
 | `cheat__cheat.b8098dc` | T2 | DONE | 99.3% (305/307) | 2686s / 43s |  |
 | `nikoladucak__caps-log.2cf2d1e` | T1 | FAILED | 0.0% (0/0) | 2576s / 1651s | EVAL_NO_JSON_RC_124 |
+| `yaa110__nomino.f892499` | T2 | DONE | 99.1% (335/338) | 3067s / 30s |  |

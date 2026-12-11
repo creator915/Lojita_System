@@ -1,0 +1,11 @@
+Implemented and verified `Nom.Maps.parse` and `Nom.Maps.encode` in `src/Nom/Maps.lean`. Parsing preserves first-seen key order and uses the last value for duplicates. Encoding sorts keys and adds no final newline.
+
+All 23 supplied observations matched. A 513-key Unicode and control-character round-trip test also passed. The requested `src/Nom/Types.lean` verified separately.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Nom/Maps.lean
+WITNESS=Nom.Maps.parse
+LOJITA_RESULT_END
