@@ -1,0 +1,12 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 11 files:   0%|          | 0/11 [00:00<?, ?it/s][AFetching 11 files: 100%|██████████| 11/11 [00:00<00:00, 2587.77it/s]
+                                                                                                    [stranger6667__jsonschema.d52e881] branch 0fcad6a13514: attempt failed (results_read_failed); retrying (1 left)
+Evaluating:   0%|                                                             | 0/1 [00:37<?, ?it/s]                                                                                                    [stranger6667__jsonschema.d52e881] branch 0fcad6a13514 failed (results_read_failed), continuing with remaining branches
+Evaluating:   0%|                                                             | 0/1 [00:39<?, ?it/s]Evaluating: 100%|█████████████████████████████████████████████████████| 1/1 [00:53<00:00, 53.66s/it]                                                                                                    
+                               Evaluation Summary                               
+ Instance                          Score  Comment                               
+ stranger6667__jsonschema.d52e881     62  ERRORS: BRANCH: 0fcad6a13514:         
+                                          results_read_failed                   
+ Average                              62  1 instances                           
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

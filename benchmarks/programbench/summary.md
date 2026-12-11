@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **82**
+- Completed records: **83**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -86,3 +86,4 @@
 | `oppiliappan__statix.e9df54c` | T3 | DONE | 99.1% (964/972) | 2071s / 37s |  |
 | `mibk__dupl.1bf052b` | T3 | DONE | 99.5% (448/450) | 2431s / 33s |  |
 | `facebook__zstd.1168da0` | T3 | DONE | 92.1% (2183/2369) | 3175s / 695s |  |
+| `stranger6667__jsonschema.d52e881` | T3 | DONE | 63.0% (1895/3006) | 3801s / 55s |  |

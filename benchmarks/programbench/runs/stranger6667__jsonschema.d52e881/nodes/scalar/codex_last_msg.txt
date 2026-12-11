@@ -1,0 +1,13 @@
+Implemented and kernel-verified `src/JsV/Scalar.lean`. `equal` compares numbers exactly and ignores object member order. `applyKey cfg schema inst loc key` takes the enclosing schema location and returns an optional leaf; keyword ordering and `pattern`/`format` dispatch remain with the caller.
+
+Closed checks passed for every supplied example, including Draft 4 exclusivity and the distinct structured and text errors for type unions. External differential testing was left to integration.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/JsV/Scalar.lean
+WITNESS=JsV.Scalar.applyKey
+LOJITA_RESULT_END
+```

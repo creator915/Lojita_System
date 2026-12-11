@@ -1,0 +1,11 @@
+Implemented and kernel-verified `JsV.Cli.parseArgs` in `src/JsV/Cli.lean`. All 22 supplied examples passed at the parser boundary: 20 exits matched status, stdout, and stderr exactly; the two file-not-found cases returned options for the caller.
+
+The original `Options` and `CliExit` declarations weren’t mounted, so exact field compatibility remains unconfirmed. The implemented signature is `List String → Except CliExit Options`.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/JsV/Cli.lean
+WITNESS=JsV.Cli.parseArgs
+LOJITA_RESULT_END

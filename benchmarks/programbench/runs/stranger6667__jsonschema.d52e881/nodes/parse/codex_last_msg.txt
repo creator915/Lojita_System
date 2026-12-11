@@ -1,0 +1,13 @@
+Implemented and kernel-verified `JsV.Parse.parse` in `src/JsV/Parse.lean`. Its only dependency is `JsV.Types`.
+
+All 83 syntax and value checks and 322 number-formatting checks passed. Tests covered byte-position errors, surrogate pairs, sorted last-wins object keys, and nesting limits. No reference CLI was available for direct comparison.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/JsV/Parse.lean
+WITNESS=JsV.Parse.parse
+LOJITA_RESULT_END
+```
