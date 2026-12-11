@@ -1,0 +1,10 @@
+Implemented all 15 verbs in `src/Mill/More.lean`. Kernel verification and representative closed tests passed using the supplied Types and temporary Regex interface. No reference oracle was available. Removed all temporary files; integration requires the parent’s `Mill.Regex`.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Mill/More.lean
+WITNESS=
+DEP=src/Mill/Types.lean
+LOJITA_RESULT_END

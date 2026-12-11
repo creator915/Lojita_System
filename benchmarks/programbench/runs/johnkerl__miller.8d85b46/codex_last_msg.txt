@@ -1,0 +1,31 @@
+Implemented and kernel-verified the Lean 4 executable, sealed at `.node/testbed/executable`.
+
+**Validation:** All 345 selected differential tests matched the reference’s stdout, stderr, and exit codes.
+
+Full Miller compatibility remains unverified, particularly for advanced DSL features, streaming behavior, and less-common compression formats.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Mill/Main.lean
+WITNESS=
+DEP=src/Mill/Types.lean
+DEP=src/Mill/Color.lean
+DEP=src/Mill/Regex.lean
+DEP=src/Mill/Manual.lean
+DEP=src/Mill/Help.lean
+DEP=src/Mill/Cli.lean
+DEP=src/Mill/Table.lean
+DEP=src/Mill/Json.lean
+DEP=src/Mill/More.lean
+DEP=src/Mill/Formats.lean
+DEP=src/Mill/Basic.lean
+DEP=src/Mill/Stats.lean
+DEP=src/Mill/Dates.lean
+DEP=src/Mill/Dsl.lean
+DEP=src/Mill/Aux.lean
+DEP=src/Mill/Inflate.lean
+DEP=src/Mill/Engine.lean
+DEP=src/Mill/Runtime.lean
+LOJITA_RESULT_END

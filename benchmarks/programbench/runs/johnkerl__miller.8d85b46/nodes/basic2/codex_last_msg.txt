@@ -1,0 +1,10 @@
+Implemented all 30 verbs in `src/Mill/Basic.lean`. Verification passed using the supplied Types source and a temporary Regex stub, which was removed. No reference oracle was available.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Mill/Basic.lean
+WITNESS=
+DEP=src/Mill/Types.lean
+LOJITA_RESULT_END

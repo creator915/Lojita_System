@@ -1,0 +1,11 @@
+Implemented `Mill.Dsl.run` in `src/Mill/Dsl.lean`. Lean verification and eight evaluation checks passed using temporary dependencies, now removed. Full regex integration and exhaustive Miller compatibility remain unverified.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Mill/Dsl.lean
+WITNESS=
+DEP=src/Mill/Types.lean
+DEP=src/Mill/Regex.lean
+LOJITA_RESULT_END

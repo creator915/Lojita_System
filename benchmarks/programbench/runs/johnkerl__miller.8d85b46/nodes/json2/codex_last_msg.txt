@@ -1,0 +1,10 @@
+Implemented and verified JSON/JSONL parsing, rendering, flattening, unflattening, and all four verbs. Tested nested values, Unicode escapes, numeric spelling, and round trips. Exact Miller error messages remain unconfirmed because no reference oracle was mounted.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Mill/Json.lean
+WITNESS=
+DEP=src/Mill/Types.lean
+LOJITA_RESULT_END

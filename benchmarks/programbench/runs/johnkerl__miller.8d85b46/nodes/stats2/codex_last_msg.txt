@@ -1,0 +1,11 @@
+Implemented all ten verbs in `src/Mill/Stats.lean`. Verification passed against the supplied Types and temporary Regex stub. Sample evaluations exercised every verb. No reference oracle was available, so exact Miller compatibility remains unconfirmed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Mill/Stats.lean
+WITNESS=
+DEP=src/Mill/Types.lean
+DEP=src/Mill/Regex.lean
+LOJITA_RESULT_END

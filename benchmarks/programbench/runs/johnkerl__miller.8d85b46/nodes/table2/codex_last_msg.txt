@@ -1,0 +1,10 @@
+Implemented and verified `Mill.Table.parse` and `Mill.Table.render` for all seven formats. All 288 CSV/TSV round-trip tests passed. No reference oracle was available, so exact Miller compatibility remains unconfirmed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Mill/Table.lean
+WITNESS=
+DEP=src/Mill/Types.lean
+LOJITA_RESULT_END
