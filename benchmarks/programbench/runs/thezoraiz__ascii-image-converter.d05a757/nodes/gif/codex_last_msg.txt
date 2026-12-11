@@ -1,0 +1,10 @@
+Implemented and verified `Art.Gif.decode` and `Art.Gif.encode`. Round-trip, interlacing, transparency, disposal, and palette tests passed. Full source sent via checkpoint.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Art/Gif.lean
+DEP=src/Art/Base.lean
+WITNESS=
+LOJITA_RESULT_END

@@ -1,0 +1,10 @@
+Implemented and verified `Art.Bmp`. BMP and TIFF decoding tests passed, including LZW, PackBits, palettes, and pixel orientation. Sent the complete source to the parent checkpoint.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Art/Bmp.lean
+DEP=src/Art/Base.lean
+WITNESS=
+LOJITA_RESULT_END

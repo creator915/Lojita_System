@@ -1,0 +1,10 @@
+Implemented and verified `Art.Png.decode` in pure Lean 4. Supports all three DEFLATE modes, PNG filters, packed samples, transparency, Adam7 interlacing, and checksum validation. Sent the full source to the parent checkpoint.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Art/Png.lean
+DEP=src/Art/Base.lean
+WITNESS=
+LOJITA_RESULT_END

@@ -1,0 +1,10 @@
+Implemented and verified `Art.Vp.decode` for uniform VP8 keyframes up to 16×16, with restricted probability profiles. Tested solid colors and malformed input rejection. Unsupported streams return explicit errors.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Art/Vp.lean
+DEP=src/Art/Base.lean
+WITNESS=
+LOJITA_RESULT_END

@@ -1,0 +1,10 @@
+Implemented and verified `Art.Font.read` with cmap 4/12, quadratic and compound glyphs, and antialiased 14×28 coverage masks. Synthetic font tests passed. The module is ready for direct integration.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Art/Font.lean
+DEP=src/Art/Base.lean
+WITNESS=
+LOJITA_RESULT_END

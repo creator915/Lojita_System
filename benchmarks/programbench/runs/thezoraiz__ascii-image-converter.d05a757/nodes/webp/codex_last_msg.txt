@@ -1,0 +1,12 @@
+Implemented and verified `Art.Webp.decode` for static lossless VP8L images, including all four inverse transforms, Huffman decoding, LZ77, and color caching. Closed evaluation tests passed. Full source sent via checkpoint.
+
+Lossy VP8 remains unsupported.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Art/Webp.lean
+DEP=src/Art/Base.lean
+WITNESS=
+LOJITA_RESULT_END

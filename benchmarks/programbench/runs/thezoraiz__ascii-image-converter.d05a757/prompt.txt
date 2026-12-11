@@ -1,0 +1,122 @@
+# ProgramBench Cleanroom Task: `thezoraiz__ascii-image-converter.d05a757`
+
+Build a complete, from-scratch cleanroom implementation of `thezoraiz__ascii-image-converter.d05a757` in **pure Lean 4 `Ownership` / `LojitaCtx.Posix.PolyOp`** (`PosixMachine CoreCaps _ UInt32`), verified via `lojita_verify_mod` and compiled into a standalone static Linux ELF via `lojita_seal_deliverable` (staged at `.node/testbed/executable` with its `.seal`).
+
+## Cleanroom Reference Material (Read-Only)
+- `spec/docs/README.md`
+- `spec/docs/example_gifs/`
+- `spec/docs/LICENSE.txt`
+- **Execute-only black-box oracle (`lojita_probe_ref_oracle`) & Cleanroom Testbed (`lojita_test_sealed_exe`)**: Both run inside the task's exact isolated cleanroom container (`--network=none`, `--read-only`, `--cap-drop=ALL`, zero shell) with all task shared libraries, external runtimes (`go`/`git`/`python3`/`i3`/etc.), and container `$PATH`. Both support UTF-8/Base64 binary stdin & stdout (with SHA-256), rich FS fixtures (`inputFiles` with `kind`, `modeOctal`, `symlinkTarget`, `mtimeSec`), safe `env` overrides, interactive PTY/TUI scripting (`pty`, `ptyRows`/`ptyCols`, `ptyScript`), declarative `gitOps`, loopback-only `mockHttpRoutes`/`loopbackProbes`, and concurrent `timedFsEvents`. Probe liberally to match exact behavior.
+
+## Reference CLI `--help` Snapshot (from black-box oracle)
+```text
+This tool converts images into ascii art and prints them on the terminal.
+Further configuration can be managed with flags.
+
+Usage:
+  ascii-image-converter [image paths/urls or piped stdin] [flags]
+
+Flags:
+  -C, --color             Display ascii art with original colors
+                          If 24-bit colors aren't supported, uses 8-bit
+                          (Inverts with --negative flag)
+                          (Overrides --grayscale and --font-color flags)
+                          
+      --color-bg          If some color flag is passed, use that color
+                          on character background instead of foreground
+                          (Inverts with --negative flag)
+                          (Only applicable for terminal display)
+                          
+  -d, --dimensions ints   Set width and height for ascii art in CHARACTER length
+                          e.g. -d 60,30 (defaults to terminal height)
+                          (Overrides --width and --height flags)
+                          
+  -W, --width int         Set width for ascii art in CHARACTER length
+                          Height is kept to aspect ratio
+                          e.g. -W 60
+                          
+  -H, --height int        Set height for ascii art in CHARACTER length
+                          Width is kept to aspect ratio
+                          e.g. -H 60
+                          
+  -m, --map string        Give custom ascii characters to map against
+                          Ordered from darkest to lightest
+                          e.g. -m " .-+#@" (Quotation marks excluded from map)
+                          (Overrides --complex flag)
+                          
+  -b, --braille           Use braille characters instead of ascii
+                          Terminal must support braille patterns properly
+                          (Overrides --complex and --map flags)
+                          
+      --threshold int     Threshold for braille art
+                          Value between 0-255 is accepted
+                          e.g. --threshold 170
+                          (Defaults to 128)
+                          
+      --dither            Apply dithering on image for braille
+                          art conversion
+                          (Only applicable with --braille flag)
+                          (Negates --threshold flag)
+                          
+  -g, --grayscale         Display grayscale ascii art
+                          (Inverts with --negative flag)
+                          (Overrides --font-color flag)
+                          
+  -c, --complex           Display ascii characters in a larger range
+                          May result in higher quality
+                          
+  -f, --full              Use largest dimensions for ascii art
+                          that fill the terminal width
+                          (Overrides --dimensions, --width and --height flags)
+                          
+  -n, --negative          Display ascii art in negative colors
+                          
+  -x, --flipX             Flip ascii art horizontally
+                          
+  -y, --flipY             Flip ascii art vertically
+                          
+  -s, --save-img string   Save ascii art as a .png file
+                          Format: <image-name>-ascii-art.png
+                          Image will be saved in passed path
+                          (pass . for current directory)
+                          
+      --save-txt string   Save ascii art as a .txt file
+                          Format: <image-name>-ascii-art.txt
+                          File will be saved in passed path
+                          (pass . for current directory)
+                          
+      --save-gif string   If input is a gif, save it as a .gif file
+                          Format: <gif-name>-ascii-art.gif
+                          Gif will be saved in passed path
+                          (pass . for current directory)
+    
+```
+
+## Engineering & Architectural Requirements
+1. **100% Pure Lean 4 `Ownership` / Frozen POSIX IO** (zero `sorry`, zero `partial`, zero `unsafe`, zero `IO.*`, zero shell):
+   - Inspect `LojitaCtx/Posix/PolyOp.lean`, `LojitaCtx/Io/Buf.lean`, `LojitaCtx/Io/FsLib.lean`, and `Ownership/PosixFunctor.lean` via `lojita_read_file` as needed.
+   - **Important `lojita-kerneld` Lean 4 tip**: On nested/mutually recursive AST inductive types, attach `deriving Inhabited` and do NOT attach `deriving BEq` (Lean's auto-derived `BEq` on nested inductives emits `._unsafe_rec`, which `lojita-kerneld` rejects as `UNSAFE_VIOLATION`). Write explicit structural equality functions instead.
+   - Keep all deliverable modules under `src/` free of `Mathlib.*` so `lojita_seal_deliverable` links a slim (`~7-9 MB`) static Linux ELF quickly.
+   - Put all modules in a clean namespace under `src/<Pkg>/...` (for example `src/App/Types.lean`, ..., `src/App/Main.lean` exporting `def app := ... : PosixMachine CoreCaps _ UInt32`).
+   - **Do NOT create `src/Main.lean`**: the submission packager generates `src/Main.lean` wrapping your `<Pkg>.Main.app` automatically.
+
+2. **Parallel Fractal Decomposition & Milestone Checkpoints**:
+   - Once shared core types verify, use `lojita_node_spawn` + `lojita_node_wait` / `lojita_node_poll` to fan out independent modules concurrently across `nodes/<submod>` (`leaf_closed` or `leaf_workbench`).
+   - Push periodic progress milestones via `lojita_report_checkpoint` whenever a major module verifies or a differential test milestone passes.
+
+3. **Build Early, Seal, & Differentially Verify**:
+   - Build and seal `.node/testbed/executable` via `lojita_seal_deliverable(mainFile="src/<Pkg>/Main.lean", entry="<Pkg>.Main.app", outRel="executable", deps=[...])`.
+   - Run thorough differential tests comparing `lojita_test_sealed_exe` against `lojita_probe_ref_oracle` on normal, boundary, error, and flag-combination cases until stdout, stderr, and exit codes match faithfully.
+
+4. **Mandatory Final Output Receipt**:
+   - List every local `src/...` dependency module in topological order as `DEP=...`, and set `FILE=src/<Pkg>/Main.lean`:
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/<Pkg>/Main.lean
+WITNESS=
+DEP=src/<Pkg>/Types.lean
+LOJITA_RESULT_END
+```

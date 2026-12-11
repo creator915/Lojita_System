@@ -1,0 +1,10 @@
+Implemented and verified `Art.Jpeg.decode` with baseline and progressive JPEG support. Six closed-evaluation tests passed. The full module was sent to the parent checkpoint.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Art/Jpeg.lean
+DEP=src/Art/Base.lean
+WITNESS=
+LOJITA_RESULT_END

@@ -1,0 +1,26 @@
+Implemented and verified the pure Lean 4 converter. The sealed static executable is staged at `.node/testbed/executable`.
+
+**Validation:** 388/388 differential regression cases passed. PNG and GIF exports also passed reference-decoder readback.
+
+Known limitations include restricted lossy WebP support, no HTTPS/TLS support, and raster exports that are not byte-identical to the reference.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Art/Main.lean
+WITNESS=
+DEP=src/Art/Base.lean
+DEP=src/Art/Png.lean
+DEP=src/Art/Gif.lean
+DEP=src/Art/Bmp.lean
+DEP=src/Art/Jpeg.lean
+DEP=src/Art/Vp.lean
+DEP=src/Art/Webp.lean
+DEP=src/Art/Decode.lean
+DEP=src/Art/Cli.lean
+DEP=src/Art/Render.lean
+DEP=src/Art/Paint.lean
+DEP=src/Art/Stream.lean
+DEP=src/Art/Font.lean
+LOJITA_RESULT_END
