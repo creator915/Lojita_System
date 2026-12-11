@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **91**
+- Completed records: **92**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -95,3 +95,4 @@
 | `stranger6667__jsonschema.d52e881` | T3 | DONE | 63.1% (1897/3006) | 0s / 50s |  |
 | `esubaalew__run.0fb9dec` | T1 | DONE | 85.6% (1291/1507) | 0s / 462s |  |
 | `git-bahn__git-graph.87b4473` | T2 | DONE | 89.9% (659/733) | 2025s / 61s |  |
+| `pier-cli__pier.5e1bde9` | T2 | DONE | 93.9% (732/779) | 2446s / 40s |  |

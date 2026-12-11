@@ -1,0 +1,9 @@
+Implemented and verified `Pier.Toml.parse` in `src/Pier/Toml.lean`. All 23 supplied examples matched, including exact error suffixes. Additional edge and stress tests passed. No reference oracle was mounted for further comparison.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Pier/Toml.lean
+WITNESS=
+LOJITA_RESULT_END

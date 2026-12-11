@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 10 files:   0%|          | 0/10 [00:00<?, ?it/s][AFetching 10 files: 100%|██████████| 10/10 [00:00<00:00, 2371.94it/s]
+Evaluating: 100%|█████████████████████████████████████████████████████| 1/1 [00:39<00:00, 39.27s/it]                                                                                                    
+             Evaluation Summary             
+ Instance                Score  Comment     
+ pier-cli__pier.5e1bde9     95  692 tests   
+ Average                    95  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

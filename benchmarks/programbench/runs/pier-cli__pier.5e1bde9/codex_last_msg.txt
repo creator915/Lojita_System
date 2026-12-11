@@ -1,0 +1,21 @@
+Implemented and verified the Lean 4 CLI. The sealed static ELF is staged at `.node/testbed/executable`.
+
+**Differential testing:** 667/667 cases matched the reference, including CLI diagnostics, configuration changes, script execution, and terminal formatting. The internal script interpreter supports the tested shell constructs, but full shell compatibility is not established.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Pier/Main.lean
+WITNESS=
+DEP=src/Pier/Types.lean
+DEP=src/Pier/Help.lean
+DEP=src/Pier/Args.lean
+DEP=src/Pier/Toml.lean
+DEP=src/Pier/Display.lean
+DEP=src/Pier/Host.lean
+DEP=src/Pier/Catalog.lean
+DEP=src/Pier/Words.lean
+DEP=src/Pier/Flow.lean
+DEP=src/Pier/Run.lean
+LOJITA_RESULT_END

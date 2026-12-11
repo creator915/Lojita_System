@@ -1,0 +1,11 @@
+Implemented and verified `Pier.Display.render` and `Pier.Display.serialize`. All supplied output examples matched exactly in closed evaluation. Unicode padding is approximate; the reference oracle was unavailable.
+
+Verification used the verbatim local copy of `Pier.Types`.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Pier/Display.lean
+WITNESS=
+LOJITA_RESULT_END

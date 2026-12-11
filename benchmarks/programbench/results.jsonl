@@ -89,3 +89,4 @@
 {"iid":"stranger6667__jsonschema.d52e881","tier":3,"status":"DONE","score_pct":"63.1","passed":1897,"total":3006,"solve_sec":0,"eval_sec":50,"error_code":"","note":"main=JsV.Main mods=19"}
 {"iid":"esubaalew__run.0fb9dec","tier":1,"status":"DONE","score_pct":"85.6","passed":1291,"total":1507,"solve_sec":0,"eval_sec":462,"error_code":"","note":"main=RunKit.Main mods=15"}
 {"iid":"git-bahn__git-graph.87b4473","tier":2,"status":"DONE","score_pct":"89.9","passed":659,"total":733,"solve_sec":2025,"eval_sec":61,"error_code":"","note":"main=Bahn.Main mods=13"}
+{"iid":"pier-cli__pier.5e1bde9","tier":2,"status":"DONE","score_pct":"93.9","passed":732,"total":779,"solve_sec":2446,"eval_sec":40,"error_code":"","note":"main=Pier.Main mods=11"}
