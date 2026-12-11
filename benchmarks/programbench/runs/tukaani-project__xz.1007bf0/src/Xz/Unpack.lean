@@ -4,7 +4,7 @@ namespace Xz.Unpack
 open Xz.Types Xz.Frame
 
 structure Result where
-  data : Data := #[]
+  data : Data := ByteArray.empty
   consumed : Nat := 0
   error : String := ""
   warnings : List String := []
@@ -80,7 +80,7 @@ def parseBlock (cc : Codec) (d : Data) (p : Nat) : Except String Hdr := do
         if n != 0 && n != 4 then throw optionsMsg
         fs := ⟨name,if n == 0 then "" else s!"start={readLE h b 4}"⟩ :: fs
     q := b+n
-  if (h.extract q h.size).any (· != 0) then throw optionsMsg
+  if fs.any misaligned || !allZero (h.extract q h.size) then throw optionsMsg
   return ⟨size,cs,us,fs,dict⟩
 
 def supported (id : Nat) := id == 0 || id == 1 || id == 4 || id == 10
@@ -90,9 +90,9 @@ def inflateBlocks (cc : Codec) (c : Config) (d : Data) (check : Nat) :
   | fuel+1, p, recs, num, out => Id.run do
     if p >= d.size then return ⟨out,d.size,eofMsg,[]⟩
     if atN d p == 0 then
-      let idx := withCRC cc (pad (#[0] ++ vl num ++ recs))
-      let tail := little (idx.size/4-1) 4 ++ #[0,asByte check]
-      let foot := cc.check 1 tail ++ tail ++ #[0x59,0x5a]
+      let idx := withCRC cc (pad ((ByteArray.mk #[0]) ++ vl num ++ recs))
+      let tail := little (idx.size/4-1) 4 ++ (ByteArray.mk #[0,asByte check])
+      let foot := cc.check 1 tail ++ tail ++ (ByteArray.mk #[0x59,0x5a])
       let rest := idx ++ foot
       match eqField d p rest with
       | .error e => return ⟨out,min d.size (p+rest.size),e,[]⟩
@@ -103,9 +103,14 @@ def inflateBlocks (cc : Codec) (c : Config) (d : Data) (check : Nat) :
       let start := p+h.size
       if c.memDec != 0 && c.memDec < h.dict+65592 then
         return ⟨out,start,memMessage c 1,[]⟩
-      let src := d.extract start (h.compressed.map (·+start) |>.getD d.size)
-      match cc.dec2 {c with dictSize := h.dict} src with
-      | .error (e,raw) => return ⟨out ++ h.fs.foldl (fun a f => cc.transform false f a) raw, min d.size (start+src.size),
+      -- A single-threaded .xz block often omits its compressed size.
+      -- Decode those blocks in-place; slicing the entire remaining file at
+      -- every such header would copy a quadratic number of bytes.
+      let (src,off) := match h.compressed with
+        | none => (d,start)
+        | some n => (d.extract start (start+n),0)
+      match cc.dec2 {c with dictSize := h.dict} src off with
+      | .error (e,raw) => return ⟨out ++ h.fs.foldl cc.inversePrefix raw, min d.size (start+src.size-off),
           if e == eofMsg && h.compressed == some src.size then failure else e,[]⟩
       | .ok (plain,used) =>
         let block := h.fs.foldl (fun a f => cc.transform false f a) plain
@@ -113,7 +118,7 @@ def inflateBlocks (cc : Codec) (c : Config) (d : Data) (check : Nat) :
         let stop := start+used
         if h.plain.any (· != block.size) || h.compressed.any (· != used) then return ⟨acc,stop,failure,[]⟩
         let pcheck := align4 stop
-        if (d.extract stop pcheck).any (· != 0) then return ⟨acc,stop,failure,[]⟩
+        if !allZero (d.extract stop pcheck) then return ⟨acc,stop,failure,[]⟩
         let next := pcheck+checkLen check
         if next > d.size then return ⟨acc,d.size,eofMsg,[]⟩
         if supported check && !c.ignoreCheck && d.extract pcheck next != cc.check check block then
@@ -136,7 +141,7 @@ def xzStreams (cc : Codec) (c : Config) (d : Data) : Nat → Nat → Data → Li
       let id := atN flags 1
       if atN flags 0 != 0 || id > 15 then return ⟨out,p+12,optionsMsg,w⟩
       let warns := if !supported id && !c.ignoreCheck then w ++ ["Unsupported type of integrity check; not verifying file integrity"] else w
-      let r := inflateBlocks cc c d id (d.size/4+1) (p+12) #[] 0 out
+      let r := inflateBlocks cc c d id (d.size/4+1) (p+12) ByteArray.empty 0 out
       if r.error != "" || c.singleStream then return {r with warnings := warns}
       let next := skipZero d r.consumed
       if (next-r.consumed)%4 != 0 then return ⟨r.data,next,failure,warns⟩
@@ -173,21 +178,21 @@ def unpack (cc : Codec) (c : Config) (d : Data) : Result := Id.run do
   let fmt := detect c d
   if fmt == "" then
     if c.mode == "decompress" && c.force && c.stdout then return ⟨d,d.size,"",[]⟩
-    return ⟨#[],min d.size 13,formatMsg,[]⟩
-  if fmt == "xz" then return xzStreams cc c d (d.size/12+1) 0 #[] []
-  if fmt == "lzip" then return lzipStreams cc c d (d.size/13+1) 0 #[]
+    return ⟨ByteArray.empty,min d.size 13,formatMsg,[]⟩
+  if fmt == "xz" then return xzStreams cc c d (d.size/12+1) 0 ByteArray.empty []
+  if fmt == "lzip" then return lzipStreams cc c d (d.size/13+1) 0 ByteArray.empty
   let (cfg,start,exp) := if fmt == "lzma" then
     let props := atN d 0
     let n := readLE d 5 8
     ({c with lc := props%9, lp := props/9%5, pb := props/45, dictSize := max 4096 (readLE d 1 4)}, 13, if n == 0xffffffffffffffff then none else some n)
     else (c,0,none)
   if c.memDec != 0 && dictionary cfg + 65536 > c.memDec then
-    return ⟨#[],start,memMessage c (dictionary cfg + 65536),[]⟩
-  let src := d.extract start d.size
+    return ⟨ByteArray.empty,start,memMessage c (dictionary cfg + 65536),[]⟩
+  let src := if start == 0 then d else d.extract start d.size
   let fs := if fmt == "lzma" then [] else fsFor c
-  let r := if fmt == "lzma" || (fs.getLast?.map Filter.name) == some "lzma1" then cc.dec1 cfg src exp else cc.dec2 cfg src
+  let r := if fmt == "lzma" || (fs.getLast?.map Filter.name) == some "lzma1" then cc.dec1 cfg src exp else cc.dec2 cfg src 0
   match r with
-  | .error (e,raw) => return ⟨fs.dropLast.reverse.foldl (fun a f => cc.transform false f a) raw,d.size,e,[]⟩
+  | .error (e,raw) => return ⟨fs.dropLast.reverse.foldl cc.inversePrefix raw,d.size,e,[]⟩
   | .ok (raw,used) =>
     let block := fs.dropLast.reverse.foldl (fun a f => cc.transform false f a) raw
     let err := if start+used < d.size && !c.singleStream then failure else ""

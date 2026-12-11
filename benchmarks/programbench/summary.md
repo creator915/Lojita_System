@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **87**
+- Completed records: **88**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -91,3 +91,4 @@
 | `mikefarah__yq.602586d` | T3 | DONE | 85.3% (1747/2046) | 4280s / 224s |  |
 | `ast-grep__ast-grep.dde0fe0` | T3 | DONE | 86.2% (772/895) | 3243s / 153s |  |
 | `hush-shell__hush.560c33a` | T3 | DONE | 97.6% (1268/1298) | 3366s / 60s |  |
+| `tukaani-project__xz.1007bf0` | T3 | DONE | 99.1% (2019/2036) | 2797s / 83s |  |

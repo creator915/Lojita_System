@@ -1,4 +1,9 @@
 Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
-Fetching 11 files:   0%|          | 0/11 [00:00<?, ?it/s][AFetching 11 files: 100%|██████████| 11/11 [00:00<00:00, 2873.53it/s]
-
-[CMD_TIMEOUT_KILLED]
+Fetching 11 files:   0%|          | 0/11 [00:00<?, ?it/s][AFetching 11 files: 100%|██████████| 11/11 [00:00<00:00, 2627.26it/s]
+Evaluating: 100%|█████████████████████████████████████████████████████| 1/1 [01:22<00:00, 82.04s/it]                                                                                                    
+               Evaluation Summary                
+ Instance                     Score  Comment     
+ tukaani-project__xz.1007bf0     99  1410 tests  
+ Average                         99  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

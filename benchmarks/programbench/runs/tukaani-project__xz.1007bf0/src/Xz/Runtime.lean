@@ -4,6 +4,7 @@ import LojitaCtx.Posix.Errno
 import LojitaCtx.Posix.Program
 import LojitaCtx.Posix.PolyOp
 import Xz.Args
+import Xz.Display
 import Xz.Listing
 import Xz.Types
 import Xz.Frame
@@ -53,7 +54,7 @@ def writeChunks (fd : Fd) (b : ByteArray) : Nat → Nat → Sys (Ret Unit)
     | .wouldBlock _ =>
       let _ ← FreeSys.call (PolyOp.await (.poll [{ fd, events := 4 }] none false)).toSys hIo
       writeChunks fd b k pos
-def sendBytes (fd : Fd) (d : Data) : Sys (Ret Unit) := writeChunks fd ⟨d⟩ (d.size+1024) 0
+def sendBytes (fd : Fd) (d : Data) : Sys (Ret Unit) := writeChunks fd d (d.size+1024) 0
 def puts (fd : Fd) (s : String) : Sys Unit := do
   if !s.isEmpty then let _ ← sendBytes fd (bytes s)
   return ()
@@ -88,11 +89,22 @@ structure Session where
   anyRows : Bool := false
   namesStdin : Bool := false
 
+-- Never append a new read to a buffer captured by a suspended syscall.
+-- Accumulate fragments in O(1) and flatten once at EOF, even on short reads.
+private def joinReads (rev : List ByteArray) : Data :=
+  match rev with
+  | [] => ByteArray.empty
+  | [b] => b
+  | _ =>
+    let n := rev.foldl (fun k b => k + b.size) 0
+    rev.reverse.foldl (fun d b => b.copySlice 0 d d.size b.size false)
+      (ByteArray.emptyWithCapacity n)
+
 inductive State where
   | start
   | names (s : Session) (source : Source)
   | next (s : Session)
-  | reading (s : Session) (n : Input) (fd : Fd) (st : Option StatObs) (got : ByteArray)
+  | reading (s : Session) (n : Input) (fd : Fd) (st : Option StatObs) (got : List ByteArray)
   | process (s : Session) (n : Input) (st : Option StatObs) (data : Data)
 abbrev Step := Sys (Sum State UInt32)
 
@@ -156,7 +168,7 @@ def nextFile (s : Session) (n : Input) : Step := do
     return .inl (.next {s with rc := 1})
   if n.std then
     if c.mode != "compress" && (← tty 0) then return ← problem s "" "Compressed data cannot be read from a terminal"
-    return .inl (.reading s n 0 none .empty)
+    return .inl (.reading s n 0 none [])
   if c.verbosity > 0 && c.mode != "list" && (← tty 2) then
     let number := toString s.index ++ (if c.filesFrom.isSome then "" else "/" ++ toString s.total)
     puts 2 ((if s.index == 1 then "" else "\n") ++ cleanName n.name ++ " (" ++ number ++ ")\n")
@@ -178,7 +190,7 @@ def nextFile (s : Session) (n : Input) : Step := do
         if !msg.isEmpty then
           close fd
           return ← srcError s n msg true
-        return .inl (.reading s n fd (some st) .empty)
+        return .inl (.reading s n fd (some st) [])
       | _ =>
         close fd
         return ← srcError s n "Input/output error"
@@ -192,7 +204,7 @@ def sparseChunks (fd : Fd) (data : Data) (pos fuel : Nat) : Sys (Ret Unit) :=
       return ← FreeSys.call (PolyOp.setAttr (.truncate fd data.size)).toSys hFs
     let stop := min data.size (pos + 32768)
     let chunk := data.extract pos stop
-    if chunk.size >= 4096 && chunk.all (· == 0) then
+    if chunk.size >= 4096 && allZero chunk then
       match ← FreeSys.call (PolyOp.setAttr (.seek fd (Int.ofNat chunk.size) .cur)).toSys hIo with
       | .ok _ => pure ()
       | _ =>
@@ -234,6 +246,14 @@ def process (api : Api) (s : Session) (n : Input) (st : Option StatObs) (d : Dat
   if c.mode != "compress" && Unpack.detect c d == "" && !(c.mode == "decompress" && c.force && c.stdout) then
     return ← problem s n.label formatMsg
   let toFile := c.mode != "test" && !n.std && !c.stdout
+  -- BCJ offsets are checked when the codec is initialized. In threaded
+  -- .xz mode initialization is deferred to the first nonempty block.
+  if c.mode == "compress" || c.format == "raw" then
+    let delayed := (c.format == "xz" || c.format == "auto") && !c.forceSingle
+    let active := if c.blockList.isEmpty then [0] else c.blockList.map Prod.fst
+    if (!delayed || !d.isEmpty) && active.any (fun id => (Frame.configured c id).filters.any Frame.misaligned) then
+      if delayed && !toFile then let _ ← sendBytes 1 (Frame.streamHead api.codec c)
+      return ← problem s n.label optionsMsg
   let dec := if c.mode == "compress" then none else some (Unpack.unpack api.codec c d)
   if toFile then
     if let some r := dec then
@@ -268,7 +288,13 @@ def process (api : Api) (s : Session) (n : Input) (st : Option StatObs) (d : Dat
     if !silent c true then puts 2 (diag (cleanName n.label ++ ": " ++ msg))
     state := {state with rc := combine state.rc (warningRc c)}
   let interactive ← if c.verbosity > 0 then tty 2 else pure false
-  let progress := if interactive then api.terminal c res.consumed res.data.size d.size res.error.isEmpty else api.after c n.name s.index s.total res.consumed res.data.size
+  let progress := if interactive then api.terminal c res.consumed res.data.size d.size res.error.isEmpty
+    else if !res.error.isEmpty && c.verbosity > 0 && !n.std && !d.isEmpty then
+      let pct := Display.decimal (999 * res.consumed) (10 * d.size) 1
+      let line := api.after c n.name s.index s.total res.consumed res.data.size
+      let tag := renderPath n.name ++ ": "
+      tag ++ pct ++ " %, " ++ (line.dropPrefix tag).toString
+    else api.after c n.name s.index s.total res.consumed res.data.size
   if !res.error.isEmpty then
     if toFile then
       close outFd
@@ -336,6 +362,7 @@ def start (api : Api) : Step := do
       endList o
       puts 1 (api.infoText c ram cpu)
       return .inr 0
+    if c.ignoredBlocks then puts 2 Args.blockNote
     let msg := Rules.validate c
     if msg != "" then
       endList o
@@ -404,9 +431,9 @@ def step (api : Api) : State → Step
     match ← FreeSys.call (PolyOp.observe (.stream fd 65536 none)).toSys hIo with
     | .ok val =>
       let b : ByteArray := val
-      if !b.isEmpty then return .inl (.reading s n fd st (got ++ b))
+      if !b.isEmpty then return .inl (.reading s n fd st (b :: got))
       if !n.std then close fd
-      return .inl (.process s n st got.data)
+      return .inl (.process s n st (joinReads got))
     | .err .EINTR => return .inl (.reading s n fd st got)
     | .wouldBlock _ =>
       let _ ← FreeSys.call (PolyOp.await (.poll [{ fd, events := 1 }] none false)).toSys hIo

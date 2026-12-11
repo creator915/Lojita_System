@@ -5,7 +5,7 @@ open Xz.Types
 
 -- Whole-byte serialization; the CRCs use little endian, SHA-256 uses big endian.
 private def octets (x : UInt64) (n : Nat) (be : Bool) : Data :=
-  Array.ofFn fun (i : Fin n) =>
+  ByteArray.mk <| Array.ofFn fun (i : Fin n) =>
     let j := if be then n - 1 - i.val else i.val
     (x >>> (j * 8).toUInt64).toUInt8
 
@@ -20,17 +20,19 @@ private def table32 := crcTable 0xedb88320
 private def table64 := crcTable 0xc96c5795d7870f42
 
 private def crcValue (t : Array UInt64) (mask : UInt64) (input : Data) : UInt64 :=
-  let state := input.foldl (fun (c : UInt64) (b : UInt8) =>
-    (c >>> 8) ^^^ t.getD ((c.toUInt8 ^^^ b).toNat) 0) mask
-  mask ^^^ state
+  mask ^^^ (Id.run do
+    let mut c := mask
+    for i in [:input.size] do
+      c := (c >>> 8) ^^^ t[(c.toUInt8 ^^^ input[i]!).toNat]!
+    return c)
 
 def crc32 (input : Data) : Data := octets (crcValue table32 0xffffffff input) 4 false
 
 private def read32 (a : Data) (i : Nat) (be : Bool) : UInt32 :=
-  let b0 := (a.getD i 0).toUInt32
-  let b1 := (a.getD (i+1) 0).toUInt32
-  let b2 := (a.getD (i+2) 0).toUInt32
-  let b3 := (a.getD (i+3) 0).toUInt32
+  let b0 := (byteOrZero a i).toUInt32
+  let b1 := (byteOrZero a (i+1)).toUInt32
+  let b2 := (byteOrZero a (i+2)).toUInt32
+  let b3 := (byteOrZero a (i+3)).toUInt32
   if be then (b0 <<< 24) ||| (b1 <<< 16) ||| (b2 <<< 8) ||| b3
   else (b3 <<< 24) ||| (b2 <<< 16) ||| (b1 <<< 8) ||| b0
 
@@ -97,10 +99,10 @@ private def sha256 (input : Data) : Data := Id.run do
   -- Pad only the final one or two blocks, not a copy of the whole message.
   let rem := input.size % 64
   let tail := (input.extract (64*blocks) input.size).push 0x80 ++
-    Array.replicate ((119-rem)%64) 0 ++ octets (input.size.toUInt64 * 8) 8 true
+    ByteArray.mk (Array.replicate ((119-rem)%64) 0) ++ octets (input.size.toUInt64 * 8) 8 true
   for j in [:tail.size / 64] do
     s := block256 tail (64*j) s
-  return #[s.a,s.b,s.c,s.d,s.e,s.f,s.g,s.h].foldl (init := #[]) fun out word =>
+  return #[s.a,s.b,s.c,s.d,s.e,s.f,s.g,s.h].foldl (init := ByteArray.empty) fun out word =>
     out ++ octets word.toUInt64 4 true
 
 -- The caller checks for unsupported IDs before requesting their bytes.
@@ -109,7 +111,7 @@ def checkBytes (id : Nat) (input : Data) : Data :=
   | 1 => crc32 input
   | 4 => octets (crcValue table64 0xffffffffffffffff input) 8 false
   | 10 => sha256 input
-  | _ => #[]
+  | _ => ByteArray.empty
 
 private def delta (encode : Bool) (dist : Nat) (input : Data) : Data := Id.run do
   let mut a := input
@@ -117,9 +119,9 @@ private def delta (encode : Bool) (dist : Nat) (input : Data) : Data := Id.run d
   -- In forward order the reference is already plaintext when decoding.
   for j in [:input.size - dist] do
     let i := if encode then input.size - 1 - j else dist + j
-    let x := a.getD i 0
-    let ref := a.getD (i-dist) 0
-    a := a.setIfInBounds i (if encode then x - ref else x + ref)
+    let x := byteOrZero a i
+    let ref := byteOrZero a (i-dist)
+    a := putByte a i (if encode then x - ref else x + ref)
   return a
 
 private def write32 (a : Data) (i : Nat) (be : Bool) (v : UInt32) : Data :=
@@ -128,9 +130,9 @@ private def write32 (a : Data) (i : Nat) (be : Bool) (v : UInt32) : Data :=
   let b2 := (v >>> 16).toUInt8
   let b3 := (v >>> 24).toUInt8
   if be then
-    (((a.setIfInBounds i b3).setIfInBounds (i+1) b2).setIfInBounds (i+2) b1).setIfInBounds (i+3) b0
+    putByte (putByte (putByte (putByte a i b3) (i+1) b2) (i+2) b1) (i+3) b0
   else
-    (((a.setIfInBounds i b0).setIfInBounds (i+1) b1).setIfInBounds (i+2) b2).setIfInBounds (i+3) b3
+    putByte (putByte (putByte (putByte a i b0) (i+1) b1) (i+2) b2) (i+3) b3
 
 private def relocate (encode : Bool) (operand pc : UInt32) : UInt32 :=
   if encode then operand + pc else operand - pc
@@ -172,7 +174,7 @@ private def arm64Word (encode : Bool) (pc w : UInt32) : UInt32 :=
       (w &&& (0x9f00001f : UInt32)) ||| ((ext &&& 3) <<< 29) ||| ((ext >>> 2) <<< 5)
   else w
 
-private def armThumb (encode : Bool) (start : UInt32) (input : Data) : Data := Id.run do
+private def armThumb (encode complete : Bool) (start : UInt32) (input : Data) : Data := Id.run do
   let mut a := input
   let mut i := 0
   for _ in [:input.size / 2] do
@@ -184,7 +186,7 @@ private def armThumb (encode : Bool) (start : UInt32) (input : Data) : Data := I
       a := write32 a i false ((0xf800f000 : UInt32) ||| ((y >>> 11) &&& (0x7ff : UInt32)) ||| ((y &&& (0x7ff : UInt32)) <<< 16))
       i := i + 4
     else i := i + 2
-  return a
+  return if complete then a else a.extract 0 i
 
 private def branchSlot (template slot : Nat) : Bool :=
   match template / 2 with
@@ -199,7 +201,7 @@ private def iaSlot (encode : Bool) (pc : UInt32) (a : Data) (base slot : Nat) : 
   let sh := (5+slot).toUInt64
   let mut window : UInt64 := 0
   for k in [:6] do
-    window := window ||| ((a.getD (i+k) 0).toUInt64 <<< (8*k).toUInt64)
+    window := window ||| ((byteOrZero a (i+k)).toUInt64 <<< (8*k).toUInt64)
   let op := window >>> sh
   if ((op >>> 37) &&& 15) != 5 || ((op >>> 9) &&& 7) != 0 then return a
   let imm : UInt64 := ((op >>> 13) &&& (0xfffff : UInt64)) ||| ((op >>> 16) &&& 0x100000)
@@ -209,14 +211,14 @@ private def iaSlot (encode : Bool) (pc : UInt32) (a : Data) (base slot : Nat) : 
   let bits := (window &&& (~~~fieldMask)) ||| fields
   let mut result := a
   for k in [:6] do
-    result := result.setIfInBounds (i+k) ((bits >>> (8*k).toUInt64).toUInt8)
+    result := putByte result (i+k) ((bits >>> (8*k).toUInt64).toUInt8)
   return result
 
 private def ia64 (encode : Bool) (start : UInt32) (input : Data) : Data := Id.run do
   let mut a := input
   for j in [:input.size / 16] do
     let i := 16*j
-    let template := (a.getD i 0).toNat % 32
+    let template := (byteOrZero a i).toNat % 32
     for s in [:3] do
       if branchSlot template s then a := iaSlot encode (start + i.toUInt32) a i s
   return a
@@ -244,13 +246,13 @@ private def x86Operand (encode : Bool) (pc src : UInt32) (recent : Nat) : Option
     if (adjusted &&& 0x1000000) == 0 then some (adjusted &&& 0xffffff)
     else some (adjusted ||| 0xff000000)
 
-private def x86 (encode : Bool) (start : UInt32) (input : Data) : Data := Id.run do
+private def x86 (encode complete : Bool) (start : UInt32) (input : Data) : Data := Id.run do
   let mut a := input
   let mut i := 0
   let mut recent := 0
   for _ in [:input.size] do
     if i + 5 > input.size then break
-    let opcode := a.getD i 0
+    let opcode := byteOrZero a i
     if opcode == 0xe8 || opcode == 0xe9 then
       match x86Operand encode (start + i.toUInt32 + 5) (read32 a (i+1) false) recent with
       | some y =>
@@ -263,7 +265,7 @@ private def x86 (encode : Bool) (start : UInt32) (input : Data) : Data := Id.run
     else
       i := i + 1
       recent := (2*recent) % 8
-  return a
+  return if complete then a else a.extract 0 i
 
 private def field (w lo width : UInt32) : UInt32 :=
   (w >>> lo) &&& (((1 : UInt32) <<< width) - 1)
@@ -305,7 +307,7 @@ private def fromTagged (real : Bool) (pc : UInt32) (a : Data) (i : Nat) (u : UIn
   let lower := (u >>> 12) ||| (rel <<< 20)
   write32 (write32 a i false upper) (i+4) false lower
 
-private def riscv (encode : Bool) (start : UInt32) (input : Data) : Data := Id.run do
+private def riscv (encode complete : Bool) (start : UInt32) (input : Data) : Data := Id.run do
   let mut a := input
   let mut i := 0
   for _ in [:input.size / 2] do
@@ -330,7 +332,7 @@ private def riscv (encode : Bool) (start : UInt32) (input : Data) : Data := Id.r
       a := fromTagged (!encode) pc a i w
       i := i + 8
     else i := i + 4
-  return a
+  return if complete then a else a.extract 0 i
 
 private def optionNat (options key : String) (fallback : Nat) : Nat :=
   (options.splitOn ",").foldl (fun n opt =>
@@ -338,9 +340,9 @@ private def optionNat (options key : String) (fallback : Nat) : Nat :=
     | [k,v] => if k == key then v.toNat?.getD n else n
     | _ => n) fallback
 
--- Apply one *whole block* filter. Codec/metadata validation is done by the
--- caller; this byte-only interface does not signal option or filter errors.
-def applyFilter (encode : Bool) (f : Filter) (input : Data) : Data :=
+-- On an upstream error only emit instructions whose lookahead is complete.
+-- At a normal block end, leftover bytes pass through unchanged.
+def applyFilter (encode : Bool) (f : Filter) (input : Data) (complete : Bool := true) : Data :=
   let ⟨name, options⟩ := f
   if name == "delta" then
     let d := optionNat options "dist" 1
@@ -354,15 +356,17 @@ def applyFilter (encode : Bool) (f : Filter) (input : Data) : Data :=
       | _ => 1
     if n >= 0x100000000 || n % alignment != 0 then input else
       let pc := n.toUInt32
+      let input := if complete || alignment < 4 then input
+        else input.extract 0 (input.size / alignment * alignment)
       match name with
-      | "x86" => x86 encode pc input
+      | "x86" => x86 encode complete pc input
       | "powerpc" => mapWords true pc (powerpcWord encode) input
       | "ia64" => ia64 encode pc input
       | "arm" => mapWords false pc (armWord encode) input
-      | "armthumb" => armThumb encode pc input
+      | "armthumb" => armThumb encode complete pc input
       | "sparc" => mapWords true pc (sparcWord encode) input
       | "arm64" => mapWords false pc (arm64Word encode) input
-      | "riscv" => riscv encode pc input
+      | "riscv" => riscv encode complete pc input
       | _ => input
 
 end Xz.Filters

@@ -1,25 +1,37 @@
-Built and verified `Xz.Main.app` in pure Lean 4. The sealed static ELF is staged at `.node/testbed/executable`. The final 28-case regression suite matched the oracle.
+Repaired and sealed **`.node/testbed/executable`**. All 13 Lean modules verified successfully.
 
-Two limits remain: the implementation buffers each input and processes blocks sequentially, and compression is not always byte-identical to the reference. One custom LZMA configuration produced different bytes that the reference decoded correctly.
+The main bottlenecks were whole-input match indexing, repeated array copying, and expensive per-bit arithmetic. The optimized implementation uses packed `ByteArray` buffers, bounded online match searches, and native-width range arithmetic.
 
-```text
+**Measured 10 MiB performance:**
+
+| Input | Compression | Decompression |
+|---|---:|---:|
+| Repeated data, `-9e` | 0.38 s | 0.28 s |
+| Random data, `-9e` | 0.32 s | 0.24 s |
+| Structured logs, `-9e` | 1.17 s | 0.72 s |
+| Reduced-alphabet data, `-9e` | 1.95 s | 2.38 s |
+| Random data, LZMA1 | 2.11 s | 2.29 s |
+
+All tested presets passed bidirectional interoperability checks. The repeated-data outputs matched the oracle byte-for-byte across `-0` through `-9`, default, and `-9e`. Other inputs may produce different valid compressed streams.
+
+Corrected CLI diagnostics, listing formats, filter validation, and truncated-stream handling. All 56 final regression comparisons matched the oracle.
+
 LOJITA_RESULT_BEGIN
 STATUS=OK
 ROLE=solve
 NODE_ROLE=root_meta
 FILE=src/Xz/Main.lean
-WITNESS=
+WITNESS=Xz.Main.app
 DEP=src/Xz/Types.lean
+DEP=src/Xz/Frame.lean
+DEP=src/Xz/Display.lean
+DEP=src/Xz/Args.lean
 DEP=src/Xz/Encode.lean
 DEP=src/Xz/Decode.lean
 DEP=src/Xz/Filters.lean
-DEP=src/Xz/Frame.lean
 DEP=src/Xz/Codecs.lean
 DEP=src/Xz/Unpack.lean
-DEP=src/Xz/Args.lean
-DEP=src/Xz/Display.lean
-DEP=src/Xz/Rules.lean
 DEP=src/Xz/Listing.lean
+DEP=src/Xz/Rules.lean
 DEP=src/Xz/Runtime.lean
 LOJITA_RESULT_END
-```

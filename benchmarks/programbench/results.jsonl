@@ -85,3 +85,4 @@
 {"iid":"mikefarah__yq.602586d","tier":3,"status":"DONE","score_pct":"85.3","passed":1747,"total":2046,"solve_sec":4280,"eval_sec":224,"error_code":"","note":"main=Yq.Main mods=21"}
 {"iid":"ast-grep__ast-grep.dde0fe0","tier":3,"status":"DONE","score_pct":"86.2","passed":772,"total":895,"solve_sec":3243,"eval_sec":153,"error_code":"","note":"main=Ag.Main mods=53"}
 {"iid":"hush-shell__hush.560c33a","tier":3,"status":"DONE","score_pct":"97.6","passed":1268,"total":1298,"solve_sec":3366,"eval_sec":60,"error_code":"","note":"main=Hush.Main mods=33"}
+{"iid":"tukaani-project__xz.1007bf0","tier":3,"status":"DONE","score_pct":"99.1","passed":2019,"total":2036,"solve_sec":2797,"eval_sec":83,"error_code":"","note":"main=Xz.Main mods=13"}

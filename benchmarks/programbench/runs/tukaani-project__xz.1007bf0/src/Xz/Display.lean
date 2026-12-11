@@ -28,7 +28,7 @@ private def doubleNat (n : Nat) : Nat :=
   let step := 2 ^ (n.log2 - 52)
   roundEven n step * step
 
-private def decimal (num den places : Nat) : String :=
+def decimal (num den places : Nat) : String :=
   let n := doubleNat num
   let d := doubleNat den
   let i := n.log2

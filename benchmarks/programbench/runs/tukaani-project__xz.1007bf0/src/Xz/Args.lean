@@ -1,4 +1,5 @@
 import Xz.Types
+import Xz.Display
 namespace Xz.Args
 
 open Xz.Types
@@ -273,10 +274,10 @@ private def numberedChains : List String := (List.range 9).map fun n => "filters
 
 private def longNames : List String :=
   ["compress", "decompress", "uncompress", "test", "list", "keep", "force",
-   "stdout", "to-stdout", "single-stream", "no-sparse", "suffix", "files", "files0",
+   "stdout", "to-stdout", "no-sync", "single-stream", "no-sparse", "suffix", "files", "files0",
    "format", "check", "ignore-check", "extreme", "threads",
    "block-size", "block-list", "flush-timeout", "fast", "best", "memlimit-compress", "memlimit-decompress",
-   "memlimit-mt-decompress", "memlimit", "memory", "no-adjust", "no-sync",
+   "memlimit-mt-decompress", "memlimit", "memory", "no-adjust",
    "lzma1", "lzma2", "delta"] ++ bcjNames ++ ["filters"] ++ numberedChains ++
    ["filters-help", "quiet", "verbose", "no-warn", "robot", "info-memory",
     "help", "long-help", "version"]
@@ -504,48 +505,6 @@ private def actions : Scanner Options where
   badSyntax := fun s msg => (if msg == "invalid option -- 'r'" then "" else diag msg) ++ (if s.verb < 2 then "" else
     diag ("Try '" ++ progName ++ " --help' for more information."))
 
-private def checkChain (id : Nat) (fs : List FilterDesc) (fmt : String) : Reply Unit := do
-  let unsupported := diag ("Unsupported options in filter chain " ++ toString id)
-  if fs.isEmpty then return ()
-  if fmt == "xz" && fs.any (fun f => f.name == "lzma1") then
-    throw (diag "LZMA1 cannot be used with the .xz format")
-  if fmt == "lzma" && !(fs.length == 1 && (fs.head?.map (·.name)) == some "lzma1") then
-    throw (diag "The .lzma format supports only the LZMA1 filter")
-  let some last := fs.getLast? | return ()
-  if !isLz last.name || (fs.dropLast.any fun f => isLz f.name) then
-    throw unsupported
-  for f in fs do
-    let alignment := match f.name with
-      | "ia64" => 16
-      | "powerpc" | "arm" | "arm64" | "sparc" => 4
-      | "riscv" | "armthumb" => 2
-      | _ => 1
-    if f.coding.start % alignment != 0 then throw unsupported
-
-private def finish (s : Options) : Reply Options := do
-  if s.info != "" then return s
-  if s.mode != "list" && s.robot then
-    throw (diag "Compression and decompression with --robot are not supported yet.")
-  if s.mode == "list" && !(s.format == "auto" || s.format == "xz") then
-    throw (diag "--list works only on .xz files (--format=xz or --format=auto)" ++
-      (if s.format == "lzma" then diag "Try 'lzmainfo' with .lzma files." else ""))
-  if s.mode == "compress" && s.format == "lzip" then
-    throw (diag "Compression of lzip files (.lz) is not supported")
-  if s.mode == "compress" || s.format == "raw" then
-    let fmt := if s.format == "auto" then "xz" else s.format
-    checkChain 0 s.filters fmt
-    for (id, _) in s.blockList do
-      if id != 0 && !s.numbered.any (fun p => p.1 == id) then
-        throw (diag ("filter chain " ++ toString id ++
-           " used by --block-list but not specified with --filters" ++ toString id ++ "="))
-    for (id, fs) in s.numbered do
-      checkChain id fs fmt
-  if s.format == "raw" && !s.stdout && s.suffix.isNone &&
-      (s.mode == "compress" || s.mode == "decompress") &&
-      (s.fileSource.isSome || s.revFiles.any (· != "-")) then
-    throw (diag "With --format=raw, --suffix=.SUF is required unless writing to stdout")
-  return s
-
 -- The one-argument interface is deterministic even without host information.
 -- A driver that knows the physical memory size can supply it to plan/parseWith.
 def fallbackRamBytes : Nat := 128 * 1024 * 1024
@@ -597,8 +556,59 @@ private def asConfig (ramBytes : Nat) (s : Options) : Config := {
   info := s.info
 }
 
+def blockNote := diag "--block-list is ignored unless compressing to the .xz format"
+
+private def ignoreList (s : Options) : Bool :=
+  !s.blockList.isEmpty && (s.mode != "compress" || (s.format != "xz" && s.format != "auto"))
+
+private def checkChain (s : Options) (id : Nat) (fs : List FilterDesc) (fmt : String) : Reply Unit := do
+  if fmt == "xz" && fs.any (fun f => f.name == "lzma1") then
+    throw (diag "LZMA1 cannot be used with the .xz format")
+  if fmt == "lzma" && !fs.isEmpty && !(fs.length == 1 && (fs.head?.map (·.name)) == some "lzma1") then
+    throw (diag "The .lzma format supports only the LZMA1 filter")
+  let debug := if s.verb >= 4 && id == 0 then
+    diag ("Filter chain: " ++ Display.filterChainText (asConfig fallbackRamBytes s)) else ""
+  let flush := s.mode == "compress" && s.flushTimeout != 0
+  if flush && (fmt == "lzma" || fs.any (fun f => f.name != "delta" && f.name != "lzma2")) then
+    throw (debug ++ diag s!"Filter chain {id} is incompatible with --flush-timeout")
+  let some last := fs.getLast? | return ()
+  if !(fs.any fun f => isLz f.name) && fmt == "xz" && !s.forceSingle && !flush then
+    throw (debug ++ diag s!"Unsupported options in filter chain {id}")
+  if !isLz last.name || fs.dropLast.any (fun f => isLz f.name) then
+    let note := if flush && !s.forceSingle && s.verb >= 2 then
+      diag "Switching to single-threaded mode due to --flush-timeout" else ""
+    throw (debug ++ note ++ diag "Unsupported filter chain or filter options")
+
+private def finish (s : Options) : Reply Options := do
+  if s.info != "" then return s
+  let s := if ignoreList s then { s with blockList := [] } else s
+  if s.mode != "list" && s.robot then
+    throw (diag "Compression and decompression with --robot are not supported yet.")
+  if s.mode == "list" && !(s.format == "auto" || s.format == "xz") then
+    throw (diag "--list works only on .xz files (--format=xz or --format=auto)" ++
+      (if s.format == "lzma" then diag "Try 'lzmainfo' with .lzma files." else ""))
+  if s.mode == "compress" && s.format == "lzip" then
+    throw (diag "Compression of lzip files (.lz) is not supported")
+  if s.format == "raw" && !s.stdout && s.suffix.isNone &&
+      (s.mode == "compress" || s.mode == "decompress") &&
+      (s.fileSource.isSome || s.revFiles.any (· != "-")) then
+    throw (diag "With --format=raw, --suffix=.SUF is required unless writing to stdout")
+  if s.mode == "compress" || s.format == "raw" then
+    let fmt := if s.format == "auto" then "xz" else s.format
+    for (id, _) in s.blockList do
+      if id != 0 && !s.numbered.any (fun p => p.1 == id) then
+        throw (diag ("filter chain " ++ toString id ++
+           " used by --block-list but not specified with --filters" ++ toString id ++ "="))
+    if s.blockList.isEmpty || s.blockList.any (·.1 == 0) then checkChain s 0 s.filters fmt
+    for (id, fs) in s.numbered do
+      if s.blockList.any (·.1 == id) then checkChain s id fs fmt
+  return s
+
 private def finishConfig (ramBytes : Nat) (s : Options) : Reply Config :=
-  ((finish s).mapError fun msg => if s.verb == 0 then "" else msg).map (asConfig ramBytes)
+  let note := ignoreList s && s.verb >= 2
+  match finish s with
+  | .error msg => .error (if s.verb == 0 then "" else (if note then blockNote else "") ++ msg)
+  | .ok t => .ok { asConfig ramBytes t with ignoredBlocks := note }
 
 -- A --files option opens its source *at that point in argv*, not after
 -- validating the rest of the command line. At most one such source is legal.

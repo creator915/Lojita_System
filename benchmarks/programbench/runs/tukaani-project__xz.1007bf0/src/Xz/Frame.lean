@@ -6,15 +6,16 @@ structure Codec where
   enc1 : Config → Data → Data
   enc2 : Config → Data → Data
   dec1 : Config → Data → Option Nat → Except (String × Data) (Data × Nat)
-  dec2 : Config → Data → Except (String × Data) (Data × Nat)
+  dec2 : Config → Data → Nat → Except (String × Data) (Data × Nat)
   check : Nat → Data → Data
   transform : Bool → Filter → Data → Data
+  inversePrefix : Data → Filter → Data
 
-def magic : Data := #[0xfd, 0x37, 0x7a, 0x58, 0x5a, 0]
+def magic : Data := (ByteArray.mk #[0xfd, 0x37, 0x7a, 0x58, 0x5a, 0])
 def asByte (n : Nat) : UInt8 := UInt8.ofNat n
 def vl (n : Nat) : Data := Id.run do
   let mut k := n
-  let mut bs := #[]
+  let mut bs := ByteArray.empty
   for _ in [:9] do
     if k < 128 then return bs.push (asByte k)
     bs := bs.push (asByte (128 + k % 128))
@@ -31,7 +32,7 @@ def vget (d : Data) (p lim : Nat) : Except String (Nat × Nat) := do
   throw failure
 
 def align4 (n : Nat) := (n+3)/4*4
-def zeroes (n : Nat) : Data := Array.replicate n 0
+def zeroes (n : Nat) : Data := ⟨Array.replicate n 0⟩
 def pad (d : Data) : Data := d ++ zeroes (align4 d.size - d.size)
 def withCRC (cc : Codec) (d : Data) := d ++ cc.check 1 d
 def dictForProp (x : Nat) := if x == 40 then 0xffffffff else (2 + x % 2) <<< (x/2+11)
@@ -51,10 +52,18 @@ def optNat (f : Filter) (key : String) (v : Nat) : Nat :=
 
 def ids : List (String × Nat) := [("delta",3),("x86",4),("powerpc",5),("ia64",6),("arm",7),("armthumb",8),("sparc",9),("arm64",10),("riscv",11),("lzma2",33)]
 def filterProps (c : Config) (f : Filter) : Data :=
-  if f.name == "lzma2" then #[asByte (dictProp (dictionary c))]
-  else if f.name == "delta" then #[asByte (optNat f "dist" 1 - 1)]
+  if f.name == "lzma2" then (ByteArray.mk #[asByte (dictProp (dictionary c))])
+  else if f.name == "delta" then (ByteArray.mk #[asByte (optNat f "dist" 1 - 1)])
   else let o := optNat f "start" 0
-       if o == 0 then #[] else little o 4
+       if o == 0 then ByteArray.empty else little o 4
+def misaligned (f : Filter) : Bool :=
+  let boundary := match f.name with
+    | "ia64" => 16
+    | "powerpc" | "arm" | "arm64" | "sparc" => 4
+    | "riscv" | "armthumb" => 2
+    | _ => 1
+  boundary > 1 && optNat f "start" 0 % boundary != 0
+
 def filterDesc (c : Config) (f : Filter) : Data :=
   let p := filterProps c f
   let fid := (ids.lookup f.name).getD 33
@@ -68,10 +77,10 @@ def rawEnc (cc : Codec) (c : Config) (inp : Data) :=
 def mkBlock (cc : Codec) (c : Config) (d : Data) (bs : Nat) : Data × Data :=
   let fs := fsFor c
   let body := rawEnc cc c d
-  let chain := fs.foldl (fun a f => a ++ filterDesc c f) (#[] : Data)
-  let sizes := if c.forceSingle then #[] else vl body.size ++ vl d.size
+  let chain := fs.foldl (fun a f => a ++ filterDesc c f) (ByteArray.empty : Data)
+  let sizes := if c.forceSingle then ByteArray.empty else vl body.size ++ vl d.size
   let hdrsize := align4 (2 + chain.size + 4 + (if c.forceSingle then 0 else (vl bs).size + (vl (bs+bs/65536*3+4)).size))
-  let head := #[asByte (hdrsize/4-1), asByte ((if c.forceSingle then 0 else 0xc0)+fs.length-1)] ++ sizes ++ chain
+  let head := (ByteArray.mk #[asByte (hdrsize/4-1), asByte ((if c.forceSingle then 0 else 0xc0)+fs.length-1)]) ++ sizes ++ chain
   let header := withCRC cc (head ++ zeroes (hdrsize-4-head.size))
   let chk := cc.check c.checkId d
   (header ++ pad body ++ chk, vl (header.size+body.size+chk.size) ++ vl d.size)
@@ -114,19 +123,23 @@ def blocks (cc : Codec) (c : Config) (d : Data) : Nat → Nat → List (Nat × N
     let cfg := configured c ix
     let bs := blockMax c
     let size := min (d.size-pos) (min group (if c.forceSingle && c.blockSize == 0 then d.size else bs))
-    let block := mkBlock cc cfg (d.extract pos (pos+size)) bs
+    let block := mkBlock cc cfg (if size == d.size then d else d.extract pos (pos+size)) bs
     blocks cc c d k (pos+size) rest (group-size) ix (acc ++ block.1) (recs ++ block.2) (count+1)
+
+def streamHead (cc : Codec) (c : Config) : Data :=
+  magic ++ withCRC cc ⟨#[0,asByte c.checkId]⟩
 
 def pack (cc : Codec) (c : Config) (d : Data) : Data :=
   if c.format == "raw" then rawEnc cc c d
   else if c.format == "lzma" then
-    #[props1 c] ++ little (dictForProp (dictProp (dictionary c))) 4 ++ Array.replicate 8 255 ++ cc.enc1 c d
+    (ByteArray.mk #[props1 c]) ++ little (dictForProp (dictProp (dictionary c))) 4 ++ ByteArray.mk (Array.replicate 8 255) ++ cc.enc1 c d
   else
-    let flags : Data := #[0,asByte c.checkId]
-    let head := magic ++ withCRC cc flags
-    let (body,recs,count) := blocks cc c d (d.size+1) 0 c.blockList 0 0 #[] #[] 0
-    let idx := withCRC cc (pad (#[0] ++ vl count ++ recs))
+    let flags : Data := (ByteArray.mk #[0,asByte c.checkId])
+    let head := streamHead cc c
+    let c := if d.size > planLimit then { c with online := true } else c
+    let (body,recs,count) := blocks cc c d (d.size+1) 0 c.blockList 0 0 ByteArray.empty ByteArray.empty 0
+    let idx := withCRC cc (pad ((ByteArray.mk #[0]) ++ vl count ++ recs))
     let foot := little (idx.size/4-1) 4 ++ flags
-    head ++ body ++ idx ++ cc.check 1 foot ++ foot ++ #[0x59,0x5a]
+    head ++ body ++ idx ++ cc.check 1 foot ++ foot ++ (ByteArray.mk #[0x59,0x5a])
 
 end Xz.Frame

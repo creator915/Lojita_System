@@ -77,6 +77,7 @@ private structure Params where
   hashBytes : Nat
   treeSearch : Bool
   fast : Bool
+  online : Bool
   prop : UInt8
 
 -- The caller supplies the effective dictionary and literal/position contexts
@@ -96,33 +97,34 @@ private def parameters (c : Config) (fs : List Filter) : Params :=
     depth := if t.depth != 0 then t.depth
              else if treeSearch then 16 + nice / 2 else 4 + nice / 4,
     hashBytes := t.finder.width, treeSearch, fast := t.fast,
-    prop := UInt8.ofNat ((pb * 5 + lp) * 9 + lc) }
+    online := c.online, prop := UInt8.ofNat ((pb * 5 + lp) * 9 + lc) }
 
-private structure RangeEnc where
-  low : Nat := 0
-  width : Nat := 0xffffffff
-  cache : Nat := 0
+-- Keep the range registers unboxed and the probability table and output
+-- exclusively owned. Only the carry out of the low 32 bits needs a wider type.
+private structure Entropy where
+  probs : Array UInt32
+  out : Data := ByteArray.empty
   pending : Nat := 1
-  out : Data := #[]
-  deriving Inhabited
+  low : UInt64 := 0
+  width : UInt32 := 0xffffffff
+  cache : UInt8 := 0
 
--- A leading FF cannot be emitted until we know whether a carry will pass
--- through it. 'cache' and the following pending-1 FF bytes form one group.
-private def shiftLow (r : RangeEnc) : RangeEnc := Id.run do
-  let carry := r.low >>> 32
-  let low := (r.low &&& 0xffffff) <<< 8
+-- A leading FF cannot be emitted until the carry is known.
+private def shiftLow (r : Entropy) : Entropy := Id.run do
+  let carry := (r.low >>> 32).toUInt8
+  let newLow := (r.low.toUInt32 <<< 8).toUInt64
   if r.low < 0xff000000 || carry != 0 then
-    let mut a := r.out.push (UInt8.ofNat (r.cache + carry))
-    for _ in [1:r.pending] do
-      a := a.push (UInt8.ofNat (255 + carry))
-    return { r with low, cache := (r.low >>> 24) &&& 255, pending := 1, out := a }
-  return { r with low, pending := r.pending + 1 }
+    let cache := (r.low >>> 24).toUInt8
+    let mut a := r.out.push (r.cache + carry)
+    for _ in [1:r.pending] do a := a.push (255 + carry)
+    return { r with low := newLow, cache, pending := 1, out := a }
+  return { r with low := newLow, pending := r.pending + 1 }
 
-private def putInterval (r : RangeEnc) (delta width : Nat) : RangeEnc :=
-  if width < 0x1000000 then shiftLow { r with low := r.low + delta, width := width <<< 8 }
-  else { r with low := r.low + delta, width }
+@[inline] private def putInterval (r : Entropy) (low : UInt64) (width : UInt32) : Entropy :=
+  if width < 0x1000000 then shiftLow { r with low, width := width <<< 8 }
+  else { r with low, width }
 
-private def finishRange (r : RangeEnc) : Data := Id.run do
+private def finishRange (r : Entropy) : Data := Id.run do
   let mut t := r
   for _ in [:5] do t := shiftLow t
   return t.out
@@ -141,28 +143,29 @@ private def lenTree := 1024
 private def repLenTree := 1540
 private def litTree := 2112
 
-private structure Entropy where
-  rc : RangeEnc
-  probs : Array Nat
-
 private def fresh (p : Params) : Entropy :=
-  ⟨{}, Array.replicate (litTree + (768 <<< p.lc) * (p.lpMask + 1)) 1024⟩
+  { probs := Array.replicate (litTree + (768 <<< p.lc) * (p.lpMask + 1)) 1024 }
 
-private def modelBit (e : Entropy) (i b : Nat) : Entropy :=
-  let ⟨r, ps⟩ := e
-  let p := ps[i]!
-  let split := (r.width >>> 11) * p
-  if b = 0 then
-    ⟨putInterval r 0 split, ps.set! i (p + ((2048 - p) >>> 5))⟩
-  else
-    ⟨putInterval r split (r.width - split), ps.set! i (p - (p >>> 5))⟩
+@[inline] private def putBit (e : Entropy) (i : Nat) (b : UInt32) : Entropy :=
+  if h : i < e.probs.size then
+    let p := e.probs[i]
+    let split := (e.width >>> 11) * p
+    let low := e.low
+    let width := e.width
+    if b == 0 then
+      putInterval { e with probs := e.probs.set i (p + ((2048-p) >>> 5)) h } low split
+    else
+      putInterval { e with probs := e.probs.set i (p - (p >>> 5)) h } (low + split.toUInt64) (width - split)
+  else e
+
+private def modelBit (e : Entropy) (i b : Nat) : Entropy := putBit e i b.toUInt32
 
 private def directBits (e : Entropy) (n x : Nat) : Entropy := Id.run do
-  let mut r := e.rc
+  let mut r := e
   for j in [:n] do
     let w := r.width >>> 1
-    r := putInterval r (if ((x >>> (n-1-j)) &&& 1) = 0 then 0 else w) w
-  return ⟨r, e.probs⟩
+    r := putInterval r (if ((x >>> (n-1-j)) &&& 1) = 0 then r.low else r.low + w.toUInt64) w
+  return r
 
 -- Emission and price estimation walk the very same model trees.
 private structure Bits (S : Type) where
@@ -368,6 +371,7 @@ private def indexInput (p : Params) (input : Data) : Links := Id.run do
   let mut head3 := Array.replicate (if p.hashBytes = 4 then 65536 else 0) 0
   let mut ss := Array.mkEmpty count
   let mut main := Array.mkEmpty (count+1)
+  let mut pool := #[]
   let period := min count (p.window+1)
   let mut bt : TreeIndex := ⟨Array.replicate (if p.treeSearch then 2*period else 0) 0, #[], 0, 0⟩
   for pos in [:count] do
@@ -397,10 +401,14 @@ private def indexInput (p : Params) (input : Data) : Links := Id.run do
     let root := page[j]!
     pages := rest.set! pi (page.set! j (pos+1))
     if p.treeSearch then
-      main := main.push bt.records.size
-      bt := insertTree p input pos root period bt
+      -- The growing record pool belongs to this loop alone. Passing it
+      -- through the branching tree walk can retain a second reference on
+      -- each insertion and turn repeated prefix pushes into full copies.
+      main := main.push pool.size
+      bt := insertTree p input pos root period { bt with records := #[] }
+      for code in bt.records do pool := pool.push code
     else main := main.push root
-  return ⟨ss, main.push bt.records.size, bt.records⟩
+  return ⟨ss, main.push pool.size, pool⟩
 
 private structure Hit where
   dist : Nat := 0
@@ -519,8 +527,8 @@ private def tariffs : Array Nat := Id.run do
 private def tariff (p b : Nat) : Nat :=
   tariffs[(if b = 0 then p else 2047-p) >>> 4]!
 
-private def charge (probs : Array Nat) : Bits Nat where
-  bit := fun cost i b => cost + tariff probs[i]! b
+private def charge (probs : Array UInt32) : Bits Nat where
+  bit := fun cost i b => cost + tariff probs[i]!.toNat b
   direct := fun cost n _ => cost + 16*n
 
 private def lengthRow (w : Bits Nat) (base ps limit : Nat) : Array Nat := Id.run do
@@ -535,7 +543,7 @@ private structure LengthCache where
   rows : Array (Array Nat) := Array.replicate 16 neutralRow
   uses : Array Nat := Array.replicate 16 0
 
-private def updateRow (c : LengthCache) (p : Params) (probs : Array Nat) (base ps : Nat) : LengthCache :=
+private def updateRow (c : LengthCache) (p : Params) (probs : Array UInt32) (base ps : Nat) : LengthCache :=
   let n := c.uses[ps]! + 1
   if n+1 >= p.nice then
     ⟨c.rows.set! ps (lengthRow (charge probs) base ps p.nice), c.uses.set! ps 0⟩
@@ -544,14 +552,14 @@ private def updateRow (c : LengthCache) (p : Params) (probs : Array Nat) (base p
 private structure PriceBook where
   len : LengthCache := {}
   repLen : LengthCache := {}
-  dist : Array Nat
-  align : Array Nat
+  dist : Array UInt32
+  align : Array UInt32
   copies : Nat := 0
   farCopies : Nat := 0
 
-private def bookFrom (ps : Array Nat) : PriceBook := { dist := ps, align := ps }
+private def bookFrom (ps : Array UInt32) : PriceBook := { dist := ps, align := ps }
 
-private def account (b : PriceBook) (p : Params) (probs : Array Nat) (pos : Nat) (t : Token) : PriceBook :=
+private def account (b : PriceBook) (p : Params) (probs : Array UInt32) (pos : Nat) (t : Token) : PriceBook :=
   let ps := pos &&& p.psMask
   match t with
   | .lit => b
@@ -565,7 +573,7 @@ private def account (b : PriceBook) (p : Params) (probs : Array Nat) (pos : Nat)
              farCopies := if f = 16 then 0 else f, align := if f = 16 then probs else b.align }
 
 private def distCharges (b : PriceBook) : Bits Nat where
-  bit := fun cost i v => cost + tariff (if i < alignTree then b.dist[i]! else b.align[i]!) v
+  bit := fun cost i v => cost + tariff (if i < alignTree then b.dist[i]! else b.align[i]!).toNat v
   direct := fun cost n _ => cost + 16*n
 
 private def quoteToken (w wd : Bits Nat) (b : PriceBook) (p : Params) (input : Data)
@@ -615,7 +623,7 @@ private def bridge (ways : Array Way) (w wd : Bits Nat) (book : PriceBook) (p : 
   let t := Token.rep 0 n
   return offer ways (idx+1+n) first t (quoteToken w wd book p input (pos+1) first.hist t)
 
-private def normalPlan (p : Params) (input : Data) (prev : Links) (probs : Array Nat)
+private def normalPlan (p : Params) (input : Data) (prev : Links) (probs : Array UInt32)
     (book : PriceBook) (h : History) (start stop : Nat) (initial : Choices) : List Token := Id.run do
   let w := charge probs
   let wd := distCharges book
@@ -688,28 +696,24 @@ private def plan (p : Params) (input : Data) (prev : Links) (e : Entropy)
     if p.fast then [fastToken p input prev h pos stop ch]
     else normalPlan p input prev e.probs book h pos stop ch
 
+-- The expensive planner only sees a bounded input. Finish a planned
+-- sequence before handing off to the online parser, so it may also warm
+-- up the literal contexts and recent distances on a long member.
 private structure Cursor where
   pos : Nat
   e : Entropy
   hist : History
-  book : PriceBook
 
-private def restart (p : Params) (pos : Nat) : Cursor :=
-  let e := fresh p
-  ⟨pos, e, {}, bookFrom e.probs⟩
-
--- Each iteration commits at least one input byte. The second stop condition
--- in chunk mode leaves space for one whole symbol and the final range flush.
-private def segment (p : Params) (input : Data) (prev : Links)
-    (start : Cursor) (stop : Nat) (chunk : Bool) : Cursor := Id.run do
-  let mut pos := start.pos
-  let mut e := start.e
-  let mut h := start.hist
-  let mut book := start.book
+private def segment (p : Params) (input : Data) (goal : Nat) : Cursor := Id.run do
+  let prev := indexInput p input
+  let stop := input.size
+  let mut pos := 0
+  let mut e := fresh p
+  let mut h : History := {}
+  let mut book := bookFrom e.probs
   let mut queue : List Token := []
-  for _ in [pos:stop] do
-    if pos >= stop then break
-    if chunk && e.rc.out.size + e.rc.pending + 4 >= 65504 then break
+  for _ in [:stop] do
+    if pos >= stop || (pos >= goal && queue.isEmpty) then break
     if queue.isEmpty then queue := plan p input prev e book h pos stop
     let (t, rest) := match queue with | [] => (.lit, []) | x :: xs => (x, xs)
     queue := rest
@@ -717,12 +721,212 @@ private def segment (p : Params) (input : Data) (prev : Links)
     if !p.fast then book := account book p e.probs pos t
     h := advance h t
     pos := pos+t.size
-  return ⟨pos,e,h,book⟩
+  return ⟨pos,e,h⟩
 
-private def encode1 (p : Params) (input : Data) : Data :=
-  let s := segment p input (indexInput p input) (restart p 0) input.size false
-  let endCode := emit encoder s.e p input s.pos s.hist (.copy 4294967296 2)
-  finishRange endCode.rc
+-- Limit the full price-search planner to short members. On a large member
+-- we index *token starts* online. No array scales with dictionary size, no
+-- state snapshots alias the current probabilities, and each token probes at
+-- most four recent distances and one hash slot. At most 273 bytes per probe.
+private def headCount (p : Params) (size : Nat) : Nat :=
+  if size <= planLimit && !p.online then 0
+  else if size <= 2048 then 1024
+  else if size <= planLimit then 4096
+  else if size < 65536 then 16384
+  else if p.fast || size < 524288 then 65536
+  else if p.depth >= 128 then 524288 else 262144
+
+@[inline] private def key4 (d : Data) (i : Nat) : UInt32 :=
+  d[i]!.toUInt32 ||| (d[i+1]!.toUInt32 <<< 8) |||
+    (d[i+2]!.toUInt32 <<< 16) ||| (d[i+3]!.toUInt32 <<< 24)
+
+@[inline] private def bucket (key : UInt32) (num : Nat) : Nat :=
+  let hash := key * 0x9e3779b1
+  ((hash ^^^ (hash >>> 16)) &&& (num.toUInt32 - 1)).toNat
+
+-- Fast normal literal: emit a leading zero (IsMatch), then eight decisions.
+-- Guided literals after copies and all nonliteral symbols share the complete
+-- model with the price-search encoder.
+private def literalTree (base word : UInt32) :
+    Nat → UInt32 → UInt32 → UInt64 → Array UInt32 → Data → Nat → UInt8 → Entropy
+  | 0, _, width, low, ps, out, pending, cache => ⟨ps,out,pending,low,width,cache⟩
+  | n+1, node, width, low, ps, out, pending, cache =>
+    let b := (word >>> n.toUInt32) &&& 1
+    let i := (base+node).toNat
+    let v := ps[i]!
+    let mid := (width >>> 11) * v
+    let ps := ps.set! i (if b == 0 then v + ((2048-v) >>> 5) else v - (v >>> 5))
+    let w := if b == 0 then mid else width-mid
+    let l := if b == 0 then low else low + mid.toUInt64
+    let child := 2*node+b
+    if w < 0x1000000 then
+      let e := shiftLow ⟨ps,out,pending,l,w <<< 8,cache⟩
+      literalTree base word n child e.width e.low e.probs e.out e.pending e.cache
+    else
+      literalTree base word n child w l ps out pending cache
+
+@[inline] private def plainByte (p : Params) (d : Data) (pos st : Nat) (e : Entropy) : Entropy :=
+  let prev := if pos == 0 then 0 else d[pos-1]!.toUInt32
+  let ctx := (((pos.toUInt32 &&& p.lpMask.toUInt32) <<< p.lc.toUInt32) ||| (prev >>> (8-p.lc.toUInt32)))
+  let base := litTree.toUInt32 + 768 * ctx
+  let m := st*16 + (pos &&& p.psMask)
+  let e := putBit e m 0
+  literalTree base d[pos]!.toUInt32 8 1 e.width e.low e.probs e.out e.pending e.cache
+
+private def selectToken (p : Params) (d : Data) (i link : Nat) (h : History) : Token := Id.run do
+  let cap := min 273 (d.size-i)
+  if cap < 2 then return .lit
+  let n := overlap d i h.r0 cap
+  if n == 273 || (n >= 2 && n == cap) then return .rep 0 n
+  let mut best := n
+  let mut rep := 0
+  if n < p.nice then
+    for j in [1:4] do
+      let dist := recent h j
+      if dist != h.r0 && dist <= i && d[i]! == d[i-dist]! then
+        let len := commonFrom d i (i-dist) 1 cap
+        if len > best then
+          best := len
+          rep := j
+  if link != 0 && best < p.nice && best < cap then
+    let src := link-1
+    let dist := i-src
+    if dist > 0 && dist <= p.window && dist != h.r0 && d[i]! == d[src]! then
+      let len := commonFrom d i src 1 cap
+      if len >= 4 && (best < 2 || len > best + (if dist > 32768 then 2 else 1)) then
+        return .copy dist len
+  if best >= 2 then return .rep rep best
+  if n == 1 && !p.fast && h.state >= 7 then return .rep 0 1
+  return .lit
+
+private inductive Strategy where
+  | search | literals | stored
+
+-- Sample four regions for repeated words and byte concentration. Prefer
+-- stored LZMA2 for near-uniform uncorrelated data; LZMA1 can instead skip
+-- the dictionary search. Never assume the next region has the same entropy.
+private def classify (p : Params) (d : Data) (start limit : Nat)
+    (heads : Array Nat) (chunk : Bool) : Strategy := Id.run do
+  if limit-start < 4096 then return .search
+  -- A periodic file may have a uniformly distributed alphabet and a
+  -- period larger than the sample windows. Look for its prefix too.
+  if start == 0 then
+    let first := key4 d 0
+    for i in [1:min (limit-15) (p.window+1)] do
+      if d[i]! == first.toUInt8 && key4 d i == first && commonFrom d i 0 4 16 == 16 then
+        return .search
+  let mut counts := Array.replicate 256 0
+  let mut recentKeys := Array.replicate 4096 0
+  let mut pairs := 0
+  for j in [:4] do
+    let pos := start + (limit-start)*j/4
+    for i in [pos:pos+512] do
+      let key := key4 d i
+      let b := key.toUInt8.toNat
+      let prev := counts[b]!
+      counts := counts.set! b (prev+1)
+      pairs := pairs+prev
+      let k := bucket key 4096
+      let seen := recentKeys[k]!
+      if seen != 0 && key4 d (seen-1) == key && commonFrom d i (seen-1) 4 12 == 12 then
+        return .search
+      recentKeys := recentKeys.set! k (i+1)
+      let link := heads[bucket key heads.size]!
+      if link != 0 && i+1-link <= p.window && key4 d (link-1) == key then
+        if commonFrom d i (link-1) 4 12 == 12 then return .search
+  -- The 2048 samples of uniform bytes have about 8188 equal pairs
+  -- in expectation. Leave a margin for sampling noise.
+  if chunk && pairs < 8800 then return .stored
+  return .literals
+
+-- Retain occasional anchors in a region encoded without searches. This
+-- allows subsequent regions to discover repetitions across stored chunks.
+private def anchors (d : Data) (start stop : Nat) (slots : Array Nat) : Array Nat := Id.run do
+  let mut a := slots
+  for i in [start:stop-3:32] do
+    a := a.set! (bucket (key4 d i) a.size) (i+1)
+  return a
+
+private structure Stream where
+  pos : Nat
+  e : Entropy
+  h : History
+  slots : Array Nat
+
+private def full (e : Entropy) : Bool := e.out.size + e.pending + 4 >= 65504
+
+private def litRun (p : Params) (d : Data) (chunk : Bool) :
+    Nat → Nat → Entropy → Entropy × Nat
+  | 0, i, e => (e,i)
+  | n+1, i, e =>
+    if chunk && full e then (e,i) else
+      litRun p d chunk n (i+1) (plainByte p d i 0 e)
+
+-- Each tail call consumes at least one input byte. stop leaves enough room
+-- for the final maximal match within a two-MiB LZMA2 chunk.
+private def searchRun (p : Params) (d : Data) (stop : Nat) (chunk : Bool) :
+    Nat → Nat → Entropy → History → Array Nat → Stream
+  | 0, i, e, h, a => ⟨i,e,h,a⟩
+  | fuel+1, i, e, h, a =>
+    if i >= stop || (chunk && full e) then ⟨i,e,h,a⟩ else
+    let enough := i+4 <= d.size
+    let k := if enough then bucket (key4 d i) a.size else 0
+    let link := if enough then a[k]! else 0
+    let a := if enough then a.set! k (i+1) else a
+    let t := selectToken p d i link h
+    let e := match t with
+      | .lit => if h.state < 7 then plainByte p d i h.state e else emit encoder e p d i h t
+      | _ => emit encoder e p d i h t
+    let next := match t with
+      | .lit => if h.state == 0 then h else advance h t
+      | _ => advance h t
+    searchRun p d stop chunk fuel (i+t.size) e next a
+
+private def warmStart (p : Params) (input : Data) (a : Array Nat) : Stream := Id.run do
+  let goal := min 768 (max 96 (input.size/256))
+  let prefixData := input.extract 0 (goal+273)
+  let r := segment p prefixData goal
+  let mut slots := a
+  for j in [:r.pos] do
+    slots := slots.set! (bucket (key4 input j) slots.size) (j+1)
+  return ⟨r.pos,r.e,r.hist,slots⟩
+
+private def runFast (p : Params) (input : Data) (s : Stream) (chunk : Bool) : Stream × Bool :=
+  let ⟨i,e,h,a⟩ := s
+  let limit := min input.size (i+65536)
+  match classify p input i limit a chunk with
+  | .stored => (⟨limit,e,h,anchors input i limit a⟩,true)
+  | .literals =>
+    -- If the previous chunk ended in a copy, first let the normal coder
+    -- consume the guided literal and settle the history state.
+    let (e,start,h) := if h.state == 0 then (e,i,h) else Id.run do
+      let mut cur := e
+      let mut pos := i
+      let mut hist := h
+      for _ in [:4] do
+        if hist.state == 0 then break
+        cur := emit encoder cur p input pos hist .lit
+        hist := advance hist .lit
+        pos := pos+1
+      return (cur,pos,hist)
+    let (e,j) := litRun p input chunk (limit-start) start e
+    (⟨j,e,h,anchors input i j a⟩,false)
+  | .search =>
+    let stop := min input.size (i + (if chunk then 2097152-272 else 65536))
+    let init := if i == 0 && input.size > planLimit then warmStart p input a else Stream.mk i e h a
+    (searchRun p input stop chunk (stop-init.pos) init.pos init.e init.h init.slots,false)
+
+private def startFast (p : Params) (input : Data) : Stream :=
+  ⟨0,fresh p,{},Array.replicate (headCount p input.size) 0⟩
+
+private def encode1 (p : Params) (input : Data) : Data := Id.run do
+  if input.size <= planLimit && !p.online then
+    let s := segment p input input.size
+    return finishRange (emit encoder s.e p input s.pos s.hist (.copy 4294967296 2))
+  let mut s := startFast p input
+  for _ in [:input.size] do
+    if s.pos >= input.size then break
+    s := (runFast p input s false).1
+  return finishRange (emit encoder s.e p input s.pos s.h (.copy 4294967296 2))
 
 /-- Raw LZMA1 with the reserved distance 2^32 as the end marker. -/
 def lzma1WithFilters (c : Config) (fs : List Filter) (input : Data) : Data :=
@@ -740,26 +944,30 @@ private def appendRaw (out input : Data) (lo hi : Nat) : Data := Id.run do
   for _ in [:(hi-lo+65535)/65536] do
     let n := min 65536 (hi-pos)
     a := be16 (a.push (if pos = 0 then 1 else 2)) (n-1)
-    for i in [pos:pos+n] do a := a.push input[i]!
+    a := input.copySlice pos a a.size n false
     pos := pos+n
   return a
 
 private def encode2 (p : Params) (input : Data) : Data := Id.run do
-  if input.isEmpty then return #[0]
-  let prev := indexInput p input
-  let mut s := restart p 0
+  if input.isEmpty then return ByteArray.empty.push 0
+  if input.size <= 6 then return (appendRaw ByteArray.empty input 0 input.size).push 0
+  let mut s := startFast p input
   let mut haveProps := false
   let mut needState := true
-  let mut out : Data := #[]
+  let mut out : Data := ByteArray.empty
   for _ in [:input.size] do
     let start := s.pos
     if start >= input.size then break
-    s := segment p input prev s (min input.size (start+2097152)) true
+    let (next,store) := if input.size <= planLimit && !p.online then
+      let r := segment p input input.size
+      (Stream.mk r.pos r.e r.hist #[],false)
+      else runFast p input s true
+    s := next
     let n := s.pos-start
-    let packed := finishRange s.e.rc
-    if packed.size > 65536 || n <= packed.size then
+    let packed := if store then ByteArray.empty else finishRange s.e
+    if store || packed.size > 65536 || n <= packed.size then
       out := appendRaw out input start s.pos
-      s := restart p s.pos
+      s := { s with e := fresh p, h := {} }
       needState := true
     else
       let flag := if start = 0 then 0xe0 else if !haveProps then 0xc0
@@ -770,7 +978,7 @@ private def encode2 (p : Params) (input : Data) : Data := Id.run do
       out := out ++ packed
       haveProps := true
       needState := false
-      s := { s with e := { s.e with rc := {} } }
+      s := { s with e := { probs := s.e.probs } }
   return out.push 0
 
 /-- A complete raw LZMA2 stream including its zero control byte. Raw chunks

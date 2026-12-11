@@ -12,8 +12,9 @@ def codec : Frame.Codec := {
   enc1 := fun c => Encode.lzma1 (effective c)
   enc2 := fun c => Encode.lzma2 (effective c)
   dec1 := fun c d n => (Decode.decodeMember (effective c) d n).mapError (fun (msg,out) => (errorName msg,out))
-  dec2 := fun c d => (Decode.decodeStream (effective c) d).mapError (fun (msg,out) => (errorName msg,out))
+  dec2 := fun c d off => (Decode.decodeStreamAt (effective c) d off).mapError (fun (msg,out) => (errorName msg,out))
   check := Filters.checkBytes
-  transform := Filters.applyFilter
+  transform := fun enc f d => Filters.applyFilter enc f d
+  inversePrefix := fun d f => Filters.applyFilter false f d false
 }
 end Xz.Codecs

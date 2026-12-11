@@ -31,7 +31,7 @@ private def layout (lc lp pb : Nat) : Except String Layout := do
   if lc > 8 || lp > 4 || pb > 4 then throw "invalid LZMA properties"
   return ⟨lc, (1 <<< lp) - 1, (1 <<< pb) - 1, litAt + (768 <<< (lc + lp))⟩
 
-private def fresh (p : Layout) : Array Nat := Array.replicate p.modelSize 1024
+private def fresh (p : Layout) : Array UInt32 := Array.replicate p.modelSize 1024
 
 -- Interval [0,width), current point code, and the part of this payload
 -- physically available to read. Positions are absolute offsets into input.
@@ -40,9 +40,9 @@ private structure RC where
   stop : Nat
   within : stop ≤ input.size
   pos : Nat
-  width : Nat
-  code : Nat
-  probs : Array Nat
+  width : UInt32
+  code : UInt32
+  probs : Array UInt32
 
 private abbrev ReadM := EStateM String RC
 
@@ -58,7 +58,8 @@ private def startRC (input : Data) (first declaredEnd : Nat) : Except String RC 
     let d := (input[first+4]'(by omega)).toNat
     let code := (((a * 256 + b) * 256 + c) * 256 + d)
     if code == 0xffffffff then throw "invalid LZMA initial interval"
-    return ⟨input, stop, hw, first + 5, 0xffffffff, code, #[]⟩
+    return ⟨input, stop, hw, first + 5, 0xffffffff, code.toUInt32, #[]⟩
+  if stop < input.size then throw "invalid LZMA range length"
   if stop < declaredEnd then throw "truncated LZMA compressed data"
   throw "truncated LZMA range prefix"
 
@@ -68,11 +69,11 @@ private def startRC (input : Data) (first declaredEnd : Nat) : Except String RC 
 @[inline] private def normalize : ReadM Unit := fun s =>
   if s.width ≥ 0x1000000 then .ok () s
   else if hp : s.pos < s.stop then
-    let b := (s.input[s.pos]'(Nat.lt_of_lt_of_le hp s.within)).toNat
+    let b := (s.input[s.pos]'(Nat.lt_of_lt_of_le hp s.within)).toUInt32
     .ok () { s with pos := s.pos + 1, width := s.width <<< 8, code := (s.code <<< 8) + b }
   else .error "truncated LZMA range data" s
 
-private def readBit (i : Nat) : ReadM Nat := do
+@[inline] private def readBit (i : Nat) : ReadM Nat := do
   normalize
   fun s =>
     if h : i < s.probs.size then
@@ -86,7 +87,7 @@ private def readBit (i : Nat) : ReadM Nat := do
         .ok 1 { s with probs := ps, width := s.width - split, code := s.code - split }
     else .error "invalid LZMA model index" s
 
-private def directBit : ReadM Nat := do
+@[inline] private def directBit : ReadM Nat := do
   normalize
   fun s =>
     let half := s.width >>> 1
@@ -96,13 +97,34 @@ private def directBit : ReadM Nat := do
       if code < half then .ok 1 { s with width := half, code }
       else .error "invalid LZMA direct bit" s
 
-private def downTree (base : Nat) : Nat → Nat → ReadM Nat
-  | 0, node => pure node
-  | n+1, node => do
-    let b ← readBit (base + node)
-    downTree base n (2 * node + b)
+-- The hot literal path carries unboxed range registers through the tree.
+-- Return an EStateM result only once per symbol, not once per decision.
+private def descend (input : Data) (stop : Nat) (hw : stop ≤ input.size) (base : UInt32) :
+    Nat → UInt32 → Nat → UInt32 → UInt32 → Array UInt32 → EStateM.Result String RC Nat
+  | 0, node, pos, width, code, ps =>
+    .ok node.toNat ⟨input,stop,hw,pos,width,code,ps⟩
+  | n+1, node, pos, width, code, ps =>
+    let more := width < 0x1000000
+    if more && pos >= stop then
+      .error "truncated LZMA range data" ⟨input,stop,hw,pos,width,code,ps⟩
+    else
+      let code := if more then (code <<< 8) ||| (byteOrZero input pos).toUInt32 else code
+      let width := if more then width <<< 8 else width
+      let pos := if more then pos+1 else pos
+      let i := (base + node).toNat
+      if h : i < ps.size then
+        let p := ps[i]
+        let mid := (width >>> 11) * p
+        if code < mid then
+          descend input stop hw base n (2*node) pos mid code (ps.set i (p + ((2048-p) >>> 5)) h)
+        else
+          descend input stop hw base n (2*node+1) pos (width-mid) (code-mid) (ps.set i (p - (p >>> 5)) h)
+      else .error "invalid LZMA model index" ⟨input,stop,hw,pos,width,code,ps⟩
 
-private def tree (base bits : Nat) : ReadM Nat := do
+@[inline] private def downTree (base n node : Nat) : ReadM Nat := fun s =>
+  descend s.input s.stop s.within base.toUInt32 n node.toUInt32 s.pos s.width s.code s.probs
+
+@[inline] private def tree (base bits : Nat) : ReadM Nat := do
   return (← downTree base bits 1) - (1 <<< bits)
 
 private def upTree (base : Nat) : Nat → Nat → Nat → Nat → ReadM Nat
@@ -157,7 +179,7 @@ private inductive Symbol where
   | copy (len : Nat) (next : History)
   | marker
 
-private def literal (p : Layout) (h : History) (out : Data) (pos : Nat) : ReadM Symbol := do
+@[inline] private def literal (p : Layout) (h : History) (out : Data) (pos : Nat) : ReadM Symbol := do
   let prev := if pos == 0 then 0 else (out[out.size-1]?.getD 0).toNat
   let context := ((pos &&& p.lpMask) <<< p.lc) + (prev >>> (8 - p.lc))
   let base := litAt + 768 * context
@@ -182,7 +204,7 @@ private def repeatSymbol (h : History) (ps : Nat) : ReadM Symbol := do
   let len ← matchLength repLenAt ps
   return .copy len { next with st := if st < 7 then 8 else 11 }
 
-private def symbol (p : Layout) (h : History) (out : Data) (pos : Nat) : ReadM Symbol := do
+@[inline] private def symbol (p : Layout) (h : History) (out : Data) (pos : Nat) : ReadM Symbol := do
   let ps := pos &&& p.posMask
   if (← readBit (16 * h.st + ps)) == 0 then return ← literal p h out pos
   if (← readBit (repAt + h.st)) != 0 then return ← repeatSymbol h ps
@@ -216,7 +238,7 @@ private inductive Ending where
   | chunk (target packedEnd : Nat)
   | member (expected : Option Nat)
 
-private def Ending.limit : Ending → Option Nat
+@[inline] private def Ending.limit : Ending → Option Nat
   | .chunk target _ => some target
   | .member expected => expected
 
@@ -225,7 +247,7 @@ private structure Decoded where
   history : History
   rangeState : RC
 
-private def afterLiteral (s : Nat) : Nat := if s < 4 then 0 else if s < 10 then s - 3 else s - 6
+@[inline] private def afterLiteral (s : Nat) : Nat := if s < 4 then 0 else if s < 10 then s - 3 else s - 6
 
 -- Endings require one last normalization even if no further bit is needed.
 private def flush (out : Data) (s : RC) : DecodeM RC :=
@@ -281,15 +303,15 @@ private def runSymbols (dict origin : Nat) (p : Layout) (rule : Ending) :
         else throw ("LZMA distance exceeds available dictionary", out)
 
 private def member (c : Config) (input : Data) (expected : Option Nat) : DecodeM (Data × Nat) := do
-  let p ← withOutput #[] (layout c.lc c.lp c.pb)
-  let s ← withOutput #[] (startRC input 0 input.size)
+  let p ← withOutput ByteArray.empty (layout c.lc c.lp c.pb)
+  let s ← withOutput ByteArray.empty (startRC input 0 input.size)
   -- Each symbol reads at least one modeled bit. Without normalization, a
   -- decision decreases width by at least floor(2^24/2048) = 8192, as each
   -- branch has weight >= 1. There are < 2^19 such decisions per input byte.
   -- This is a termination bound, not a buffer allocation or format quota.
   let bound := (input.size + 1) <<< 19
   let fuel := min bound (expected.getD bound) + 2
-  let r ← runSymbols (max 4096 (dictionary c)) 0 p (.member expected) fuel #[] {} { s with probs := fresh p }
+  let r ← runSymbols (max 4096 (dictionary c)) 0 p (.member expected) fuel ByteArray.empty {} { s with probs := fresh p }
   return (r.out, r.rangeState.pos)
 
 /-- Decode one raw LZMA1 stream. A known output size permits a flushed
@@ -305,18 +327,12 @@ def prefix1 (c : Config) (input : Data) (expected : Option Nat) : Data :=
 private structure Model where
   params : Layout
   history : History
-  probs : Array Nat
+  probs : Array UInt32
 
 private def be16 (input : Data) (i : Nat) : Except String Nat :=
   if h : i + 1 < input.size then
     .ok ((input[i]'(by omega)).toNat * 256 + input[i+1].toNat)
   else .error "truncated LZMA2 chunk header"
-
-private def copyStored (input : Data) :
-    (n i : Nat) → (out : Data) → i + n ≤ input.size → Data
-  | 0, _, out, _ => out
-  | n+1, i, out, hw =>
-    copyStored input n (i+1) (out.push (input[i]'(by omega))) (by omega)
 
 -- New properties imply a state reset. A state-only reset reuses the
 -- properties, but neither the probability values nor the recent distances.
@@ -343,7 +359,9 @@ private def chunks (dict : Nat) (input : Data) :
     let some byte := input[i]? | throw ("missing LZMA2 end marker", out)
     let ctrl := byte.toNat
     if ctrl == 0 then return (out, i+1)
-    if i == 0 && ctrl != 1 && ctrl < 0xe0 then throw ("missing LZMA2 dictionary reset", out)
+    -- Both stored and range-coded chunks emit at least one byte. Thus
+    -- empty output identifies the first control at any starting offset.
+    if out.isEmpty && ctrl != 1 && ctrl < 0xe0 then throw ("missing LZMA2 dictionary reset", out)
     if ctrl == 1 || ctrl == 2 then
       let len := (← withOutput out (be16 input (i+1))) + 1
       let payload := i + 3
@@ -352,7 +370,7 @@ private def chunks (dict : Nat) (input : Data) :
         -- incoming model state (including an outstanding need for properties).
         let reset := ctrl == 1
         let origin' := if reset then out.size else origin
-        let out' := copyStored input len payload out hw
+        let out' := input.copySlice payload out out.size len false
         return ← chunks dict input fuel (payload + len) origin' out' (if reset then none else carry)
       else
         throw ("truncated uncompressed LZMA2 chunk", out ++ input.extract payload input.size)
@@ -371,7 +389,7 @@ private def chunks (dict : Nat) (input : Data) :
     chunks dict input fuel stop origin' r.out (some next)
 
 private def stream2 (c : Config) (input : Data) : DecodeM (Data × Nat) :=
-  chunks (max 4096 (dictionary c)) input (input.size+1) 0 0 #[] none
+  chunks (max 4096 (dictionary c)) input (input.size+1) 0 0 ByteArray.empty none
 
 /-- Decode one raw LZMA2 stream, including its control-byte end marker.
 Bytes after that marker are left to the caller. -/
@@ -414,5 +432,12 @@ theorem shortStored (c : Config) (xs : Data) (hc : xs[0]? = some 1)
 def decodeMember (c : Config) (xs : Data) (expected : Option Nat) :
     Except (String × Data) (Data × Nat) := member c xs expected
 def decodeStream (c : Config) (xs : Data) : Except (String × Data) (Data × Nat) := stream2 c xs
+
+/-- Start at an unsliced block payload. Report a relative byte count so that
+    framing can still verify the absolute offset of the check and index. -/
+def decodeStreamAt (c : Config) (input : Data) (start : Nat) :
+    Except (String × Data) (Data × Nat) := do
+  let (d,stop) ← chunks (max 4096 (dictionary c)) input (input.size-start+1) start 0 ByteArray.empty none
+  return (d,stop-start)
 
 end Xz.Decode

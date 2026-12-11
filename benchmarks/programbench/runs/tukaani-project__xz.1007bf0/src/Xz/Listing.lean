@@ -1,4 +1,5 @@
 import Xz.Types
+import Xz.Display
 namespace Xz.Listing
 
 open Xz.Types
@@ -136,6 +137,7 @@ private def readLastStream (a : Data) (stop limit streamCount priorRecords : Nat
   return ⟨start, e-start, raw, stop-e, check, entries⟩
 
 private def readStreams (a : Data) (limit : Nat) : Result (List StreamInfo) := do
+  if a.size == 0 then throw "File is empty"
   if a.size < 24 then throw "Too small to be a valid .xz file"
   if !magic a 0 then throw formatMsg
   let _ ← headerCheck a 0
@@ -371,23 +373,13 @@ def inspect (c : Config) (a : Data) : Except String FileInfo := do
   let (br, result) := foldBlockRows c a streams stats #[] Array.push
   return ⟨← result, sr, br⟩
 
--- Integer formatting avoids locale and floating-point state; round at the
--- displayed precision, including ties to an even last digit.
-private def roundDiv (n d : Nat) : Nat :=
-  let q := n/d
-  let r := 2*(n%d)
-  if r > d || (r == d && q%2 == 1) then q+1 else q
-
 private def fill (n : Nat) (c : Char := ' ') : String := String.ofList (List.replicate n c)
 private def right (width : Nat) (s : String) : String := fill (width-s.length) ++ s
 private def left (width : Nat) (s : String) : String := s ++ fill (width-s.length)
 
 private def ratio (comp raw : Nat) : String :=
   if raw == 0 || comp*1000 > raw*9999 then "---"
-  else
-    let r := roundDiv (comp*1000) raw
-    let tailDigits := toString (r%1000)
-    toString (r/1000) ++ "." ++ fill (3-tailDigits.length) '0' ++ tailDigits
+  else Display.decimal comp raw 3
 
 private def checkName : Nat → String
   | 0 => "None" | 1 => "CRC32" | 4 => "CRC64" | 10 => "SHA-256"
@@ -399,24 +391,12 @@ private def checkIDs (mask : Nat) : List Nat :=
 private def checkList (mask : Nat) (sep : String) : String :=
   if mask == 0 then "None" else String.intercalate sep ((checkIDs mask).map checkName)
 
-private def compactCheck (mask : Nat) : String :=
-  if (checkIDs mask).length > 1 then "Mixed" else checkList mask ""
-
 private def versionString (v : Nat) : String :=
   toString (v/10000000) ++ "." ++ toString (v/10000%1000) ++ "." ++ toString (v/10%1000)
 
-private def niceSize (n : Nat) (exactBytes : Bool) : String := Id.run do
-  let bs := toString n ++ " B"
-  let mut unit := "B"
-  let mut scale := 1
-  for nextUnit in ["KiB", "MiB", "GiB", "TiB"] do
-    if n < scale*1024 then break
-    scale := scale*1024
-    unit := nextUnit
-  if scale == 1 then return bs
-  let tenths := roundDiv (10*n) scale
-  let s := toString (tenths/10) ++ "." ++ toString (tenths%10) ++ " " ++ unit
-  return if exactBytes then s ++ " (" ++ bs ++ ")" else s
+private def niceSize (n : Nat) (exactBytes : Bool) : String :=
+  let short := Display.humanSize n
+  if exactBytes && n >= 10000 then s!"{short} ({n} B)" else short
 
 private def tsv (fields : List String) : String := String.intercalate "\t" fields ++ "\n"
 private def statFields (t : Totals) : List String :=
@@ -446,7 +426,7 @@ private def shortRow (t : Totals) (name : String) : String :=
   right 5 (toString t.streams) ++ " " ++ right 7 (toString t.blocks) ++ " " ++
   right 12 (niceSize t.compressed false) ++ " " ++ right 12 (niceSize t.uncompressed false) ++
   "  " ++ right 5 (ratio t.compressed t.uncompressed) ++ "  " ++
-  left 7 (compactCheck t.checks) ++ " " ++ name ++ "\n"
+  left 7 (checkList t.checks ",") ++ " " ++ name ++ "\n"
 
 private def label (key value : String) : String := "  " ++ left 19 (key ++ ":") ++ value ++ "\n"
 private def verboseStats (t : Totals) : String :=
