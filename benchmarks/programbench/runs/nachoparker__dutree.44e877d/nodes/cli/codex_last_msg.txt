@@ -1,13 +1,9 @@
-Implemented and verified `Dutree.Cli.parse` in `src/Dutree/Cli.lean`. All 126 closed parser checks passed using the supplied oracle snapshots and additional edge cases; no live oracle was mounted.
+Implemented `Dutree.Cli.parse` and verified it against the supplied `Dutree.Types` (`OK_MOD`). All 109 regression checks passed, including exact help and diagnostic output, option precedence, and overflow handling. Path existence checks remain delegated.
 
-`Dutree.Cli.badAggrPaths (args : List String) : List String` returns the positional paths, in order, that main should check before emitting an aggregate error or panic. It returns `[]` for other outcomes. The parser performs no filesystem access.
-
-```text
 LOJITA_RESULT_BEGIN
 STATUS=OK
 ROLE=solve
 NODE_ROLE=leaf_workbench
 FILE=src/Dutree/Cli.lean
-WITNESS=Dutree.Cli.parse
+WITNESS=
 LOJITA_RESULT_END
-```

@@ -1,0 +1,15 @@
+`Dutree.Order.descSize` matched **all 15 supplied index permutations** in Lean, including the length-63/64 transition, the single-outlier cases, and all five random lists. Stable descending sort matched none of the 15.
+
+The implementation uses stable insertion sort through length 32. Above that, it samples pivot positions `0`, `4q`, and `7q`, where `q = n / 8`, recursively sampling those blocks from length 64. The cyclic partition delays the first non-pivot element until last; this reproduces the observed tie movement without using names, original indices, or sample-specific cases.
+
+`Dutree.OrderLaws` proves that **every** result is a permutation of the original trees in nonincreasing size order. Exact tie parity remains empirical: lengths above 79, partially sorted runs, and tie order when the depth-limited merge-sort fallback fires were not oracle-validated.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Dutree/Order.lean
+WITNESS=Dutree.Order.descSize
+LOJITA_RESULT_END
+```

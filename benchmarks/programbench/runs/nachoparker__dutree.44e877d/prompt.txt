@@ -5,11 +5,11 @@ Build a complete, from-scratch cleanroom implementation of `nachoparker__dutree.
 ## Cleanroom Reference Material (Read-Only)
 - `spec/docs/README.md`
 - `spec/docs/LICENSE`
-- **Execute-only black-box oracle (`lojita_probe_ref_oracle`)**: Wraps the compiled reference binary. Treat it strictly as a black-box behavioral oracle — probe it liberally across flags, stdin/files, edge cases, malformed inputs, stdout, stderr, and exit codes to discover exact behavior.
+- **Execute-only black-box oracle (`lojita_probe_ref_oracle`) & Cleanroom Testbed (`lojita_test_sealed_exe`)**: Both run inside the task's exact isolated cleanroom container (`--network=none`, `--read-only`, `--cap-drop=ALL`, zero shell) with all task shared libraries, external runtimes (`go`/`git`/`python3`/`i3`/etc.), and container `$PATH`. Both support UTF-8/Base64 binary stdin & stdout (with SHA-256), rich FS fixtures (`inputFiles` with `kind`, `modeOctal`, `symlinkTarget`, `mtimeSec`), safe `env` overrides, interactive PTY/TUI scripting (`pty`, `ptyRows`/`ptyCols`, `ptyScript`), declarative `gitOps`, loopback-only `mockHttpRoutes`/`loopbackProbes`, and concurrent `timedFsEvents`. Probe liberally to match exact behavior.
 
 ## Reference CLI `--help` Snapshot (from black-box oracle)
 ```text
-Usage: /root/Documents/Codex/handoffs/CodeTransport-730010e3/lojita-slim-exp/.lojita/pb-full-run/runs/nachoparker__dutree.44e877d/ref/executable [options] <path> [<path>..]
+Usage: /workspace/executable [options] <path> [<path>..]
 
 Options:
     -d, --depth [DEPTH] show directories up to depth N (def 1)

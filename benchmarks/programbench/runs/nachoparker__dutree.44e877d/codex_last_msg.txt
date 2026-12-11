@@ -1,3 +1,21 @@
-**Incomplete: no verified `.node/testbed/executable` was produced.** The root `lojita_sys` channel stopped responding during a checkpoint call. Subsequent file and integration requests also stalled, so I could not verify `Dutree.Main.app`, seal it, or run the final differential tests.
+Implemented `dutree` in pure Lean 4 and sealed the static executable at `.node/testbed/executable`.
 
-`Dutree.Types`, `Host`, `Color`, and `Walk` passed kernel verification, as did the child’s `Dutree.Shape` module. To resume, restore the root MCP/checkpoint service while preserving `src/` and `nodes/`.
+The final build matched the oracle on all 151 test cases, comparing stdout, stderr, and exit status after normalizing only invocation paths and process IDs. Lean also verified that sorting preserves every entry and aggregation preserves size totals.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Dutree/Main.lean
+WITNESS=
+DEP=src/Dutree/Types.lean
+DEP=src/Dutree/Cli.lean
+DEP=src/Dutree/Colors.lean
+DEP=src/Dutree/TextWidth.lean
+DEP=src/Dutree/Order.lean
+DEP=src/Dutree/OrderLaws.lean
+DEP=src/Dutree/Prepare.lean
+DEP=src/Dutree/Render.lean
+DEP=src/Dutree/Scan.lean
+DEP=src/Dutree/Runtime.lean
+LOJITA_RESULT_END

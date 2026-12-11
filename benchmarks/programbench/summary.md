@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **45**
+- Completed records: **46**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -49,3 +49,4 @@
 | `altdesktop__i3-style.f93821b` | T1 | DONE | 67.0% (503/750) | 1509s / 162s |  |
 | `kyoh86__richgo.313114f` | T1 | DONE | 97.8% (770/787) | 1884s / 161s |  |
 | `yoav-lavi__melody.f4af9b4` | T1 | DONE | 99.9% (1437/1438) | 1909s / 118s |  |
+| `nachoparker__dutree.44e877d` | T1 | DONE | 59.9% (574/957) | 2570s / 117s |  |

@@ -1,0 +1,13 @@
+Implemented and kernel-verified `Dutree.Scan.scan` in `src/Dutree/Scan.lean`. All 19 simulated POSIX checks passed, including fixture totals of **12,321 B** normally, **4,120 B** with `-f`, and **45,056 B** with `-ub`.
+
+The kernel also checked that a non-directory `lstat` result never schedules directory enumeration, even when the symlink target is a directory.
+
+Hard links are charged once per `(dev, ino)` within each operand; repeated operands start fresh. This policy passed simulation but is not confirmed by the supplied oracle.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Dutree/Scan.lean
+WITNESS=Dutree.Scan.scan
+LOJITA_RESULT_END

@@ -1,9 +1,0 @@
-Implemented and kernel-verified `Dutree.Shape.prepare`. All 17 closed tests passed, covering stable size ties, per-root depth cutoffs, collection totals, and aggregation boundaries. The leaf had no direct oracle access; the tests used the parent’s measurements.
-
-LOJITA_RESULT_BEGIN
-STATUS=OK
-ROLE=solve
-NODE_ROLE=leaf_workbench
-FILE=src/Dutree/Shape.lean
-WITNESS=Dutree.Shape.prepare
-LOJITA_RESULT_END
