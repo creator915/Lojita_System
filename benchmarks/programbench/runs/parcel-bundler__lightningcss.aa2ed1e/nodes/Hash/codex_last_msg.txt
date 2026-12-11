@@ -1,0 +1,10 @@
+Implemented and verified `Css.Hash.hash`. All 12 supplied samples matched, and 96 additional differential tests passed for both escape modes.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Css/Hash.lean
+WITNESS=
+DEP=src/Css/Types.lean
+LOJITA_RESULT_END

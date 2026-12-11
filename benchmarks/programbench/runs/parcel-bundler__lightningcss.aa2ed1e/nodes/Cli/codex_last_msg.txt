@@ -1,0 +1,10 @@
+Implemented and verified `Css.Cli.parse`. All 36 supplied cases and 10 additional boundary tests passed. The 25 terminal responses matched byte for byte.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Css/Cli.lean
+WITNESS=
+DEP=src/Css/Types.lean
+LOJITA_RESULT_END

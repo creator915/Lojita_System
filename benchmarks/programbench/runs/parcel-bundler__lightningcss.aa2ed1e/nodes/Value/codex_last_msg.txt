@@ -1,0 +1,10 @@
+Implemented and verified `Css.Value.value`. Tested pretty, minified, and legacy-target formatting against the reference. Advanced color-space fallback conversion remains incomplete.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Css/Value.lean
+WITNESS=
+DEP=src/Css/Types.lean
+LOJITA_RESULT_END

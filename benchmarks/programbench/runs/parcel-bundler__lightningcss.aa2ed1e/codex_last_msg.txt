@@ -1,0 +1,26 @@
+Implemented and kernel-verified the pure Lean 4 CLI, and sealed the standalone executable at `.node/testbed/executable`.
+
+**Differential testing:** 457 of 464 cases matched exactly. Remaining mismatches involve process-dependent names, JSON and sourcemap ordering, and color-conversion rounding. Full behavioral equivalence is not established.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Css/Main.lean
+WITNESS=
+DEP=src/Css/Types.lean
+DEP=src/Css/Syntax.lean
+DEP=src/Css/Hash.lean
+DEP=src/Css/Model.lean
+DEP=src/Css/Scope.lean
+DEP=src/Css/Print.lean
+DEP=src/Css/Cli.lean
+DEP=src/Css/At.lean
+DEP=src/Css/Selector.lean
+DEP=src/Css/Value.lean
+DEP=src/Css/Decl.lean
+DEP=src/Css/Modern.lean
+DEP=src/Css/Optimize.lean
+DEP=src/Css/Pipeline.lean
+DEP=src/Css/Files.lean
+LOJITA_RESULT_END

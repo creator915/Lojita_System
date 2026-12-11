@@ -1,0 +1,10 @@
+Implemented and verified `Css.At.header`, `targets`, and `customError`. Closed evaluation covered media lowering, custom-media expansion, imports, supports, and other at-rules. Browser population queries remain approximate.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Css/At.lean
+WITNESS=
+DEP=src/Css/Types.lean
+LOJITA_RESULT_END

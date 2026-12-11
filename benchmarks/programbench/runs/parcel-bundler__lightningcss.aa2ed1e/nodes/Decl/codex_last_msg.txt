@@ -1,0 +1,10 @@
+Implemented and verified `Css.Decl.process`, including declaration ordering, shorthand merging, importance handling, and browser-targeted prefixes. Smoke tests passed. Complex shorthand interactions and direction-dependent logical properties remain approximate.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Css/Decl.lean
+WITNESS=
+DEP=src/Css/Types.lean
+LOJITA_RESULT_END
