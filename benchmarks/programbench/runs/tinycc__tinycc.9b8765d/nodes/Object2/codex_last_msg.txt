@@ -1,0 +1,10 @@
+Implemented and verified `Tiny.Object.emit`. The two-function probe matched all 1,257 bytes, and the tested arithmetic and global-access instruction sequences matched exactly. Complex C, assembly, and multi-unit compilation remain best effort.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Tiny/Object.lean
+WITNESS=Tiny.Object.emit
+DEP=src/Tiny/Types.lean
+LOJITA_RESULT_END

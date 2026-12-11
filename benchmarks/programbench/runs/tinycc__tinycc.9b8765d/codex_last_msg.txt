@@ -1,0 +1,26 @@
+Implemented and sealed the pure Lean 4 executable at `.node/testbed/executable`.
+
+**Verification:** All modules passed kernel verification. The final build matched the reference on 241 selected differential tests, including preprocessing, diagnostics, ELF generation, and archives.
+
+Full TinyCC compatibility remains incomplete, particularly for advanced C constructs, assembly, and linking. The implementation reproduces the reference environment’s missing-runtime errors for ordinary `-run` commands.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Tiny/Main.lean
+WITNESS=Tiny.Main.app
+DEP=src/Tiny/Types.lean
+DEP=src/Tiny/Options.lean
+DEP=src/Tiny/Lex.lean
+DEP=src/Tiny/Macros.lean
+DEP=src/Tiny/Source.lean
+DEP=src/Tiny/Preprocess.lean
+DEP=src/Tiny/Archive.lean
+DEP=src/Tiny/Native.lean
+DEP=src/Tiny/Object.lean
+DEP=src/Tiny/Diagnostics.lean
+DEP=src/Tiny/Executable.lean
+DEP=src/Tiny/Link.lean
+DEP=src/Tiny/Runtime.lean
+LOJITA_RESULT_END

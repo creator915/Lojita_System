@@ -1,0 +1,12 @@
+Implemented and verified `Tiny.Archive.run` in `src/Tiny/Archive.lean`. All 22 supplied probe cases matched. Additional closed tests passed for ELF64 symbol indexing, archive round-trips, long filenames, and extraction path safety.
+
+Valid-archive behavior follows standard ar conventions where probe data was unavailable.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Tiny/Archive.lean
+WITNESS=Tiny.Archive.run
+DEP=src/Tiny/Types.lean
+LOJITA_RESULT_END

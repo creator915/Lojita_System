@@ -1,0 +1,10 @@
+Implemented and verified `Tiny.Diagnostics.check` in pure Lean. All 53 supplied probes matched, and 21 additional valid C examples produced no diagnostics. Complex aggregate initializers and some compiler extensions remain lightly checked.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Tiny/Diagnostics.lean
+WITNESS=Tiny.Diagnostics.check
+DEP=src/Tiny/Types.lean
+LOJITA_RESULT_END
