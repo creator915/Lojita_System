@@ -1,0 +1,23 @@
+Implemented and verified `Ag.Compressed.decompress : ByteArray → Option ByteArray`. It supports gzip, zlib, and single-filter XZ/LZMA2 with no check, CRC32, or CRC64. Raw DEFLATE is available through `Ag.Compressed.decompressRaw`.
+
+The decoder enforces a **64 MiB total output cap**, including across concatenated members. Invalid, truncated, unsupported, and over-budget streams return `none`.
+
+All 98 regression checks passed in `src/Ag/Compressed/Checks.lean` and `src/Ag/Compressed/XzChecks.lean`. Verification checkpoints were reported. The `DEP` lines below list the parent’s runtime sources in dependency order.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Solution.lean
+WITNESS=Solution.witness
+DEP=src/Ag/Types.lean
+DEP=src/Ag/Compressed/Codes.lean
+DEP=src/Ag/Compressed/Inflate.lean
+DEP=src/Ag/Compressed/Range.lean
+DEP=src/Ag/Compressed/Lzma2.lean
+DEP=src/Ag/Compressed/Checksum.lean
+DEP=src/Ag/Compressed/Xz.lean
+DEP=src/Ag/Compressed.lean
+LOJITA_RESULT_END
+```

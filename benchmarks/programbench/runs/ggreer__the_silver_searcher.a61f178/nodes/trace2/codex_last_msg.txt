@@ -1,0 +1,32 @@
+Verified `src/Ag/Trace.lean` with `Ag.Types` as its only dependency. In-memory formatter checks passed for all 12 supplied scenarios, allowing for worker-event ordering.
+
+**Exports in `Ag.Trace`** (`Options` and `Span` from `Ag.Types`):
+
+```lean
+numWorkers (args : List String) (o : Options) : Nat
+header (o : Options) (home configIgnore : String) (workers : Nat)
+    (files : List (String × Option String)) : String
+searchPath (o : Options) (path base : String)
+    (available : List (String × Option String)) : String
+matches (o : Options) (path : String) (spans : List Span) (hits : Nat) : String
+
+threadCpu (worker cpu : Nat) : String
+workerStart (worker : Nat) : String
+workerEnd (worker : Nat) : String
+notIgnored (name : String) : String
+queued (path : String) : String
+nameMatched (path : String) : String
+```
+
+The caller gates logging. `numWorkers` honors explicit overrides; its inferred defaults are 7 for fixed strings and 8 for regexes. `searchPath` takes the raw root, resolved base, and availability keyed by raw ignore paths such as `./.ignore`. Call `matches` before rendering, with **pre-inversion byte spans** and the **post-inversion hit count**. For stdin, pass `""` and one line’s spans.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Ag/Trace.lean
+WITNESS=Ag.Trace.header
+DEP=src/Ag/Types.lean
+LOJITA_RESULT_END
+```

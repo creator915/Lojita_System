@@ -1,0 +1,114 @@
+# ProgramBench Cleanroom Task: `ggreer__the_silver_searcher.a61f178`
+
+Build a complete, from-scratch cleanroom implementation of `ggreer__the_silver_searcher.a61f178` in **pure Lean 4 `Ownership` / `LojitaCtx.Posix.PolyOp`** (`PosixMachine CoreCaps _ UInt32`), verified via `lojita_verify_mod` and compiled into a standalone static Linux ELF via `lojita_seal_deliverable` (staged at `.node/testbed/executable` with its `.seal`).
+
+## Cleanroom Reference Material (Read-Only)
+- `spec/docs/README.md`
+- `spec/docs/NOTICE`
+- `spec/docs/doc/`
+- `spec/docs/LICENSE`
+- **Execute-only black-box oracle (`lojita_probe_ref_oracle`) & Cleanroom Testbed (`lojita_test_sealed_exe`)**: Both run inside the task's exact isolated cleanroom container (`--network=none`, `--read-only`, `--cap-drop=ALL`, zero shell) with all task shared libraries, external runtimes (`go`/`git`/`python3`/`i3`/etc.), and container `$PATH`. Both support UTF-8/Base64 binary stdin & stdout (with SHA-256), rich FS fixtures (`inputFiles` with `kind`, `modeOctal`, `symlinkTarget`, `mtimeSec`), safe `env` overrides, interactive PTY/TUI scripting (`pty`, `ptyRows`/`ptyCols`, `ptyScript`), declarative `gitOps`, loopback-only `mockHttpRoutes`/`loopbackProbes`, and concurrent `timedFsEvents`. Probe liberally to match exact behavior.
+
+## Reference CLI `--help` Snapshot (from black-box oracle)
+```text
+
+Usage: ag [FILE-TYPE] [OPTIONS] PATTERN [PATH]
+
+  Recursively search for PATTERN in PATH.
+  Like grep or ack, but faster.
+
+Example:
+  ag -i foo /bar/
+
+Output Options:
+     --ackmate            Print results in AckMate-parseable format
+  -A --after [LINES]      Print lines after match (Default: 2)
+  -B --before [LINES]     Print lines before match (Default: 2)
+     --[no]break          Print newlines between matches in different files
+                          (Enabled by default)
+  -c --count              Only print the number of matches in each file.
+                          (This often differs from the number of matching lines)
+     --[no]color          Print color codes in results (Enabled by default)
+     --color-line-number  Color codes for line numbers (Default: 1;33)
+     --color-match        Color codes for result match numbers (Default: 30;43)
+     --color-path         Color codes for path names (Default: 1;32)
+     --column             Print column numbers in results
+     --[no]filename       Print file names (Enabled unless searching a single file)
+  -H --[no]heading        Print file names before each file's matches
+                          (Enabled by default)
+  -C --context [LINES]    Print lines before and after matches (Default: 2)
+     --[no]group          Same as --[no]break --[no]heading
+  -g --filename-pattern PATTERN
+                          Print filenames matching PATTERN
+  -l --files-with-matches Only print filenames that contain matches
+                          (don't print the matching lines)
+  -L --files-without-matches
+                          Only print filenames that don't contain matches
+     --print-all-files    Print headings for all files searched, even those that
+                          don't contain matches
+     --[no]numbers        Print line numbers. Default is to omit line numbers
+                          when searching streams
+  -o --only-matching      Prints only the matching part of the lines
+     --print-long-lines   Print matches on very long lines (Default: >2k characters)
+     --passthrough        When searching a stream, print all lines even if they
+                          don't match
+     --silent             Suppress all log messages, including errors
+     --stats              Print stats (files scanned, time taken, etc.)
+     --stats-only         Print stats and nothing else.
+                          (Same as --count when searching a single file)
+     --vimgrep            Print results like vim's :vimgrep /pattern/g would
+                          (it reports every match on the line)
+  -0 --null --print0      Separate filenames with null (for 'xargs -0')
+
+Search Options:
+  -a --all-types          Search all files (doesn't include hidden files
+                          or patterns from ignore files)
+  -D --debug              Ridiculous debugging (probably not useful)
+     --depth NUM          Search up to NUM directories deep (Default: 25)
+  -f --follow             Follow symlinks
+  -F --fixed-strings      Alias for --literal for compatibility with grep
+  -G --file-search-regex  PATTERN Limit search to filenames matching PATTERN
+     --hidden             Search hidden files (obeys .*ignore files)
+  -i --ignore-case        Match case insensitively
+     --ignore PATTERN     Ignore files/directories matching PATTERN
+                          (literal file/directory names also allowed)
+     --ignore-dir NAME    Alias for --ignore for compatibility with ack.
+  -m --max-count NUM      Skip the rest of a file after NUM matches (Default: 10,000)
+     --one-device         Don't follow links to other devices.
+  -p --path-to-ignore STRING
+                          Use .ignore file at STRING
+  -Q --literal            Don't parse PATTERN as a regular expression
+  -s --case-sensitive     Match case sensitively
+  -S --smart-case         Match case insensitively unless PATTERN contains
+                          uppercase characters (Enabled by default)
+     --search-binary      Sear
+```
+
+## Engineering & Architectural Requirements
+1. **100% Pure Lean 4 `Ownership` / Frozen POSIX IO** (zero `sorry`, zero `partial`, zero `unsafe`, zero `IO.*`, zero shell):
+   - Inspect `LojitaCtx/Posix/PolyOp.lean`, `LojitaCtx/Io/Buf.lean`, `LojitaCtx/Io/FsLib.lean`, and `Ownership/PosixFunctor.lean` via `lojita_read_file` as needed.
+   - **Important `lojita-kerneld` Lean 4 tip**: On nested/mutually recursive AST inductive types, attach `deriving Inhabited` and do NOT attach `deriving BEq` (Lean's auto-derived `BEq` on nested inductives emits `._unsafe_rec`, which `lojita-kerneld` rejects as `UNSAFE_VIOLATION`). Write explicit structural equality functions instead.
+   - Keep all deliverable modules under `src/` free of `Mathlib.*` so `lojita_seal_deliverable` links a slim (`~7-9 MB`) static Linux ELF quickly.
+   - Put all modules in a clean namespace under `src/<Pkg>/...` (for example `src/App/Types.lean`, ..., `src/App/Main.lean` exporting `def app := ... : PosixMachine CoreCaps _ UInt32`).
+   - **Do NOT create `src/Main.lean`**: the submission packager generates `src/Main.lean` wrapping your `<Pkg>.Main.app` automatically.
+
+2. **Parallel Fractal Decomposition & Milestone Checkpoints**:
+   - Once shared core types verify, use `lojita_node_spawn` + `lojita_node_wait` / `lojita_node_poll` to fan out independent modules concurrently across `nodes/<submod>` (`leaf_closed` or `leaf_workbench`).
+   - Push periodic progress milestones via `lojita_report_checkpoint` whenever a major module verifies or a differential test milestone passes.
+
+3. **Build Early, Seal, & Differentially Verify**:
+   - Build and seal `.node/testbed/executable` via `lojita_seal_deliverable(mainFile="src/<Pkg>/Main.lean", entry="<Pkg>.Main.app", outRel="executable", deps=[...])`.
+   - Run thorough differential tests comparing `lojita_test_sealed_exe` against `lojita_probe_ref_oracle` on normal, boundary, error, and flag-combination cases until stdout, stderr, and exit codes match faithfully.
+
+4. **Mandatory Final Output Receipt**:
+   - List every local `src/...` dependency module in topological order as `DEP=...`, and set `FILE=src/<Pkg>/Main.lean`:
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/<Pkg>/Main.lean
+WITNESS=
+DEP=src/<Pkg>/Types.lean
+LOJITA_RESULT_END
+```

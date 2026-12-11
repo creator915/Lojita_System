@@ -1,0 +1,14 @@
+Updated and verified `Ag.Render` without changing its API. File inversion now counts runs; stdin inversion counts rows. The renderer also handles the reported numbering, summary, context, and missing-newline cases.
+
+Both regression failure lists are empty, the finite sweep passed, and the checkpoint was sent. One deliberate difference remains: `-o 'a*'` emits only supplied matches, not the oracle’s unmatched line suffix.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Ag/Render.lean
+WITNESS=Ag.Render.render
+DEP=src/Ag/Types.lean
+LOJITA_RESULT_END
+```

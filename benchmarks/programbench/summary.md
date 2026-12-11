@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **72**
+- Completed records: **73**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -76,3 +76,4 @@
 | `canop__rhit.ae90bcb` | T2 | DONE | 90.9% (990/1088) | 2212s / 113s |  |
 | `rust-ethereum__ethabi.b1710ad` | T3 | DONE | 97.0% (1022/1053) | 2328s / 33s |  |
 | `sharkdp__fd.40d8eb3` | T2 | DONE | 97.4% (1369/1405) | 2704s / 67s |  |
+| `ggreer__the_silver_searcher.a61f178` | T2 | DONE | 97.0% (1157/1192) | 2790s / 57s |  |

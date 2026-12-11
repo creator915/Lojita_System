@@ -1,0 +1,18 @@
+Implemented and kernel-verified `Ag.Pattern.compile` and `Ag.Pattern.findAll`. The matcher returns nonoverlapping byte spans, supports common PCRE constructs, and uses KMP for literal searches.
+
+All supplied matching probes and exact error diagnostics passed, along with 28 additional checks and 37,752 literal differential cases. `Ag/PatternCheck.lean` contains the tests and is not a build dependency.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Ag/Pattern.lean
+WITNESS=Ag.Pattern.findAll
+DEP=src/Ag/Types.lean
+DEP=src/Ag/RegexBase.lean
+DEP=src/Ag/RegexLex.lean
+DEP=src/Ag/RegexParse.lean
+DEP=src/Ag/RegexMatch.lean
+LOJITA_RESULT_END
+```

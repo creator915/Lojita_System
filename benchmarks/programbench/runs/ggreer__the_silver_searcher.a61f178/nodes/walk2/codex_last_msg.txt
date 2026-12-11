@@ -1,0 +1,11 @@
+Implemented and verified `Ag.Walk.enumerate`. The pure regression suite in `src/Ag/WalkTests.lean` returned `[]` failures, covering the supplied listing probes, ignore precedence, symlink cycles, directory ordering, and error recovery.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Ag/Walk.lean
+DEP=src/Ag/Types.lean
+DEP=src/Ag/Ignore.lean
+WITNESS=Ag.Walk.enumerate
+LOJITA_RESULT_END

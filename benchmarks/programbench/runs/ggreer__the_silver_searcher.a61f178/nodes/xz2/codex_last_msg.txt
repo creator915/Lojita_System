@@ -1,0 +1,14 @@
+Implemented and kernel-verified `Ag.Xz.decompress` for XZ/LZMA2 and LZMA-alone. It supports concatenated XZ streams, Delta filters, and CRC32, CRC64, or SHA-256 checks. BCJ filters are unsupported, and combined output is capped at 64 MiB.
+
+`Ag.XzChecks.allTests` evaluated to `true`, including range-decoding, dictionary-reset, truncation, and corruption tests.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Ag/Xz.lean
+WITNESS=Ag.Xz.decompress
+DEP=src/Ag/Types.lean
+LOJITA_RESULT_END
+```

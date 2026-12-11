@@ -1,0 +1,11 @@
+Implemented and kernel-verified `Ag.Cli.parse`. All 55 closed test groups passed, including checks for every supplied file type. For `-Afoo` and `--context=foo`, where the oracle timed out, the parser returns exit code 2 rather than looping.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Ag/Cli.lean
+WITNESS=Ag.Cli.parse
+DEP=src/Ag/Types.lean
+DEP=src/Ag/Messages.lean
+LOJITA_RESULT_END

@@ -1,0 +1,32 @@
+Built and verified `Ag.Main.app` in pure Lean 4. The static ELF and seal are staged at `.node/testbed/executable` and `.node/testbed/executable.seal`.
+
+The final build matched **620 of 630 differential cases**, with elapsed-time statistics normalized. Eight differences involved `-o` with zero-length or `--nomultiline` regex matches; two involved worker debug traces. Traversal is sequential, decompression is capped at 64 MiB, and pager execution is limited to supported `less`, `more`, and `cat` invocations.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Ag/Main.lean
+WITNESS=Ag.Main.app
+DEP=src/Ag/Types.lean
+DEP=src/Ag/Messages.lean
+DEP=src/Ag/Runtime.lean
+DEP=src/Ag/Stream.lean
+DEP=src/Ag/Trace.lean
+DEP=src/Ag/Debug.lean
+DEP=src/Ag/Pager.lean
+DEP=src/Ag/Driver.lean
+DEP=src/Ag/Cli.lean
+DEP=src/Ag/RegexBase.lean
+DEP=src/Ag/RegexLex.lean
+DEP=src/Ag/RegexParse.lean
+DEP=src/Ag/RegexMatch.lean
+DEP=src/Ag/Pattern.lean
+DEP=src/Ag/Ignore.lean
+DEP=src/Ag/Walk.lean
+DEP=src/Ag/Render.lean
+DEP=src/Ag/Compressed/Codes.lean
+DEP=src/Ag/Compressed/Inflate.lean
+DEP=src/Ag/Compressed.lean
+DEP=src/Ag/Xz.lean
+LOJITA_RESULT_END

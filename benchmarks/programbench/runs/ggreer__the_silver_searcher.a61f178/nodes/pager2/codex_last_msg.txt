@@ -1,0 +1,12 @@
+Implemented and kernel-verified `Ag.Pager.run`. Empty commands leave the action unchanged; explicit `less`, `more`, and `cat` commands use pinned system paths without a shell.
+
+All 14 simulated lifecycle checks passed, including stdout restoration, stderr preservation, child reaping, and the exact missing-pager diagnostic and status 141 when output is produced. No live TTY test was performed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Ag/Pager.lean
+WITNESS=Ag.Pager.run
+DEP=src/Ag/Types.lean
+LOJITA_RESULT_END
