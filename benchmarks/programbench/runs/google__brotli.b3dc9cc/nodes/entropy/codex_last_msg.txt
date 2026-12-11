@@ -1,0 +1,16 @@
+Verified and ready to copy: `src/Br/Types.lean`, `src/Br/Entropy.lean`, and `src/Br/Decode.lean`. **Keep the central `Br.Words` module**; the local copy is only a type-checking stub.
+
+`Decoded.reason` is empty on clean success. For verbose diagnostics, print `reason: {reason}` when `!ok || warn`. A missing requested comment remains a warning; a wrong comment fails. Both report `comment mismatch`. Buffered-error output behavior is unchanged.
+
+All three modules returned `OK_MOD`. The existing entropy suite and all 43 diagnostic checks passed, including truncation, extra input, padding, and partial comment mismatches.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Br/Decode.lean
+WITNESS=Br.Decode.decode
+DEP=src/Br/Types.lean
+DEP=src/Br/Entropy.lean
+DEP=src/Br/Words.lean
+LOJITA_RESULT_END

@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **59**
+- Completed records: **60**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -63,3 +63,4 @@
 | `ismaelgv__rnr.fc0733b` | T2 | DONE | 100.0% (740/740) | 2857s / 33s |  |
 | `blake3-team__blake3.15e83a5` | T3 | DONE | 99.2% (682/687) | 2037s / 29s |  |
 | `filosottile__age.706dfc1` | T3 | DONE | 0.0% (0/839) | 3087s / 30s | compile_failed |
+| `google__brotli.b3dc9cc` | T3 | DONE | 100.0% (606/606) | 3541s / 60s |  |

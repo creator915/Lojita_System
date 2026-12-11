@@ -1,0 +1,26 @@
+`Br.ContextEncode.compressed` is verified and has the same signature as `Br.EncodeBlock.compressed`, including the optional cache. Its ModSeal is `a57fd725c9e10219e044c5b6b201ac5892aa0f7afb63aeead89c09a14a2b284d`.
+
+**Integration:** after the supplied core modules, add `Br.ContextCluster`, `Br.ContextBook`, `Br.ContextMap`, and `Br.ContextEncode`, in that order. No core changes or `Br.Entropy` dependency are needed.
+
+For q10/11, the encoder clusters 64 literal and four distance contexts and writes their [RFC 7932 context maps](https://www.rfc-editor.org/rfc/rfc7932#section-7.3). It uses one block type per category; it does not perform block splitting. Lower qualities delegate unchanged.
+
+**Oracle results:** both context maps and distance parameters matched in all 259 probes. Complete bytes matched in 245, including `hello hello hello` and 100 repetitions of `hello world\n`. In all 14 nonmatches, the reference chose a different encoding of the same distance—a choice not recorded by `Command`. A separate three-block stream using four distance trees and a carried cache round-tripped all 1,016 bytes through the reference decoder.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.compressed
+DEP=src/Br/Types.lean
+DEP=src/Br/EncodeBits.lean
+DEP=src/Br/EncodeHuffman.lean
+DEP=src/Br/EncodeCommand.lean
+DEP=src/Br/EncodeBlock.lean
+DEP=src/Br/ContextCluster.lean
+DEP=src/Br/ContextBook.lean
+DEP=src/Br/ContextMap.lean
+DEP=src/Br/ContextEncode.lean
+LOJITA_RESULT_END
+```

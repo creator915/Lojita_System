@@ -1,0 +1,18 @@
+Implemented `Br.Fast.encode?` for Brotli qualities 0 and 1 and restored `Br.Types` as supplied. The encoder writes [RFC 7932](https://www.rfc-editor.org/rfc/rfc7932.html) streams directly in Lean, without an external codec. Other qualities return `none`.
+
+The dispatch contract passed kernel verification. Outputs matched the black-box oracle byte for byte on tests covering stored and compressed blocks, comments, known-size files, stdin, and inputs crossing the 512 KiB fragment boundary. Byte identity was tested, not formally proved for every input.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.witness
+DEP=src/Br/Types.lean
+DEP=src/Br/FastTokens.lean
+DEP=src/Br/FastPrefix.lean
+DEP=src/Br/FastBlock.lean
+DEP=src/Br/Fast.lean
+LOJITA_RESULT_END
+```

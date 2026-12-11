@@ -1,0 +1,21 @@
+Implemented and verified `Br.Optimal.parse` for quality 10/11. It uses a bounded two-pass shortest-path search over history, raw-dictionary, and transformed static-word matches. `indexFor` and `parseWithIndex` let callers reuse the static index without building it at CLI startup.
+
+`Br.Optimal.parse_spans` proves that every returned parse passes byte-for-byte span validation. Replay and boundary tests passed, and seven wire fixtures decoded to the expected bytes with the cleanroom oracle. The search is approximate; the span guarantee is not.
+
+For integration, use the parent’s full `Br.DictData`, not the local three-word fixture.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.witness
+DEP=src/Br/DictData.lean
+DEP=src/Br/Words.lean
+DEP=src/Br/EncodeCommand.lean
+DEP=src/Br/HqMatch.lean
+DEP=src/Br/HqCost.lean
+DEP=src/Br/Optimal.lean
+LOJITA_RESULT_END
+```

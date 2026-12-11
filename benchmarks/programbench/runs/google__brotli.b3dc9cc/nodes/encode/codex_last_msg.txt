@@ -1,0 +1,23 @@
+Implemented and verified `Br.Encode.encode` with stored blocks, raw dictionaries, and LZ/entropy compression for qualities 2–11. For static dictionary integration, use `Br.Encode.encodeWith lookup opt dictionary src knownSize`. The lookup returns the produced length, nominal word length, and [transformed-word ID](https://www.rfc-editor.org/rfc/rfc7932.html#section-8).
+
+A 147-case short-input sweep matched the oracle byte-for-byte. All 70 generated structured streams round-tripped through the reference decoder. General compressed output is not always byte-identical: match selection and block splitting remain approximate. Qualities 0–1 retain a fallback for the specialized worker to replace.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.encoder
+DEP=src/Br/Types.lean
+DEP=src/Br/EncodeBits.lean
+DEP=src/Br/EncodeHuffman.lean
+DEP=src/Br/EncodeCommand.lean
+DEP=src/Br/EncodeMath.lean
+DEP=src/Br/EncodeContext.lean
+DEP=src/Br/EncodeBlock.lean
+DEP=src/Br/EncodeLZ.lean
+DEP=src/Br/EncodeOptimal.lean
+DEP=src/Br/Encode.lean
+LOJITA_RESULT_END
+```

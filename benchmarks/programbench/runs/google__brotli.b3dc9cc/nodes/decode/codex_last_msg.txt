@@ -1,0 +1,17 @@
+Verified `Br.Types`, `Br.Entropy`, and `Br.Decode`. Failures now preserve both the buffered output prefix and the original diagnostic reason. `Decoded.extras` counts boundaries crossed under `-K`, including entry into a member that later fails.
+
+All 75 regression checks passed. `Br.Words.lookup` remains a local verification stub. The integration checkpoint was sent.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.verifiedDecode
+DEP=src/Br/Types.lean
+DEP=src/Br/Entropy.lean
+DEP=src/Br/Words.lean
+DEP=src/Br/Decode.lean
+LOJITA_RESULT_END
+```
