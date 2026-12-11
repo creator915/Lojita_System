@@ -1,0 +1,13 @@
+Implemented and verified `Eth.Contract.parseABI`. All 32 supplied observations matched with a test type reader, including exact error strings and cause chains. Additional checks passed for nested tuple arrays, UTF-8 escapes, overload ordering, and all six operation kinds.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Eth/Contract.lean
+WITNESS=Eth.Contract.parseABI
+DEP=src/Eth/Types.lean
+DEP=src/Eth/Json.lean
+LOJITA_RESULT_END
+```

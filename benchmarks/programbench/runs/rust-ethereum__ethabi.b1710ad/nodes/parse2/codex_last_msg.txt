@@ -1,0 +1,12 @@
+Implemented and kernel-verified `Eth.Parse.parseTy`, `tyName`, and `parseVal`. All 65 supplied value cases and 17 type-name checks passed, as did 231 generated type round trips. Rust panic behavior remains unverified because no panic transcript was supplied.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Eth/Parse.lean
+DEP=src/Eth/Types.lean
+WITNESS=Eth.Parse.parseVal
+LOJITA_RESULT_END
+```

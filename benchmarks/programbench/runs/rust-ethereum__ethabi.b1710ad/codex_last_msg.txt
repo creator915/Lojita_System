@@ -1,0 +1,26 @@
+Implemented and verified `Eth.Main.app` in pure Lean 4. The standalone static ELF and its seal are staged at `.node/testbed/executable` and `.node/testbed/executable.seal`.
+
+The final binary matched the reference’s stdout, stderr, and exit status in all **758 differential runs** across all five commands.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Eth/Main.lean
+WITNESS=
+DEP=src/Eth/Types.lean
+DEP=src/Eth/Request.lean
+DEP=src/Eth/Fields.lean
+DEP=src/Eth/TypeRead.lean
+DEP=src/Eth/Parse.lean
+DEP=src/Eth/Codec.lean
+DEP=src/Eth/Hash.lean
+DEP=src/Eth/Json.lean
+DEP=src/Eth/Contract.lean
+DEP=src/Eth/Help.lean
+DEP=src/Eth/Cli.lean
+DEP=src/Eth/Driver.lean
+DEP=src/Eth/Runtime.lean
+LOJITA_RESULT_END
+```

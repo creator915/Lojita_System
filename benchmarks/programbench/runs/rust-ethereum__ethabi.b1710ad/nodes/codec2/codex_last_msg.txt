@@ -1,0 +1,12 @@
+Implemented and kernel-verified `Eth.Codec.encode`, `decode`, and `showVal`. All 44 closed regression checks passed, including nested head–tail layouts, malformed lengths, and lossy UTF-8.
+
+One behavior remains unconfirmed by the oracle: decoding advances one word after `bytes0` or `bytes33` when another field follows. I reported distinguishing cases to the parent.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Eth/Codec.lean
+WITNESS=Eth.Codec.decode
+DEP=src/Eth/Types.lean
+LOJITA_RESULT_END

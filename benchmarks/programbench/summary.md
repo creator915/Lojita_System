@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **70**
+- Completed records: **71**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -74,3 +74,4 @@
 | `alecthomas__chroma.8d04def` | T3 | DONE | 59.8% (318/531) | 3023s / 164s |  |
 | `dalance__amber.69a0f52` | T2 | DONE | 89.4% (702/785) | 2232s / 105s |  |
 | `canop__rhit.ae90bcb` | T2 | DONE | 90.9% (990/1088) | 2212s / 113s |  |
+| `rust-ethereum__ethabi.b1710ad` | T3 | DONE | 97.0% (1022/1053) | 2328s / 33s |  |

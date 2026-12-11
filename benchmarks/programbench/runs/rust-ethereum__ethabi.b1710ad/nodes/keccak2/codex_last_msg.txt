@@ -1,0 +1,16 @@
+Implemented and kernel-verified Ethereum Keccak-256 in `src/Eth/Hash.lean`. `Eth.Hash.digest` hashes raw bytes; `Eth.Hash.hashString` hashes UTF-8.
+
+Closed evaluation confirmed:
+- Empty digest: `c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470`
+- `transfer(address,uint256)` selector: `a9059cbb`
+
+The `abc` vector and all six padding checks around the 136- and 272-byte boundaries also passed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Eth/Hash.lean
+WITNESS=Eth.Hash.digest
+DEP=src/Eth/Types.lean
+LOJITA_RESULT_END

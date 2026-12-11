@@ -1,0 +1,10 @@
+Verified `Eth.TypeRead.parseTy` and `Eth.TypeRead.tyName` with `Eth.Types` as the only dependency. All 48 supplied cases matched, including exact error messages with the permitted `PANIC:\n` prefix. Reported the verified module to the parent.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Eth/TypeRead.lean
+WITNESS=Eth.TypeRead.parseTy
+DEP=src/Eth/Types.lean
+LOJITA_RESULT_END

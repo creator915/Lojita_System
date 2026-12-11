@@ -1,0 +1,10 @@
+Implemented and verified `Eth.Fields.split`. All 81 regression checks passed via `eval_closed`, including the supplied nesting, quoting, and Unicode cases. Invalid byte boundaries return errors without panicking.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Eth/Fields.lean
+WITNESS=Eth.Fields.split
+DEP=src/Eth/Types.lean
+LOJITA_RESULT_END

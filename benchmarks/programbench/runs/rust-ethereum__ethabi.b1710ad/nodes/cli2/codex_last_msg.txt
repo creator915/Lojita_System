@@ -1,0 +1,12 @@
+Implemented and verified `Eth.Cli.parse`. Closed evaluation matched all 47 supplied cases: help and error text matched byte-for-byte, and valid invocations produced the expected command requests. These checks did not execute the downstream ABI operations.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Eth/Cli.lean
+WITNESS=Eth.Cli.parse
+DEP=src/Eth/Types.lean
+DEP=src/Eth/Request.lean
+DEP=src/Eth/Help.lean
+LOJITA_RESULT_END
