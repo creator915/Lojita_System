@@ -1,0 +1,12 @@
+Implemented and kernel-verified `Caps.Cli.cli`, `Caps.Cli.help`, and `Caps.Cli.configure`. Differential tests matched the reference for help output, parser diagnostics, and option precedence. The observed default filename format is `d%Y_%m_%d.md`, with an uppercase `Y`.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Caps/Cli.lean
+WITNESS=Caps.Cli.cli
+DEP=src/Caps/Types.lean
+LOJITA_RESULT_END
+```

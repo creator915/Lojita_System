@@ -1,0 +1,14 @@
+Implemented and verified `src/Caps/Dates.lean`. The parser matched all 159 reference encryption cases tested, and calendar checks passed for all 146,097 days in a Gregorian cycle.
+
+Use `Caps.Dates.defaultFormat` (`d%Y_%m_%d.md`) when no format is configured. The reference created `logs/y2026/d2026_12_03.md` with the exact header `# 03. 12. 26.` and no newline. The calendar looks up formatted paths; encryption instead accepts noncanonical names such as `D2026_2_31.MD` inside `yNNNN` directories. `today` uses UTC regardless of `TZ`.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Caps/Dates.lean
+DEP=src/Caps/Types.lean
+WITNESS=Caps.Dates.parse
+LOJITA_RESULT_END
+```

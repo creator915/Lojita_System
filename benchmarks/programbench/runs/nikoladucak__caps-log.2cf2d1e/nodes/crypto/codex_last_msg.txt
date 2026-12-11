@@ -1,21 +1,15 @@
-Implemented and kernel-verified `CapsLog.Crypto.isEncrypted`, `encrypt`, and `decrypt` in pure Lean, without POSIX, subprocesses, IO, or Mathlib.
+Implemented and verified `src/Caps/Crypto.lean`, exporting `encrypt`, `decrypt`, `marker`, and `valid`. The AES-128-CFB implementation matched all seven oracle fixtures. The `.cle` check accepts trailing bytes after the encrypted `encryption-marker:` prefix, as the reference does.
 
-`encrypt` requires **exactly 32 fresh random bytes**: 16 for the salt and 16 for the AES counter. V1 uses 220,000-round PBKDF2-HMAC-SHA-512, separate AES-256-CTR and MAC keys, and a 32-byte tag covering the header and ciphertext. `isEncrypted` checks only the magic; `decrypt` authenticates before releasing plaintext.
-
-All 21 test groups passed, including [NIST AES-CTR vectors](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38a.pdf), [RFC 4231 HMAC vectors](https://www.rfc-editor.org/rfc/rfc4231), PBKDF2 vectors, wrong-password rejection, and header, ciphertext, and tag mutations. The V1 fixture was independently reproduced; legacy ciphertext compatibility remains unverified.
-
-Native workbench timings for a 19-byte entry were **187 ms to encrypt and 189 ms to decrypt**, including process startup but not compilation. Overhead is 78 bytes; plaintext is capped at 8 MiB and nonempty UTF-8 passwords at 1 MiB. Fresh salts preclude caching derived keys across entries by password alone. The implementation does not guarantee constant-time execution or key erasure.
-
-**Source handoff:** The four files are under `nodes/crypto/src/CapsLog/`. If child paths are inaccessible, call `lojita_node_audit({nodeRel:"nodes/crypto"})`; each `CAPS_SOURCE <path> <JSON-string>` checkpoint contains the exact source for `JSON.parse` followed by `lojita_write_src`. The verified `CapsLog.Crypto` snap is `4883ffbc6b77c54171f6977294d08f648f5e1bbbee683119fdf79eaba033f1d3`.
+Lean proved both round-trip directions, length preservation, and marker-prefix validation for all passwords and byte sequences.
 
 ```text
 LOJITA_RESULT_BEGIN
 STATUS=OK
 ROLE=solve
-NODE_ROLE=leaf_workbench
-FILE=src/CapsLog/Crypto.lean
-WITNESS=
-DEP=src/CapsLog/Aes.lean
-DEP=src/CapsLog/Sha512.lean
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.cryptoWitness
+DEP=src/Caps/Types.lean
+DEP=src/Caps/Crypto.lean
 LOJITA_RESULT_END
 ```

@@ -1,0 +1,19 @@
+Implemented and verified `src/Caps/Password.lean`. It imports only `Caps.Types` and performs no I/O.
+
+- After `Caps.Render.startup`, call `frame false background cols rows "" false`. It emits the locked annual screen, then the dialog. Pass an unloaded annual state; the renderer clears Sections and Tags and replaces the dated preview with the plain `log preview` label.
+- Use `frame true` for an unchanged repaint. For byte-exact cursor movement after an edit or focus change, use `redraw background cols rows oldInput oldButton input button`.
+- Call `cleanup cols rows input button` with the **last painted** state. Enter can submit a batch of keystrokes before they are repainted.
+
+The reference masks each UTF-8 byte with `•`. At 80×24, the empty textbox cursor is hidden at column 43, row 12; after one ASCII character it is visible at column 37, row 12. `frame_masked` proves equal-byte-length passwords produce identical frames.
+
+PTY submit with an empty password exits 1 with `Password is required to open encrypted log repository!`; nonempty input against the invalid marker gives `Invalid password provided!`. Ctrl-C repaints and exits 0. An early piped Ctrl-C can exit from the annual-only frame; piped newline did not reliably submit. `basicColors` reproduces the default pipe’s 16-color shading.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.passwordRenderer
+DEP=src/Caps/Types.lean
+DEP=src/Caps/Password.lean
+LOJITA_RESULT_END

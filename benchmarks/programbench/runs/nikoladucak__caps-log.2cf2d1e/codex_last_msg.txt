@@ -1,33 +1,28 @@
-Built and kernel-verified `CapsLog.Main.app`. The static ELF and its seal are staged at `.node/testbed/executable` and `.node/testbed/executable.seal`.
+Implemented `caps-log` in pure Lean 4. The kernel verified `Caps.Main.app`, and the sealed static executable is staged at `.node/testbed/executable`.
 
-SHA-256: `e27d91be3ae4103369782d5a0e11419abf8701ea88bb03b6929d833e32a18424`
-
-Local tests passed for documented help, configuration, calendar navigation, editor and scratchpad saves, terminal restoration, Git transfer against a local peer, and encryption round trips. Wrong passwords and tampered ciphertext left files unchanged.
-
-**Reference parity was not established.** All 13 final oracle probes exited with status 127 before application startup because `libgit2.so.1.1` was missing. The implementation follows the supplied documentation and uses a new encrypted-file format; compatibility with existing encrypted logs is not claimed.
+Differential tests covered CLI and configuration errors, encryption interoperability, calendar and scratchpad views, editor actions, and local Git synchronization. Live SSH was not tested. Terminal redraw counts can vary with input timing.
 
 LOJITA_RESULT_BEGIN
 STATUS=OK
 ROLE=solve
 NODE_ROLE=root_meta
-FILE=src/CapsLog/Main.lean
+FILE=src/Caps/Main.lean
 WITNESS=
-DEP=src/CapsLog/Types.lean
-DEP=src/CapsLog/Calendar.lean
-DEP=src/CapsLog/LocalTime.lean
-DEP=src/CapsLog/Options.lean
-DEP=src/CapsLog/Aes.lean
-DEP=src/CapsLog/Sha512.lean
-DEP=src/CapsLog/Crypto.lean
-DEP=src/CapsLog/LogIndex.lean
-DEP=src/CapsLog/ScreenTheme.lean
-DEP=src/CapsLog/Frame.lean
-DEP=src/CapsLog/Screen.lean
-DEP=src/CapsLog/Annual.lean
-DEP=src/CapsLog/Effects.lean
-DEP=src/CapsLog/Files.lean
-DEP=src/CapsLog/Vault.lean
-DEP=src/CapsLog/Terminal.lean
-DEP=src/CapsLog/Process.lean
-DEP=src/CapsLog/Runner.lean
+DEP=src/Caps/Types.lean
+DEP=src/Caps/Runtime.lean
+DEP=src/Caps/Term.lean
+DEP=src/Caps/Cli.lean
+DEP=src/Caps/Valid.lean
+DEP=src/Caps/Start.lean
+DEP=src/Caps/Store.lean
+DEP=src/Caps/Crypto.lean
+DEP=src/Caps/Dates.lean
+DEP=src/Caps/Zone.lean
+DEP=src/Caps/Git.lean
+DEP=src/Caps/Notice.lean
+DEP=src/Caps/Password.lean
+DEP=src/Caps/UI.lean
+DEP=src/Caps/Render.lean
+DEP=src/Caps/Front.lean
+DEP=src/Caps/Editor.lean
 LOJITA_RESULT_END

@@ -6,11 +6,29 @@ Build a complete, from-scratch cleanroom implementation of `nikoladucak__caps-lo
 - `spec/docs/README.md`
 - `spec/docs/LICENCE`
 - `spec/docs/caps-log.gif`
-- **Execute-only black-box oracle (`lojita_probe_ref_oracle`)**: Wraps the compiled reference binary. Treat it strictly as a black-box behavioral oracle — probe it liberally across flags, stdin/files, edge cases, malformed inputs, stdout, stderr, and exit codes to discover exact behavior.
+- **Execute-only black-box oracle (`lojita_probe_ref_oracle`) & Cleanroom Testbed (`lojita_test_sealed_exe`)**: Both run inside the task's exact isolated cleanroom container (`--network=none`, `--read-only`, `--cap-drop=ALL`, zero shell) with all task shared libraries, external runtimes (`go`/`git`/`python3`/`i3`/etc.), and container `$PATH`. Both support UTF-8/Base64 binary stdin & stdout (with SHA-256), rich FS fixtures (`inputFiles` with `kind`, `modeOctal`, `symlinkTarget`, `mtimeSec`), safe `env` overrides, interactive PTY/TUI scripting (`pty`, `ptyRows`/`ptyCols`, `ptyScript`), declarative `gitOps`, loopback-only `mockHttpRoutes`/`loopbackProbes`, and concurrent `timedFsEvents`. Probe liberally to match exact behavior.
 
 ## Reference CLI `--help` Snapshot (from black-box oracle)
 ```text
-/root/Documents/Codex/handoffs/CodeTransport-730010e3/lojita-slim-exp/.lojita/pb-full-run/runs/nikoladucak__caps-log.2cf2d1e/ref/executable: error while loading shared libraries: libgit2.so.1.1: cannot open shared object file: No such file or directory
+Captain's Log (caps-log)! A CLI journalig tool.
+Version: commit-e3efeaa30714750f300e0d885d80a6c0fc3ff0b2
+Allowed options:
+  -h [ --help ]         show this message
+  -c [ --config ] arg   override the default config file path 
+                        (/root/.caps-log/config.ini)
+  --log-dir-path arg    path where log files are stored
+  --log-name-format arg format in which log entry markdown files are saved
+  --sunday-start        have the calendar display sunday as first day of the 
+                        week
+  --first-line-section  override the default behaviour of ignoring sections 
+                        (lines starting with `#`) in the first line of a log 
+                        entry file
+  --password arg        password for encrypted log repositories or to be used 
+                        with --encrypt/--decrypt
+  --encrypt             apply encryption to all logs in log dir path (needs 
+                        --password)
+  --decrypt             apply decryption to all logs in log dir path (needs 
+                        --password)
 
 ```
 

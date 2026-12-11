@@ -1,4 +1,6 @@
 Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
-Fetching 14 files:   0%|          | 0/14 [00:00<?, ?it/s][AFetching 14 files: 100%|██████████| 14/14 [00:00<00:00, 2928.11it/s]
-
+Fetching 14 files:   0%|          | 0/14 [00:00<?, ?it/s][AFetching 14 files: 100%|██████████| 14/14 [00:00<00:00, 2582.81it/s]
+                                                                                                    [nikoladucak__caps-log.2cf2d1e] branch c0e6b8d64108: attempt failed (results_read_failed); retrying (1 left)
+Evaluating:   0%|                                                             | 0/1 [00:33<?, ?it/s]                                                                                                    [nikoladucak__caps-log.2cf2d1e] branch c0e6b8d64108 failed (results_read_failed), continuing with remaining branches
+Evaluating:   0%|                                                             | 0/1 [00:35<?, ?it/s]
 [CMD_TIMEOUT_KILLED]

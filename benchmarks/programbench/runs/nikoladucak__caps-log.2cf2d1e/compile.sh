@@ -5,68 +5,65 @@ SDK=/opt/lojita/sdk/.lake/build
 B=/tmp/lojita_pb_build
 rm -rf "$B"
 mkdir -p "$B/lean" "$B/c" "$B/o"
-mkdir -p "$B/lean/CapsLog"
+mkdir -p "$B/lean/Caps"
 export LEAN_PATH="$B/lean:$SDK/lib/lean:$TC/lib/lean"
-"$TC/bin/lean" -R src -o "$B/lean/CapsLog/Types.olean" -c "$B/c/CapsLog_Types.c" "src/CapsLog/Types.lean"
-"$TC/bin/leanc" -O2 -c "$B/c/CapsLog_Types.c" -o "$B/o/CapsLog_Types.o"
-"$TC/bin/lean" -R src -o "$B/lean/CapsLog/Calendar.olean" -c "$B/c/CapsLog_Calendar.c" "src/CapsLog/Calendar.lean"
-"$TC/bin/leanc" -O2 -c "$B/c/CapsLog_Calendar.c" -o "$B/o/CapsLog_Calendar.o"
-"$TC/bin/lean" -R src -o "$B/lean/CapsLog/Aes.olean" -c "$B/c/CapsLog_Aes.c" "src/CapsLog/Aes.lean"
-"$TC/bin/leanc" -O2 -c "$B/c/CapsLog_Aes.c" -o "$B/o/CapsLog_Aes.o"
-"$TC/bin/lean" -R src -o "$B/lean/CapsLog/LogIndex.olean" -c "$B/c/CapsLog_LogIndex.c" "src/CapsLog/LogIndex.lean"
-"$TC/bin/leanc" -O2 -c "$B/c/CapsLog_LogIndex.c" -o "$B/o/CapsLog_LogIndex.o"
-"$TC/bin/lean" -R src -o "$B/lean/CapsLog/ScreenTheme.olean" -c "$B/c/CapsLog_ScreenTheme.c" "src/CapsLog/ScreenTheme.lean"
-"$TC/bin/leanc" -O2 -c "$B/c/CapsLog_ScreenTheme.c" -o "$B/o/CapsLog_ScreenTheme.o"
-"$TC/bin/lean" -R src -o "$B/lean/CapsLog/Frame.olean" -c "$B/c/CapsLog_Frame.c" "src/CapsLog/Frame.lean"
-"$TC/bin/leanc" -O2 -c "$B/c/CapsLog_Frame.c" -o "$B/o/CapsLog_Frame.o"
-"$TC/bin/lean" -R src -o "$B/lean/CapsLog/Screen.olean" -c "$B/c/CapsLog_Screen.c" "src/CapsLog/Screen.lean"
-"$TC/bin/leanc" -O2 -c "$B/c/CapsLog_Screen.c" -o "$B/o/CapsLog_Screen.o"
-"$TC/bin/lean" -R src -o "$B/lean/CapsLog/Annual.olean" -c "$B/c/CapsLog_Annual.c" "src/CapsLog/Annual.lean"
-"$TC/bin/leanc" -O2 -c "$B/c/CapsLog_Annual.c" -o "$B/o/CapsLog_Annual.o"
-"$TC/bin/lean" -R src -o "$B/lean/CapsLog/Process.olean" -c "$B/c/CapsLog_Process.c" "src/CapsLog/Process.lean"
-"$TC/bin/leanc" -O2 -c "$B/c/CapsLog_Process.c" -o "$B/o/CapsLog_Process.o"
-"$TC/bin/lean" -R src -o "$B/lean/CapsLog/Effects.olean" -c "$B/c/CapsLog_Effects.c" "src/CapsLog/Effects.lean"
-"$TC/bin/leanc" -O2 -c "$B/c/CapsLog_Effects.c" -o "$B/o/CapsLog_Effects.o"
-"$TC/bin/lean" -R src -o "$B/lean/CapsLog/Files.olean" -c "$B/c/CapsLog_Files.c" "src/CapsLog/Files.lean"
-"$TC/bin/leanc" -O2 -c "$B/c/CapsLog_Files.c" -o "$B/o/CapsLog_Files.o"
-"$TC/bin/lean" -R src -o "$B/lean/CapsLog/Vault.olean" -c "$B/c/CapsLog_Vault.c" "src/CapsLog/Vault.lean"
-"$TC/bin/leanc" -O2 -c "$B/c/CapsLog_Vault.c" -o "$B/o/CapsLog_Vault.o"
-"$TC/bin/lean" -R src -o "$B/lean/CapsLog/Options.olean" -c "$B/c/CapsLog_Options.c" "src/CapsLog/Options.lean"
-"$TC/bin/leanc" -O2 -c "$B/c/CapsLog_Options.c" -o "$B/o/CapsLog_Options.o"
-"$TC/bin/lean" -R src -o "$B/lean/CapsLog/Runner.olean" -c "$B/c/CapsLog_Runner.c" "src/CapsLog/Runner.lean"
-"$TC/bin/leanc" -O2 -c "$B/c/CapsLog_Runner.c" -o "$B/o/CapsLog_Runner.o"
-"$TC/bin/lean" -R src -o "$B/lean/CapsLog/Sha512.olean" -c "$B/c/CapsLog_Sha512.c" "src/CapsLog/Sha512.lean"
-"$TC/bin/leanc" -O2 -c "$B/c/CapsLog_Sha512.c" -o "$B/o/CapsLog_Sha512.o"
-"$TC/bin/lean" -R src -o "$B/lean/CapsLog/LocalTime.olean" -c "$B/c/CapsLog_LocalTime.c" "src/CapsLog/LocalTime.lean"
-"$TC/bin/leanc" -O2 -c "$B/c/CapsLog_LocalTime.c" -o "$B/o/CapsLog_LocalTime.o"
-"$TC/bin/lean" -R src -o "$B/lean/CapsLog/Terminal.olean" -c "$B/c/CapsLog_Terminal.c" "src/CapsLog/Terminal.lean"
-"$TC/bin/leanc" -O2 -c "$B/c/CapsLog_Terminal.c" -o "$B/o/CapsLog_Terminal.o"
-"$TC/bin/lean" -R src -o "$B/lean/CapsLog/Crypto.olean" -c "$B/c/CapsLog_Crypto.c" "src/CapsLog/Crypto.lean"
-"$TC/bin/leanc" -O2 -c "$B/c/CapsLog_Crypto.c" -o "$B/o/CapsLog_Crypto.o"
-"$TC/bin/lean" -R src -o "$B/lean/CapsLog/Main.olean" -c "$B/c/CapsLog_Main.c" "src/CapsLog/Main.lean"
-"$TC/bin/leanc" -O2 -c "$B/c/CapsLog_Main.c" -o "$B/o/CapsLog_Main.o"
+"$TC/bin/lean" -R src -o "$B/lean/Caps/Types.olean" -c "$B/c/Caps_Types.c" "src/Caps/Types.lean"
+"$TC/bin/leanc" -O2 -c "$B/c/Caps_Types.c" -o "$B/o/Caps_Types.o"
+"$TC/bin/lean" -R src -o "$B/lean/Caps/Notice.olean" -c "$B/c/Caps_Notice.c" "src/Caps/Notice.lean"
+"$TC/bin/leanc" -O2 -c "$B/c/Caps_Notice.c" -o "$B/o/Caps_Notice.o"
+"$TC/bin/lean" -R src -o "$B/lean/Caps/Runtime.olean" -c "$B/c/Caps_Runtime.c" "src/Caps/Runtime.lean"
+"$TC/bin/leanc" -O2 -c "$B/c/Caps_Runtime.c" -o "$B/o/Caps_Runtime.o"
+"$TC/bin/lean" -R src -o "$B/lean/Caps/Store.olean" -c "$B/c/Caps_Store.c" "src/Caps/Store.lean"
+"$TC/bin/leanc" -O2 -c "$B/c/Caps_Store.c" -o "$B/o/Caps_Store.o"
+"$TC/bin/lean" -R src -o "$B/lean/Caps/Zone.olean" -c "$B/c/Caps_Zone.c" "src/Caps/Zone.lean"
+"$TC/bin/leanc" -O2 -c "$B/c/Caps_Zone.c" -o "$B/o/Caps_Zone.o"
+"$TC/bin/lean" -R src -o "$B/lean/Caps/Term.olean" -c "$B/c/Caps_Term.c" "src/Caps/Term.lean"
+"$TC/bin/leanc" -O2 -c "$B/c/Caps_Term.c" -o "$B/o/Caps_Term.o"
+"$TC/bin/lean" -R src -o "$B/lean/Caps/Crypto.olean" -c "$B/c/Caps_Crypto.c" "src/Caps/Crypto.lean"
+"$TC/bin/leanc" -O2 -c "$B/c/Caps_Crypto.c" -o "$B/o/Caps_Crypto.o"
+"$TC/bin/lean" -R src -o "$B/lean/Caps/Valid.olean" -c "$B/c/Caps_Valid.c" "src/Caps/Valid.lean"
+"$TC/bin/leanc" -O2 -c "$B/c/Caps_Valid.c" -o "$B/o/Caps_Valid.o"
+"$TC/bin/lean" -R src -o "$B/lean/Caps/Git.olean" -c "$B/c/Caps_Git.c" "src/Caps/Git.lean"
+"$TC/bin/leanc" -O2 -c "$B/c/Caps_Git.c" -o "$B/o/Caps_Git.o"
+"$TC/bin/lean" -R src -o "$B/lean/Caps/Password.olean" -c "$B/c/Caps_Password.c" "src/Caps/Password.lean"
+"$TC/bin/leanc" -O2 -c "$B/c/Caps_Password.c" -o "$B/o/Caps_Password.o"
+"$TC/bin/lean" -R src -o "$B/lean/Caps/UI.olean" -c "$B/c/Caps_UI.c" "src/Caps/UI.lean"
+"$TC/bin/leanc" -O2 -c "$B/c/Caps_UI.c" -o "$B/o/Caps_UI.o"
+"$TC/bin/lean" -R src -o "$B/lean/Caps/Render.olean" -c "$B/c/Caps_Render.c" "src/Caps/Render.lean"
+"$TC/bin/leanc" -O2 -c "$B/c/Caps_Render.c" -o "$B/o/Caps_Render.o"
+"$TC/bin/lean" -R src -o "$B/lean/Caps/Dates.olean" -c "$B/c/Caps_Dates.c" "src/Caps/Dates.lean"
+"$TC/bin/leanc" -O2 -c "$B/c/Caps_Dates.c" -o "$B/o/Caps_Dates.o"
+"$TC/bin/lean" -R src -o "$B/lean/Caps/Front.olean" -c "$B/c/Caps_Front.c" "src/Caps/Front.lean"
+"$TC/bin/leanc" -O2 -c "$B/c/Caps_Front.c" -o "$B/o/Caps_Front.o"
+"$TC/bin/lean" -R src -o "$B/lean/Caps/Cli.olean" -c "$B/c/Caps_Cli.c" "src/Caps/Cli.lean"
+"$TC/bin/leanc" -O2 -c "$B/c/Caps_Cli.c" -o "$B/o/Caps_Cli.o"
+"$TC/bin/lean" -R src -o "$B/lean/Caps/Start.olean" -c "$B/c/Caps_Start.c" "src/Caps/Start.lean"
+"$TC/bin/leanc" -O2 -c "$B/c/Caps_Start.c" -o "$B/o/Caps_Start.o"
+"$TC/bin/lean" -R src -o "$B/lean/Caps/Editor.olean" -c "$B/c/Caps_Editor.c" "src/Caps/Editor.lean"
+"$TC/bin/leanc" -O2 -c "$B/c/Caps_Editor.c" -o "$B/o/Caps_Editor.o"
+"$TC/bin/lean" -R src -o "$B/lean/Caps/Main.olean" -c "$B/c/Caps_Main.c" "src/Caps/Main.lean"
+"$TC/bin/leanc" -O2 -c "$B/c/Caps_Main.c" -o "$B/o/Caps_Main.o"
 "$TC/bin/lean" -R src -o "$B/lean/Main.olean" -c "$B/c/Main.c" "src/Main.lean"
 "$TC/bin/leanc" -O2 -c "$B/c/Main.c" -o "$B/o/Main.o"
 cc -O2 -static -Wl,--wrap=main \
-  "$B/o/CapsLog_Types.o" \
-  "$B/o/CapsLog_Calendar.o" \
-  "$B/o/CapsLog_Aes.o" \
-  "$B/o/CapsLog_LogIndex.o" \
-  "$B/o/CapsLog_ScreenTheme.o" \
-  "$B/o/CapsLog_Frame.o" \
-  "$B/o/CapsLog_Screen.o" \
-  "$B/o/CapsLog_Annual.o" \
-  "$B/o/CapsLog_Process.o" \
-  "$B/o/CapsLog_Effects.o" \
-  "$B/o/CapsLog_Files.o" \
-  "$B/o/CapsLog_Vault.o" \
-  "$B/o/CapsLog_Options.o" \
-  "$B/o/CapsLog_Runner.o" \
-  "$B/o/CapsLog_Sha512.o" \
-  "$B/o/CapsLog_LocalTime.o" \
-  "$B/o/CapsLog_Terminal.o" \
-  "$B/o/CapsLog_Crypto.o" \
-  "$B/o/CapsLog_Main.o" \
+  "$B/o/Caps_Types.o" \
+  "$B/o/Caps_Notice.o" \
+  "$B/o/Caps_Runtime.o" \
+  "$B/o/Caps_Store.o" \
+  "$B/o/Caps_Zone.o" \
+  "$B/o/Caps_Term.o" \
+  "$B/o/Caps_Crypto.o" \
+  "$B/o/Caps_Valid.o" \
+  "$B/o/Caps_Git.o" \
+  "$B/o/Caps_Password.o" \
+  "$B/o/Caps_UI.o" \
+  "$B/o/Caps_Render.o" \
+  "$B/o/Caps_Dates.o" \
+  "$B/o/Caps_Front.o" \
+  "$B/o/Caps_Cli.o" \
+  "$B/o/Caps_Start.o" \
+  "$B/o/Caps_Editor.o" \
+  "$B/o/Caps_Main.o" \
   "$B/o/Main.o" \
   -L"$SDK/lib" -L"$TC/lib/lean" -L"$TC/lib" \
   -Wl,--start-group \

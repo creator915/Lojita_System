@@ -1,0 +1,21 @@
+Implemented and verified `Caps.Editor.openFile (o : Options) (path header : String) (enc dec : Bytes → Bytes) : M Unit`. It creates parent directories, invokes `$EDITOR` directly with the path as one argument, and waits for the child. It does not interpret shell commands or manage the terminal.
+
+- **Logs:** A new log starts with the supplied header, with no appended newline. After editing, a zero-byte or header-only log is deleted. Header comparison ignores surrounding spaces, tabs, and LF, but not CR. A nonempty whitespace-only log survives.
+- **Scratchpads:** Pass `header := ""`. A new plaintext pad is absent when the editor starts: `/bin/true` leaves it absent, while `touch` leaves a zero-byte file. The name dialog appends `.md` unless already present, case-sensitively. Empty input displays `Scratchpad name cannot be empty.`
+- **Encryption:** Only a nonempty password activates the callbacks. The editor sees plaintext; the destination and retained temp copy receive ciphertext. Temps use mode `0600`. For a new encrypted pad in a shared temp directory, the initially absent editor file is protected inside a `0700` subdirectory.
+- **Errors and confirmation:** Unset `EDITOR` causes no filesystem effects. A missing executable reports `sh: 1: <name>: not found`; editor failure does not skip cleanup. Delete prompts read `Are you sure you want to delete a log file?` or `Are you sure you want to delete the scratchpad "<filename>"?`. Enter confirms **Yes**, Tab then Enter selects **No**, and `y` alone does not confirm.
+
+Sealed executable tests covered child stdio, quoted arguments, paths with spaces, log pruning, pad creation, and encrypted edit round trips.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.witness
+DEP=src/Caps/Types.lean
+DEP=src/Caps/Runtime.lean
+DEP=src/Caps/Editor.lean
+LOJITA_RESULT_END
+```

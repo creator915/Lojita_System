@@ -1,0 +1,22 @@
+Implemented and kernel-verified `src/Caps/Valid.lean`.
+
+**Call order matters:**
+
+1. After INI parsing, call `configError o (some rawIni)` or `configStage o`. Annual-event errors come first, followed by path-expansion errors and then theme errors. Pass the raw INI when available: dotted border keys and dedicated subsections produce different diagnostics.
+2. After checking required CLI values and passwords, call `gitSetup o` in **all modes**. It checks enabled git options, repository containment, and path existence.
+3. Call `normalOnly o` before the normal journal password check. It validates the local repository; `--encrypt` and `--decrypt` skip this stage.
+
+`beforeCrypto o` combines the first two stages when separate CLI-error ordering is unnecessary. Each returned error string is ready for `Caps.Types.fail`.
+
+Closed regression checks passed, and the sealed validation harness matched the reference on the tested event, theme, git, and mode-ordering fixtures.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Caps/Valid.lean
+WITNESS=Caps.Valid.beforeCrypto
+DEP=src/Caps/Types.lean
+LOJITA_RESULT_END
+```
