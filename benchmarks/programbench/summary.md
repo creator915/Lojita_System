@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **89**
+- Completed records: **90**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -93,3 +93,4 @@
 | `hush-shell__hush.560c33a` | T3 | DONE | 97.6% (1268/1298) | 3366s / 60s |  |
 | `tukaani-project__xz.1007bf0` | T3 | DONE | 99.1% (2019/2036) | 2797s / 83s |  |
 | `stranger6667__jsonschema.d52e881` | T3 | DONE | 63.1% (1897/3006) | 0s / 50s |  |
+| `esubaalew__run.0fb9dec` | T1 | DONE | 85.6% (1291/1507) | 0s / 462s |  |

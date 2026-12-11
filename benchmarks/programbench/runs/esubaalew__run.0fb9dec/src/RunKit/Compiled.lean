@@ -25,7 +25,7 @@ private def cmd (programs args : List String) (missing : String)
   { programs, args, missing, stdinMode }
 
 private def binaryCmd (ctx : Context) (path : String) : Cmd :=
-  cmd [path] [] (failed ("failed to execute " ++ path)) (runInput ctx)
+  cmd [path] [] (failed ("failed to execute compiled binary " ++ path)) (runInput ctx)
 
 private def buildRun (ctx : Context) (name : String) (compileTo : String → Cmd) : List Cmd :=
   let exe := inDir ctx.tempDir name
@@ -75,23 +75,17 @@ private def scriptDir (path : String) : String :=
   let dir := "/".intercalate (path.splitOn "/").dropLast
   if dir.isEmpty && path.startsWith "/" then "/" else dir
 
-private def ghcFailure (path : String) : String :=
-  failed ("failed to execute /usr/bin/runghc with script " ++ path)
-
 private def haskell (ctx : Context) : Plan :=
+  let missing := "Error: Haskell support requires the `runghc` executable. Install the GHC toolchain " ++
+     "from https://www.haskell.org/ghc/ (or via ghcup) and ensure `runghc` is on your PATH.\n"
   let run := fun path dir =>
-    { (cmd ["runghc", "runhaskell"] [path] (ghcFailure path) (runInput ctx))
-      with cwd := some dir }
+    { (cmd ["runghc"] [path] missing (runInput ctx)) with cwd := some dir }
   match ctx.source with
-  | .file path =>
-    let dir := scriptDir path
-    -- A single relative component has an empty parent, not ".". Attempting
-    -- to start the interpreter in that directory fails even if the file exists.
-    if dir.isEmpty then { error := some (ghcFailure path) }
-    else { cmds := [run path dir] }
+  | .file path => { cmds := [run path (scriptDir path)] }
   | _ =>
     let path := inDir ctx.tempDir "snippet.hs"
-    { files := [("snippet.hs", bytes (if ctx.text.endsWith "\n" then ctx.text else ctx.text ++ "\n"))], cmds := [run path ctx.tempDir] }
+    { files := [("snippet.hs", bytes (if ctx.text.endsWith "\n" then ctx.text else ctx.text ++ "\n"))],
+      cmds := [run path ctx.tempDir] }
 
 /-- These drivers accept the user's file as an argument. Launching the tool
     comes before it attempts to open that file. Keep relative imports intact. -/
@@ -109,41 +103,52 @@ private def need (lang tool kind install : String) (subject : String := "it") : 
     ". Install " ++ install ++ " and ensure " ++ subject ++ " is on your PATH.\n"
 
 private def rust (ctx : Context) : Plan :=
-  let render := fun s => if (tight s).contains "fnmain(" then s else "fn main() {\n" ++ s ++ "\n}\n"
-  withScript ctx "main.rs" render fun src =>
+  withScript ctx "main.rs" id fun src =>
     buildRun ctx "run_rust_binary" fun exe =>
-      cmd ["rustc"] ["--edition=2021", src, "-o", exe]
+      cmd ["rustc"] ["--edition=2021", "--crate-name", "run_snippet", src, "-o", exe]
         (need "Rust" "rustc" "executable" "it via Rustup")
 
-private def goSnippet (s : String) : String :=
-  if (s.splitOn "\n").any (fun l => l.trimAsciiStart.startsWith "package ") then s
-  else
-    let fmt := if s.contains "fmt." && !s.contains "\"fmt\"" then "import \"fmt\"\n" else ""
-    let body := if (tight s).contains "funcmain(" then s else "func main() {\n" ++ s ++ "\n}\n"
-    "package main\n" ++ fmt ++ body
-
+/-- The Go driver runs the basename in the lexical parent, without module
+    resolution. In particular "x.go" and "./x.go" have different parents. -/
 private def goPlan (ctx : Context) : Plan :=
-  withScript ctx "main.go" goSnippet fun src =>
-    buildRun ctx "run_go_binary" fun exe =>
-      cmd ["go"] ["build", "-o", exe, src]
-        (need "Go" "go" "executable" "it from https://go.dev/dl/")
+  let (path, files) := match ctx.source with
+    | .file p => (p, [])
+    | _ => (inDir ctx.tempDir "main.go", [("main.go", bytes
+        (if ctx.text.endsWith "\n" then ctx.text else ctx.text ++ "\n"))])
+  let name := ((path.splitOn "/").filter (fun s => s != "" && s != ".")).getLast?.getD path
+  let dir := if path == "/" then "/" else scriptDir path
+  let missing := failed ("failed to invoke /usr/local/go/bin/go to run " ++ path)
+  { files, cmds := [{programs := ["go"], args := ["run", name], missing,
+                     cwd := some dir, env := [("GO111MODULE", "off")], stdinMode := runInput ctx}] }
 
 private def missingInput (_src _dst reason : String) : String :=
   "Error: " ++ reason ++ "\n"
 
+def nativeExtension (source : Source) (suffix : String) : Bool :=
+  match source with
+  | .file p => let last := (p.splitOn "/").getLast?.getD ""
+               last.endsWith suffix && last != suffix
+  | _ => false
+
 private def nim (ctx : Context) : Plan :=
-  withCopy (textRead := true) ctx "main.nim" id missingInput fun src =>
+  let stages := fun src =>
     buildRun ctx "run_nim_binary" fun exe =>
       cmd ["nim"] ["c", "--nimcache:" ++ inDir ctx.tempDir "nimcache", "--out:" ++ exe, src]
         (need "Nim" "nim" "executable" "it from https://nim-lang.org/install.html")
 
+  if nativeExtension ctx.source ".nim" then withScript ctx "main.nim" id stages
+  else withCopy (textRead := true) ctx "main.nim" id missingInput stages
+
 private def zig (ctx : Context) : Plan :=
   let render := fun s => if (tight s).contains "fnmain(" then s else
     "const std = @import(\"std\");\npub fn main() !void {\n" ++ s ++ "\n}\n"
-  withCopy (textRead := true) ctx "main.zig" render missingInput fun src =>
+  let stages := fun src =>
     buildRun ctx "run_zig_binary" fun exe =>
       cmd ["zig"] ["build-exe", src, "-femit-bin=" ++ exe, "--cache-dir", inDir ctx.tempDir "zig-cache"]
         (need "Zig" "zig" "executable" "it from https://ziglang.org/download/")
+
+  if nativeExtension ctx.source ".zig" then withScript ctx "main.zig" id stages
+  else withCopy (textRead := true) ctx "main.zig" render missingInput stages
 
 private def swift (ctx : Context) : Plan :=
   withScript ctx "snippet.swift" id fun src =>

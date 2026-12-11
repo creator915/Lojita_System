@@ -1,11 +1,9 @@
-Implemented and verified `canonical`, `extensionLang`, and `detect` in `src/RunKit/Detect.lean` using the supplied `Types.lean` dependency.
-
-All 76 alias checks, 85 path checks, and 105 snippet checks passed. Each snippet was tested both with and without the invalid-line sentinel.
+Updated and verified `RunKit.Detect` against the reference oracle. Improved multiline matching and language-specific heuristics while preserving the confirmed priority order. `RunKit.Types` remains unchanged. Reported findings to the parent.
 
 LOJITA_RESULT_BEGIN
 STATUS=OK
 ROLE=solve
-NODE_ROLE=leaf_workbench
+NODE_ROLE=sys_integrator
 FILE=src/RunKit/Detect.lean
 WITNESS=RunKit.Detect.detect
 DEP=src/RunKit/Types.lean

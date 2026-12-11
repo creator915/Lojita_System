@@ -75,9 +75,12 @@ private def missing (k : Key) : Action :=
 private def repeated (k : Key) : Action :=
   clapError ("the argument '" ++ k.display ++ "' cannot be used multiple times\n\n" ++ normalUsage)
 
-private def unwantedValue (_seen : Seen) (k : Key) (v : String) : Action :=
+private def unwantedValue (seen : Seen) (k : Key) (v : String) : Action :=
+  let synopsis := if seen.isEmpty then usage [] (some k) else
+    "Usage: executable " ++ (if k == .help then "--help " else "") ++
+    "<--version|--lang <LANG>|--file <PATH>|--code <CODE>|--no-detect|ARGS>"
   clapError ("unexpected value '" ++ v ++ "' for '" ++ k.display ++
-    "' found; no more were expected\n\n" ++ usage [] (some k))
+    "' found; no more were expected\n\n" ++ synopsis)
 
 -- Jaro similarity on the bare long-option names. Record matches in input
 -- order, greedily taking the first unused candidate letter within the window.
@@ -186,6 +189,23 @@ private def readShort (seen : Seen) : List Char → Except Action Next
   | 'c' :: cs => readOpt seen .code (shortValue cs)
   | c :: _ => .error (unexpected [] (String.ofList ['-', c]) none)
 
+-- A separate value is still pending when the next flag is lexed. An
+-- unknown flag or stray '=value' can therefore outrank validation.
+private def pendingError (seen : Seen) (k : Key) (value : Option String) (word : Word) :
+    Option Action :=
+  match word with
+  | .long n attached =>
+    match keys.find? (fun key => key.name == n) with
+    | none =>
+      let used := if value.isNone then seen else if hasKey seen k then
+          seen.filter (fun p => p.1 != k)
+        else seen ++ [(k, value)]
+      some (unexpected used ("--" ++ n) (suggestion n))
+    | some key => if key.metavar.isNone then attached.map (unwantedValue seen key) else none
+  | .short c _ => if ['V','l','c','h','f'].contains c then none
+                  else some (unexpected [] (String.ofList ['-', c]) none)
+  | _ => none
+
 -- 'help' leaves the scanner immediately; 'version' is just a recorded flag
 -- until scanning has succeeded. Never rescan the rest after a positional.
 private def scan (st : Next) : List String → Except Action (Seen × List String)
@@ -196,12 +216,11 @@ private def scan (st : Next) : List String → Except Action (Seen × List Strin
     match st with
     | .need seen k =>
       match classify arg with
-      | .value v => do scan (← supply seen k v) rest
-      | .long n _ => if keys.any (fun key => key.name == n) then .error (missing k)
-                     else .error (unexpected seen ("--" ++ n) (suggestion n))
-      | .short c _ => if ['V','l','c','h','f'].contains c then .error (missing k)
-                      else .error (unexpected [] (String.ofList ['-', c]) none)
-      | .stop => .error (missing k)
+      | .value v => do
+        if let next :: _ := rest then
+          if let some err := pendingError seen k (some v) (classify next) then throw err
+        scan (← supply seen k v) rest
+      | word => .error ((pendingError seen k none word).getD (missing k))
     | .ready seen =>
       match classify arg with
       | .value _ => .ok (seen, arg :: rest)
@@ -255,7 +274,7 @@ private def sourceOf (seen : Seen) (args : List String) (fileExists : String →
     else .error "Unexpected positional arguments after specifying --code"
   | none, none => positionalSource fileExists extensionLang args
 
-private def available : String :=
+def available : String :=
   "bash, c, cpp, crystal, csharp, dart, elixir, go, groovy, haskell, java, javascript, " ++
   "julia, kotlin, lua, nim, perl, php, python, r, ruby, rust, swift, typescript, zig"
 
@@ -274,7 +293,7 @@ private def makeRequest (seen : Seen) (args : List String) (fileExists : String 
       match canonical s with
       | some l => pure (some l)
       | none => throw ("Unknown language '" ++ (trimName s).toLower ++ "'. Available languages: " ++ available)
-  return { lang, source, noDetect := hasKey seen .noDetect }
+  return { lang, source, noDetect := hasKey seen .noDetect, forceStdin := tailArgs == ["-"] }
 
 /-- Parse arguments excluding argv[0]. Filesystem and language lookups are
 supplied by the caller; extensionLang receives the entire candidate path. -/
@@ -288,5 +307,44 @@ def parse (args : List String) (fileExists : String → Bool)
       match makeRequest seen pos fileExists canonical extensionLang with
       | .ok req => .run req
       | .error msg => .message 1 "" ("Error: " ++ msg ++ "\n")
+
+private def ansi (style s : String) : String := "\x1b[" ++ style ++ "m" ++ s ++ "\x1b[0m"
+private def title (s : String) := ansi "1" ("\x1b[4m" ++ s)
+private def bold := ansi "1"
+
+private def usageColor (line : String) :=
+  " ".intercalate ((line.splitOn " ").map fun w =>
+    if w == "Usage:" then title w
+    else if w == "executable" || w.startsWith "--" then bold w else w)
+
+private def helpColor (line : String) : String :=
+  if line.startsWith "Usage:" then usageColor line
+  else if line == "Arguments:" || line == "Options:" then title line
+  else " ".intercalate ((line.splitOn " ").map fun w =>
+    if w.startsWith "--" then bold w
+    else if w.startsWith "-" && w.endsWith "," then bold (w.dropEnd 1).toString ++ ","
+    else w)
+
+private def errorColor (line : String) : String :=
+  if line.startsWith "Usage:" then usageColor line
+  else if line.startsWith "For more" then line.replace "--help" (bold "--help")
+  else
+    let hint := line.startsWith "  tip:"
+    let mark := if hint then line.replace "tip:" (ansi "32" "tip:")
+                else line.replace "error:" (ansi "1" "\x1b[31merror:")
+    let suggestion := line.contains "a similar argument"
+    "'".intercalate ((mark.splitOn "'").zipIdx.map fun (part, i) =>
+      if i % 2 == 0 then part
+      else if hint && (suggestion || i > 1) then ansi "32" part
+      else if i == 1 then ansi "33" part else bold part)
+
+/-- Styling applies to the option parser, not to version output or runner errors. -/
+def style (action : Action) : Action :=
+  match action with
+  | .message rc out err =>
+    if rc == 0 && out == helpText then .message rc ("\n".intercalate ((out.splitOn "\n").map helpColor)) err
+    else if rc == 2 then .message rc out ("\n".intercalate ((err.splitOn "\n").map errorColor))
+    else action
+  | _ => action
 
 end RunKit.Cli

@@ -42,7 +42,16 @@ structure Started where
 
 def start (dirs : List String) (dir : Fd) (buffered : Bool) (cmd : Cmd) :
     Round (Except String Started) := do
-  let some exe ← findProgram dirs cmd.programs | return .error cmd.missing
+  let some exe ← findProgram dirs cmd.programs | do
+    -- access(X_OK) can also fail on an otherwise executable file, e.g.
+    -- when the temporary tree lives on a noexec mount.
+    if let [path] := cmd.programs then
+      if path.contains '/' then
+        let r ← FreeSys.call (PolyOp.getAttr (.access none (bytes path) 1 false)).toSys hFs
+        if let .err e := r then
+          return .error (cmd.missing.replace "No such file or directory (os error 2)"
+            (FileIssue.reason false (.syscall e)))
+    return .error cmd.missing
   if let some wd := cmd.cwd then
     let r ← FreeSys.call (PolyOp.getAttr (.stat (.atPath none (bytes wd) true))).toSys hFs
     let .ok st := r | return .error cmd.missing
@@ -60,7 +69,10 @@ def start (dirs : List String) (dir : Fd) (buffered : Bool) (cmd : Cmd) :
   -- All user environment (including PATH, locale, and language settings) passes through.
   let env : Ret (List (Bytes × Bytes)) ← FreeSys.call (PolyOp.getAttr .environ).toSys hEnv
   let childEnv := match env with
-    | .ok entries => some (entries.filter (fun kv => !(bytes "LOJITA_").isPrefixOf kv.1))
+    | .ok entries =>
+      let updates := cmd.env.map fun (k,v) => (bytes k, bytes v)
+      some (updates ++ entries.filter fun kv =>
+        !(bytes "LOJITA_").isPrefixOf kv.1 && !updates.any (fun p => p.1 == kv.1))
     | _ => some []
   let spec : SpawnSpec := {
     program := bytes exe, argv := (exe :: cmd.args).map bytes, envOverride := childEnv,
@@ -113,7 +125,8 @@ def waitCode (fd : Fd) : Machine Unit UInt32 :=
     | .err .EINTR | .ok none => return .inl ()
     | .ok (some child) =>
       close fd
-      return .inr (match child.status with | .exited n => UInt32.ofNat n | .signaled _ => 1)
+      -- The runner treats a signal as absence of a numeric exit code.
+      return .inr (match child.status with | .exited n => UInt32.ofNat n | .signaled _ => 0)
     | _ => close fd; return .inr 1⟩
 
 def finish (ch : Started) (input : Bytes) :=

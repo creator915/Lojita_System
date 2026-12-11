@@ -1,0 +1,9 @@
+Implemented and verified `src/RunKit/Editor.lean` with all five requested APIs. Pure evaluation matched the oracle’s `:quit`, arithmetic, history recall, and Ctrl-C rendering. Syntax highlighting is approximate; compiled PTY integration remains for the parent to test.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/RunKit/Editor.lean
+WITNESS=RunKit.Editor.readLine
+LOJITA_RESULT_END

@@ -24,7 +24,7 @@ private def languages : List Language := [
   ⟨"kotlin", ["kt", "kts"], ["kt", "kts"]⟩,
   ⟨"lua", ["luajit"], ["lua"]⟩,
   ⟨"nim", ["nimlang"], ["nim"]⟩,
-  ⟨"perl", ["pl"], ["pl", "pm"]⟩,
+  ⟨"perl", ["pl"], ["pl", "pm", "perl"]⟩,
   ⟨"php", ["php-cli"], ["php"]⟩,
   ⟨"python", ["py", "py3", "python3"], ["py", "pyw"]⟩,
   ⟨"r", ["rscript"], ["r"]⟩,
@@ -63,24 +63,21 @@ private structure Hint where
 
 private def noHint : Hint := ⟨0, "python"⟩
 
--- Priority matters even for hints on different lines: e.g. a Python import
--- wins over a print call, while #include and int main are C++ signatures.
-private def strength (lang : String) : Nat :=
-  1 + ["nim","zig","crystal","elixir","haskell","julia","perl","swift","dart","r","bash",
+-- The runner chooses the highest-priority language having *any* match.
+-- Python is both the fallback and, when recognized, the strongest signal.
+private def hint (lang : String) : Hint :=
+  let order := ["nim","zig","crystal","elixir","haskell","julia","perl","swift","dart","r","bash",
        "lua","php","kotlin","ruby","javascript","typescript","groovy","java","cpp","csharp",
-       "go","rust","python"].idxOf lang
+       "go","rust","python"]
+  ⟨1 + order.idxOf lang, lang⟩
 
-private def statement (lang : String) : Hint := ⟨strength lang, lang⟩
-private def contextHint := statement
-private def signature := statement
-private def hashComment := statement "r"
-
-private def hintIf (b : Bool) (hint : Hint) : Hint := if b then hint else noHint
+private def whenTrue (b : Bool) (lang : String) : Hint := if b then hint lang else noHint
 
 private def nameStart (c : Char) : Bool := c.isAlpha || c == '_'
 private def nameChar (c : Char) : Bool := nameStart c || c.isDigit
 private def word (s : String.Slice) : String := (s.takeWhile nameChar).toString
-private def afterWord (s : String.Slice) : String.Slice := (s.dropWhile nameChar).trimAsciiStart
+private def skip (s : String.Slice) := s.dropWhile RunKit.Types.textSpace
+private def afterWord (s : String.Slice) := skip (s.dropWhile nameChar)
 private def quoted (s : String.Slice) : Bool := s.startsWith "\"" || s.startsWith "'"
 
 private def assignment (s : String.Slice) : Bool :=
@@ -92,7 +89,7 @@ private def callHead (s : String.Slice) : Bool :=
 private def calls (s : String.Slice) (name : String) : Bool :=
   word s == name && (afterWord s).startsWith "("
 
-private def nonspace (c : Char) : Bool := !c.isWhitespace
+private def nonspace (c : Char) : Bool := !RunKit.Types.textSpace c
 
 private def execName (s : String.Slice) : String :=
   (((s.takeWhile nonspace).toString.splitOn "/").getLast?).getD ""
@@ -100,117 +97,130 @@ private def execName (s : String.Slice) : String :=
 -- Only shell and Perl interpreter lines are positive hints. In particular
 -- an env line is not a --lang argument, even when its word is a known alias.
 private def shebang (line : String.Slice) : Hint :=
-  let args := (line.drop 2).trimAsciiStart
+  let args := skip (line.drop 2)
   let first := execName args
-  let prog := if first == "env" then execName ((args.dropWhile nonspace).trimAsciiStart) else first
+  let prog := if first == "env" then execName (skip (args.dropWhile nonspace)) else first
   match prog with
-  | "sh" | "bash" => signature "bash"
-  | "perl" => signature "perl"
+  | "sh" | "bash" => hint "bash"
+  | "perl" => hint "perl"
   | _ => noHint
 
 private def usingHint (args : String.Slice) : Hint :=
-  let name := word args
-  let tail := afterWord args
-  if name == "namespace" && tail.startsWith "std;" then signature "cpp"
-  else if args.startsWith "System" then signature "csharp"
-  else contextHint "julia"
+  if word args == "namespace" && (afterWord args).startsWith "std;" then hint "cpp"
+  else if args.startsWith "System" then hint "csharp"
+  else hint "julia"
 
 private def zigImport (args : String.Slice) : Bool :=
-  let eq := afterWord args
-  let rhs := (eq.drop 1).trimAsciiStart
-  assignment args && rhs.startsWith "@" && calls (rhs.drop 1) "import"
+  let rhs := skip ((afterWord args).drop 1)
+  assignment args && rhs.startsWith "@import(\"std\")"
+
+private def goImport (s : String.Slice) : Bool :=
+  let path := (s.drop 1).takeWhile (· != '"')
+  !path.isEmpty && (s.drop (1 + path.toString.length)).startsWith "\""
+
+private def mainIO (s : String.Slice) : Bool :=
+  let ty := skip (s.drop 2)
+  let arg := skip (ty.drop 2)
+  s.startsWith "::" && ty.startsWith "IO" && arg.startsWith "(" &&
+    (skip (arg.drop 1)).startsWith ")"
+
+private def dotted (c : Char) : Bool := nameChar c || c == '.'
 
 private def codeHint (s : String.Slice) : Hint :=
   let tail := s.dropWhile nameChar
-  let args := tail.trimAsciiStart
-  let spaced := tail.startsWith Char.isWhitespace
-  if s.startsWith nameStart && ((s.dropWhile (fun c => nameChar c || c == '.')).trimAsciiStart.startsWith "<-") then statement "r"
+  let args := skip tail
+  let spaced := tail.startsWith RunKit.Types.textSpace
+  if s.startsWith nameStart && (skip (s.dropWhile dotted)).startsWith "<-" then hint "r"
   else match word s with
   | "print" =>
-    if args.startsWith "(" then statement "lua"
-    else hintIf spaced (statement "perl")
+    if args.startsWith "(" then hint "lua"
+    else whenTrue spaced "perl"
   | "println" =>
-    if args.startsWith "(" then statement "julia"
-    else hintIf spaced (statement "groovy")
+    if tail.startsWith "(" then hint "julia"
+    else whenTrue spaced "groovy"
   | "echo" =>
-    if quoted args && spaced then statement "php"
-    else hintIf spaced (statement "bash")
-  | "export" | "read" => hintIf spaced (statement "bash")
-  | "puts" => hintIf spaced (statement "ruby")
-  | "require" => if args.startsWith "(" then statement "r" else hintIf (spaced && quoted args) (contextHint "ruby")
-  | "say" => hintIf spaced (statement "perl")
+    if quoted args && spaced then hint "php"
+    else whenTrue spaced "bash"
+  | "export" | "read" => whenTrue spaced "bash"
+  | "puts" => whenTrue spaced "ruby"
+  | "require" => if tail.startsWith "(" then hint "r" else whenTrue (spaced && quoted args) "ruby"
+  | "say" => whenTrue spaced "perl"
   | "use" =>
-    if (args.dropWhile nameChar).startsWith "::" then signature "rust"
-    else if ["strict", "warnings", "feature"].contains (word args) then contextHint "perl"
-    else hintIf (args.startsWith Char.isUpper) (statement "elixir")
-  | "my" | "our" => hintIf (spaced && args.startsWith "$") (statement "perl")
-  | "console" =>
-    hintIf (s.startsWith "console.log") (signature "javascript")
-  | "function" => if callHead args then contextHint "javascript" else hintIf (args.startsWith nameStart) (statement "lua")
-  | "local" => hintIf (word args == "function") (statement "lua")
-  | "module" => hintIf spaced (statement "ruby")
-  | "sub" => hintIf (spaced && args.startsWith nameStart) (statement "perl")
-  | "var" => hintIf (spaced && (afterWord args).startsWith ":") (statement "nim")
-  | "struct" => if (afterWord args).startsWith "{" then statement "swift" else hintIf spaced (statement "julia")
-  | "record" | "macro" | "enum" => hintIf spaced (statement "crystal")
-  | "alias" => hintIf spaced (statement "elixir")
-  | "data" => hintIf (assignment args) (statement "haskell")
+    if (args.dropWhile nameChar).startsWith "::" then hint "rust"
+    else if ["strict", "warnings", "feature"].contains (word args) then hint "perl"
+    else whenTrue (args.startsWith Char.isUpper) "elixir"
+  | "my" | "our" => whenTrue (spaced && args.startsWith "$") "perl"
+  | "console" => whenTrue (tail.startsWith ".log") "javascript"
+  | "function" => if callHead args then hint "javascript" else whenTrue (args.startsWith nameStart) "lua"
+  | "local" => whenTrue (word args == "function") "lua"
+  | "module" => whenTrue spaced "ruby"
+  | "sub" => whenTrue (spaced && args.startsWith nameStart) "perl"
+  | "var" => whenTrue (spaced && (afterWord args).startsWith ":") "nim"
+  | "struct" => if (afterWord args).startsWith "{" then hint "swift" else whenTrue spaced "julia"
+  | "record" | "macro" | "enum" => whenTrue spaced "crystal"
+  | "alias" => whenTrue (args.startsWith Char.isUpper) "elixir"
+  | "data" => whenTrue (assignment args) "haskell"
   | "import" =>
-    if spaced && args.startsWith "\"" then signature "go"
-    else if spaced && quoted args then contextHint "javascript"
-    else if spaced && (args.startsWith nameStart || args.startsWith ".") then contextHint "python"
-    else hintIf spaced (statement "kotlin")
+    if !spaced then noHint
+    else if args.startsWith "\"" && goImport args then hint "go"
+    else if quoted args then hint "javascript"
+    else if args.startsWith "{" then hint "typescript"
+    else if args.startsWith dotted then hint "python"
+    else hint "kotlin"
   | "from" =>
-    let next := (args.dropWhile nonspace).trimAsciiStart
-    hintIf (word next == "import") (contextHint "python")
-  | "class" => hintIf (args.startsWith nameStart) (signature "python")
+    let next := skip (args.dropWhile nonspace)
+    whenTrue (word next == "import") "python"
+  | "class" => whenTrue (args.startsWith nameStart) "python"
   | "def" =>
-    if assignment args then signature "groovy"
-    else if callHead args then signature "python"
-    else hintIf ((afterWord args).startsWith ":") (statement "crystal")
-  | "interface" => hintIf (args.startsWith nameStart) (signature "typescript")
-  | "type" => if assignment args then signature "typescript" else hintIf spaced (statement "haskell")
-  | "let" => hintIf (assignment args) (statement "haskell")
-  | "main" => hintIf (args.startsWith "=" || (args.startsWith "::" && args.contains "IO")) (signature "haskell")
+    if assignment args then hint "groovy"
+    else if callHead args then hint "python"
+    else whenTrue ((afterWord args).startsWith ":") "crystal"
+  | "interface" => whenTrue (args.startsWith nameStart) "typescript"
+  | "type" => if assignment args then hint "typescript" else whenTrue spaced "haskell"
+  | "val" => whenTrue (assignment args) "kotlin"
+  | "let" => whenTrue (assignment args) "haskell"
+  | "main" => whenTrue (args.startsWith "=" || mainIO args) "haskell"
   | "package" =>
-    if word args == "main" then signature "go"
-    else if args.contains ";" then signature "java" else hintIf spaced (statement "groovy")
-  | "func" => hintIf (calls args "main") (signature "go")
-  | "fn" => hintIf (calls args "main") (signature "rust")
-  | "int" => hintIf (calls args "main") (signature "cpp")
-  | "std" => hintIf (args.startsWith "::") (signature "cpp")
+    if args.startsWith "main" then hint "go"
+    else if (args.dropWhile dotted).startsWith ";" then hint "java" else whenTrue spaced "groovy"
+  | "func" => whenTrue (calls args "main") "go"
+  | "fn" => whenTrue (calls args "main") "rust"
+  | "int" => whenTrue (calls args "main") "cpp"
+  | "std" => whenTrue (tail.startsWith "::") "cpp"
   | "using" => if spaced then usingHint args else noHint
-  | "public" =>
-    hintIf (word args == "class") (signature "java")
-  | "fun" => hintIf (calls args "main") (signature "kotlin")
-  | "cat" | "library" => hintIf (args.startsWith "(") (statement "r")
-  | "IO" => hintIf (args.startsWith "." && ["puts", "inspect"].contains (word (args.drop 1))) (signature "elixir")
-  | "defmodule" => hintIf (args.startsWith nameStart) (signature "elixir")
-  | "proc" => hintIf (callHead args) (signature "nim")
-  | "void" => hintIf (calls args "main") (signature "dart")
-  | "const" => hintIf (zigImport args) (signature "zig")
-  | "pub" => hintIf (word args == "fn" && calls (afterWord args) "main") (signature "zig")
+  | "namespace" => whenTrue (args.startsWith dotted && (skip (args.dropWhile dotted)).startsWith "{") "csharp"
+  | "public" => whenTrue (word args == "class") "java"
+  | "fun" => whenTrue (calls args "main") "kotlin"
+  | "cat" | "library" => whenTrue (tail.startsWith "(") "r"
+  | "IO" => whenTrue (tail.startsWith "." && ["puts", "inspect"].contains (word (tail.drop 1))) "elixir"
+  | "defmodule" => whenTrue (args.startsWith nameStart) "elixir"
+  | "proc" => whenTrue (callHead args) "nim"
+  | "void" => whenTrue (calls args "main") "dart"
+  | "const" => whenTrue (zigImport args) "zig"
+  | "pub" => whenTrue (word args == "fn" && calls (afterWord args) "main") "zig"
   | _ => noHint
 
 private def lineHint (s : String.Slice) : Hint :=
   if s.startsWith "#!" then shebang s
-  else if s.startsWith "#include " && (s.drop 8).trimAsciiStart.startsWith "<" then signature "cpp"
-  else if s.startsWith "#" then hashComment
-  else if s.startsWith "<?php" then signature "php"
+  else if s.startsWith "#include" && (s.drop 8).startsWith RunKit.Types.textSpace &&
+          (skip (s.drop 8)).startsWith "<" then hint "cpp"
+  else if s.startsWith "#" then hint "r"
+  else if s.startsWith "<?php" then hint "php"
   else codeHint s
 
-/-- Match line starts after leading whitespace on the complete source is skipped. Don't search
-    inside string literals or restart the matcher after a semicolon. -/
-def detect (text : String) : String :=
-  let lines := (text.dropWhile RunKit.Types.textSpace).toString.splitOn "\n"
-  let best := lines.zip (lines.drop 1 ++ [""])
-  let (_, out) := best.foldr (fun (raw, next) (n, acc) =>
-    let s := raw.toSlice
-    -- Whitespace after a keyword can span a line separator.
-    let h := if n > 0 && word s == raw.trimAsciiEnd.toString then
-               lineHint ((raw ++ " " ++ next.trimAsciiStart.toString).toSlice)
-             else lineHint s
-    (n+1, if h.rank > acc.rank then h else acc)) (0, noHint)
-  out.lang
+/-- Match at line starts, skipping initial whitespace only on the entire input.
+    Keep the suffix instead of isolated lines because whitespace within a match
+    can span line breaks (e.g. `int main\n(`). -/
+def detectHint (text : String) : Option String := Id.run do
+  let mut rest := text.dropWhile RunKit.Types.textSpace
+  let mut best := noHint
+  for _ in [:text.utf8ByteSize] do
+    if rest.isEmpty then break
+    let candidate := lineHint rest
+    if candidate.rank > best.rank then best := candidate
+    rest := (rest.dropWhile (· != '\n')).drop 1
+  return if best.rank > 0 then some best.lang else none
+
+def detect (text : String) : String := (detectHint text).getD "python"
 
 end RunKit.Detect

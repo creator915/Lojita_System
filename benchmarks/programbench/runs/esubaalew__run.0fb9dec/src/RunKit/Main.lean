@@ -22,6 +22,8 @@ private def invocation : Round Action := do
     let possible := parse (fun name => name == s)
     if let .run {source := .file f, ..} := possible then
       if ← existsPath f then return possible
+  if let .message code _ _ := act then
+    if ← useColor (if code == 0 then 1 else 2) then return RunKit.Cli.style act
   return act
 
 private def runRequest (req : RunKit.Types.Request) :=
@@ -29,11 +31,8 @@ private def runRequest (req : RunKit.Types.Request) :=
     let dirs ← searchPath
     let tty ← match req.source with | .stdin => isTerminal | _ => pure false
     return (dirs, tty))).bind fun (dirs, tty) =>
-    route <| if tty then
-      let startNative := fun p => RunKit.Runner.drive dirs 0 "" p
-      let evalLine := fun l s => RunKit.Runner.execute dirs l (.code s) {text := s}
-      let detect := if req.noDetect then fun _ => "python" else RunKit.Detect.detect
-      .inr (RunKit.Repl.repl req.lang RunKit.Detect.canonical detect startNative evalLine)
+    route <| if tty && !req.forceStdin then
+      .inr (RunKit.Repl.repl dirs req.lang req.noDetect)
     else .inl (RunKit.Runner.request dirs req RunKit.Detect.detect RunKit.Detect.extensionLang)
 
 def app :=

@@ -24,8 +24,8 @@ def drive (dirs : List String) (dir : Fd) (input : String) (p : Plan) :=
 
 def staged (dirs : List String) (ctx : Context) :=
   (RunKit.Scratch.create ctx.lang).bind fun t? => route <| match t? with
-    | none => .inl (message 1 "" "Error: could not create a temporary directory\n")
-    | some t =>
+    | .error msg => .inl (message 1 "" msg)
+    | .ok t =>
       let p := plan {ctx with tempDir := t.path}
       .inr <| ((RunKit.Scratch.stage t p.files).bind fun ready =>
         route <| if ready then .inr (drive dirs t.fd ctx.text p)
@@ -34,10 +34,12 @@ def staged (dirs : List String) (ctx : Context) :=
 
 def execute (dirs : List String) (lang : String) (src : Source) (data : RunKit.Input.Payload) :=
   let ctx : Context := {lang, source := src, text := data.text, fileData := data.fileData, fileIssue := data.fileIssue, tempDir := ""}
-  route <| if compiled lang then .inr (staged dirs ctx) else
-    let p := plan ctx
-    if p.files.isEmpty then .inl (drive dirs 0 data.text p)
-    else .inr (staged dirs ctx)
+  let p := plan ctx
+  let build := ["c","cpp","java","kotlin","rust"].contains lang
+  let checkFirst := if lang == "csharp" then findProgram dirs ["dotnet"] else pure (some "")
+  (liftR checkFirst).bind fun tool =>
+    route <| if (build || !p.files.isEmpty) && tool.isSome then .inr (staged dirs ctx)
+      else .inl (drive dirs 0 data.text p)
 
 def request (dirs : List String) (req : RunKit.Types.Request)
     (detect : String → String) (byPath : String → Option String) :=
@@ -47,7 +49,9 @@ def request (dirs : List String) (req : RunKit.Types.Request)
         match req.source with
         | .file path => some ((byPath path).getD "python")
         | _ => none
-  let copy := fixed.any (fun lang => ["c", "cpp", "java", "kotlin", "csharp", "nim", "zig"].contains lang)
+  let copy := fixed.any fun lang =>
+    ["c", "cpp", "java", "kotlin", "csharp"].contains lang ||
+    (["nim", "zig"].contains lang && !RunKit.Compiled.nativeExtension req.source ("." ++ lang))
   (RunKit.Input.get req.source copy).bind fun d => route <| match d with
     | .error e => .inl (message 1 "" e)
     | .ok payload =>

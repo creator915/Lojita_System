@@ -12,6 +12,7 @@ structure Request where
   lang : Option String := none
   source : Source := .stdin
   noDetect : Bool := false
+  forceStdin : Bool := false
   deriving Repr, Inhabited
 
 inductive Action where
@@ -35,6 +36,7 @@ structure Cmd where
   missing : String := "Error: No such file or directory (os error 2)\n"
   /-- Optional explicit working directory; normally inherit the user's cwd. -/
   cwd : Option String := none
+  env : List (String × String) := []
   deriving Repr, Inhabited
 
 inductive FileIssue where

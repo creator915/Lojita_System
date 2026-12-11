@@ -18,7 +18,7 @@ def stdinData :=
     match r with
     | .ok bs => match String.fromUTF8? bs.toByteArray with
       | some s => Except.ok ({text := s} : Payload)
-      | none => .error "Error: stream did not contain valid UTF-8\n"
+      | none => .error "Error: failed to materialize execution payload\n\nCaused by:\n    stream did not contain valid UTF-8\n"
     | _ => .error "Error: failed to read standard input\n"
 
 def fileData (path : String) :=

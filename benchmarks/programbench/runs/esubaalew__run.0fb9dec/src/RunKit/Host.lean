@@ -67,4 +67,15 @@ def isTerminal : Round Bool := do
   let r ← FreeSys.call (PolyOp.getAttr (.isatty 0)).toSys hTty
   return match r with | .ok b => b | _ => false
 
+def useColor (fd : Fd) : Round Bool := do
+  let env : Ret (List (Bytes × Bytes)) ← FreeSys.call (PolyOp.getAttr .environ).toSys hEnv
+  if let .ok vars := env then
+    let get := fun k => ((vars.lookup (bytes k)).map asText).getD ""
+    if get "NO_COLOR" != "" then return false
+    let force := get "CLICOLOR_FORCE"
+    if force != "" && force != "0" then return true
+    if get "TERM" == "dumb" || get "CLICOLOR" == "0" then return false
+  let r ← FreeSys.call (PolyOp.getAttr (.isatty fd)).toSys hTty
+  return match r with | .ok b => b | _ => false
+
 end RunKit.Host

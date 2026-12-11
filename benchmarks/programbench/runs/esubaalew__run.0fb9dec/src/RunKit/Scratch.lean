@@ -63,8 +63,8 @@ structure Temp where
 
 private inductive CreateState where
   | start
-  | sample (parent : Fd) (chars : List Char)
-  | make (parent : Fd) (base : String) (name : Part)
+  | sample (root : String) (chars : List Char)
+  | make (parent : Fd) (root base : String) (name : Part)
   | pin (parent : Fd) (base : String) (name : Part)
 
 -- 248 = 4 * 62: rejection, rather than reduction mod 62 of every octet.
@@ -73,16 +73,16 @@ private def digit? (b : UInt8) : Option Char :=
     let i := b.toNat % 62
     some (Char.ofNat (if i < 26 then 97+i else if i < 52 then 65+(i-26) else 48+(i-52)))
 
-private def failCreate (parent : Fd) : Sys (CreateState ⊕ Option Temp) := do
+private def failCreate (parent : Fd) : Sys (CreateState ⊕ Except String Temp) := do
   let _ ← closeFd parent
-  return .inr none
+  return .inr (.error "Error: could not create a temporary directory\n")
 
-private def abortDir (parent : Fd) (name : Part) : Sys (CreateState ⊕ Option Temp) := do
+private def abortDir (parent : Fd) (name : Part) : Sys (CreateState ⊕ Except String Temp) := do
   let _ ← unlink parent name true
   failCreate parent
 
 private def pinCreated (parent : Fd) (base : String) (name : Part) :
-    Sys (CreateState ⊕ Option Temp) := do
+    Sys (CreateState ⊕ Except String Temp) := do
   match ← openDir parent name with
   | .err .EINTR => return .inl (.pin parent base name)
   | .ok fd =>
@@ -91,42 +91,77 @@ private def pinCreated (parent : Fd) (base : String) (name : Part) :
     let mode ← FreeSys.call (PolyOp.setAttr (.chmod (.fd fd) 0o700)).toSys hFs
     match st, mode with
     | .ok s, .ok () =>
-      return .inr (some ⟨"/tmp/" ++ base, fd, ⟨parent, name, s.dev, s.ino⟩⟩)
+      return .inr (.ok ⟨base, fd, ⟨parent, name, s.dev, s.ino⟩⟩)
     | _, _ =>
       let _ ← closeFd fd
       abortDir parent name
   | _ => abortDir parent name
 
-/-- Use the caller's canonical language tag to create a fresh private directory; an existing name of any kind forces a
-    fresh random draw. Short entropy reads are accumulated, never padded. -/
-def create (lang : String) : PosixMachine CoreCaps CreateState (Option Temp) :=
+private def hEnv : .envCap ∈ CoreCaps := .tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _)))))
+
+private def joinPath (dir name : String) : String :=
+  if dir.isEmpty || dir.endsWith "/" then dir ++ name else dir ++ "/" ++ name
+
+-- Materialize an absolute path before starting any interpreter with a changed cwd.
+private def rootDir : Sys String := do
+  let .ok vars ← (FreeSys.call (PolyOp.getAttr .environ).toSys hEnv :
+                  Sys (Ret (List (Bytes × Bytes)))) | return "/tmp"
+  let some (_, raw) := vars.find? (fun e => e.1 == bytes "TMPDIR") | return "/tmp"
+  let some dir := String.fromUTF8? raw.toByteArray | return "/tmp"
+  if dir.startsWith "/" then return dir
+  let .ok cwd ← (FreeSys.call (PolyOp.getAttr .cwd).toSys hFs : Sys (Ret Bytes)) | return dir
+  return joinPath ((String.fromUTF8? cwd.toByteArray).getD ".") dir
+
+private def createError (label path : String) (e : Errno) : String :=
+  let desc := match e with
+    | .EROFS => "Read-only file system (os error 30)"
+    | other => RunKit.Types.FileIssue.reason true (.syscall other)
+  "Error: failed to create temporary directory for " ++ label ++
+    "\n\nCaused by:\n    " ++ desc ++ " at path \"" ++ path ++ "\"\n"
+
+/-- Create a fresh private directory with an alphanumeric random suffix.
+    On collision, resample; keep the parent fd pinned for all subsequent operations. -/
+def createNamed (stem label : String) : PosixMachine CoreCaps CreateState (Except String Temp) :=
+  let unknown := Sum.inr (Except.error "Error: could not create a temporary directory\n")
   ⟨.start, fun
     | .start => do
-      if !single (bytes lang) then return .inr none
-      match ← FreeSys.call (PolyOp.acquire (.openFile none (bytes "/tmp") dflags 0)).toSys hFs with
-      | .ok parent => return .inl (.sample parent [])
-      | .err .EINTR => return .inl .start
-      | _ => return .inr none
-    | .sample parent chars => do
+      if !single (bytes stem) then return unknown
+      return .inl (.sample (← rootDir) [])
+    | .sample root chars => do
       let need := 6 - chars.length
       match ← FreeSys.call (PolyOp.observe (.entropy need)).toSys hClock with
-      | .err .EINTR => return .inl (.sample parent chars)
+      | .err .EINTR => return .inl (.sample root chars)
       | .ok bs =>
-        if bs.size == 0 || bs.size > need then failCreate parent else
-          let s := chars ++ bs.data.toList.filterMap digit?
-          if s.length < 6 then return .inl (.sample parent s)
-          let base := "run-" ++ lang ++ String.ofList s
-          match part? (bytes base) with
-          | some p => return .inl (.make parent base p)
-          | none => failCreate parent
-      | _ => failCreate parent
-    | .make parent base name => do
+        if bs.size == 0 || bs.size > need then return unknown
+        let s := chars ++ bs.data.toList.filterMap digit?
+        if s.length < 6 then return .inl (.sample root s)
+        let base := stem ++ String.ofList s
+        let some name := part? (bytes base) | return unknown
+        let path := joinPath root base
+        match ← FreeSys.call (PolyOp.acquire (.openFile none (bytes root)
+            { directory := true, cloexec := true } 0)).toSys hFs with
+        | .ok parent => return .inl (.make parent root path name)
+        | .err .EINTR => return .inl .start
+        | .err e => return .inr (.error (createError label path e))
+        | _ => return unknown
+      | _ => return unknown
+    | .make parent root path name => do
       match ← mkdir parent name with
-      | .ok () => return .inl (.pin parent base name)
-      | .err .EEXIST => return .inl (.sample parent [])
-      | .err .EINTR => return .inl (.make parent base name)
+      | .ok () => return .inl (.pin parent path name)
+      | .err .EINTR => return .inl (.make parent root path name)
+      | .err .EEXIST =>
+        let _ ← closeFd parent
+        return .inl (.sample root [])
+      | .err e =>
+        let _ ← closeFd parent
+        return .inr (.error (createError label path e))
       | _ => failCreate parent
-    | .pin parent base name => pinCreated parent base name⟩
+    | .pin parent path name => pinCreated parent path name⟩
+
+def create (lang : String) :=
+  let label := if ["c","cpp","rust","java","kotlin"].contains lang then lang ++ " build"
+    else (if ["go","lua","php"].contains lang then lang else lang.capitalize) ++ " source"
+  createNamed ("run-" ++ lang) label
 
 private abbrev FileList := List (List Part × Bytes)
 
@@ -294,7 +329,7 @@ private def finishDir (dir : Frame) (up : Parents) : Sys (RemoveState ⊕ Unit) 
 /-- Consume the handle and remove its quiescent tree in postorder. Snapshot
     names to EOF before mutating a directory (deletion can change directory
     offsets). Every child operation is relative to its pinned parent, including
-    the final rmdir under /tmp. On a permanent OS error, continue best-effort
+    the final rmdir under the temporary root. On a permanent OS error, continue best-effort
     with remaining entries and unwind all owned fds; never retry close by number. -/
 def remove (t : Temp) : PosixMachine CoreCaps RemoveState Unit :=
   ⟨.start, fun

@@ -1,9 +1,9 @@
 Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
-Fetching 12 files:   0%|          | 0/12 [00:00<?, ?it/s][AFetching 12 files: 100%|██████████| 12/12 [00:00<00:00, 2867.08it/s]
-Evaluating: 100%|███████████████████████████████████████████████████| 1/1 [23:39<00:00, 1419.04s/it]                                                                                                    
+Fetching 12 files:   0%|          | 0/12 [00:00<?, ?it/s][AFetching 12 files: 100%|██████████| 12/12 [00:00<00:00, 2712.42it/s]
+Evaluating: 100%|████████████████████████████████████████████████████| 1/1 [07:41<00:00, 461.67s/it]                                                                                                    
              Evaluation Summary             
  Instance                Score  Comment     
- esubaalew__run.0fb9dec     88  1212 tests  
- Average                    88  1 instances 
+ esubaalew__run.0fb9dec     97  1212 tests  
+ Average                    97  1 instances 
 Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
 solved task.

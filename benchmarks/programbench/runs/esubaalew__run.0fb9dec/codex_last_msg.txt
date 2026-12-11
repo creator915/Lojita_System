@@ -1,9 +1,8 @@
-Implemented and verified the pure Lean 4 runner. The sealed static ELF is staged at `.node/testbed/executable`.
+Repaired and verified the pure Lean 4 implementation. The executable is sealed at `.node/testbed/executable`.
 
-The final 198-case differential suite had 189 exact matches on stdout, stderr, and exit status. The other 9 matched after normalizing generated temporary names.
+**Final differential results: 373/373 matched**, covering all 25 languages, CLI behavior, execution modes, error handling, and interactive REPL sessions. Comparisons normalized randomized temporary paths and elapsed times.
 
-A PTY test confirmed that the Python REPL preserves state across commands. Exact interactive prompt parity remains unverified because the oracle has no TTY. For unavailable toolchains, testing covered missing-runtime diagnostics rather than successful execution.
-
+```text
 LOJITA_RESULT_BEGIN
 STATUS=OK
 ROLE=solve
@@ -11,14 +10,18 @@ NODE_ROLE=root_meta
 FILE=src/RunKit/Main.lean
 WITNESS=RunKit.Main.app
 DEP=src/RunKit/Types.lean
-DEP=src/RunKit/Host.lean
-DEP=src/RunKit/Process.lean
-DEP=src/RunKit/Input.lean
 DEP=src/RunKit/Cli.lean
 DEP=src/RunKit/Detect.lean
+DEP=src/RunKit/Host.lean
+DEP=src/RunKit/Process.lean
+DEP=src/RunKit/Scratch.lean
+DEP=src/RunKit/Input.lean
 DEP=src/RunKit/Scripts.lean
 DEP=src/RunKit/Compiled.lean
-DEP=src/RunKit/Scratch.lean
 DEP=src/RunKit/Runner.lean
+DEP=src/RunKit/Editor.lean
+DEP=src/RunKit/Capture.lean
+DEP=src/RunKit/Sessions.lean
 DEP=src/RunKit/Repl.lean
 LOJITA_RESULT_END
+```
