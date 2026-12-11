@@ -1,0 +1,12 @@
+Revised and verified `src/Xq/Format.lean`. All 64 formatter-level comparisons and the regression checks passed. `formatXmlPrefix` retains its signature. Malformed XML processing instructions return code 2 with partial stdout and the stable diagnostic line, without fabricating a runtime trace.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Xq/Format.lean
+DEP=src/Xq/Types.lean
+WITNESS=Xq.Format.formatXml
+LOJITA_RESULT_END
+```

@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 13 files:   0%|          | 0/13 [00:00<?, ?it/s][AFetching 13 files: 100%|██████████| 13/13 [00:00<00:00, 2805.12it/s]
+Evaluating: 100%|█████████████████████████████████████████████████████| 1/1 [01:07<00:00, 67.75s/it]                                                                                                    
+              Evaluation Summary               
+ Instance                   Score  Comment     
+ sibprogrammer__xq.b89f681     96  792 tests   
+ Average                       96  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

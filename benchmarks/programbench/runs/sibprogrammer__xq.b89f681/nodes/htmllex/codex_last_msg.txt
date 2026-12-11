@@ -1,0 +1,10 @@
+Implemented and verified `Xq.HtmlLex.lex`. All 26 token-stream tests passed, including the supplied examples. The complete verified source was sent in 11 checkpoint chunks.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Xq/HtmlLex.lean
+WITNESS=Xq.HtmlLex.lex
+DEP=src/Xq/Types.lean
+LOJITA_RESULT_END

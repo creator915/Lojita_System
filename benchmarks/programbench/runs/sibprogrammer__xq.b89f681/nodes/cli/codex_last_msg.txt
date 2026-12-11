@@ -1,0 +1,13 @@
+Updated `Xq.Cli.parse` to support all four shell scripts and both completion request modes. It now checks indent before in-place arity and leaves attribute validation to the caller after file open.
+
+Verified against the `Xq.CompletionData` stub: all 76 checks passed, including all 31 supplied cases. Also proved that every argument following an initial `--` remains positional. Reported the milestone without sending source.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Xq/Cli.lean
+DEP=src/Xq/Types.lean
+DEP=src/Xq/CompletionData.lean
+WITNESS=Xq.Cli.parse
+LOJITA_RESULT_END

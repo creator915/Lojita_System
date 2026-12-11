@@ -1,0 +1,21 @@
+Verified `Xq.XPath.run`: all 86 new oracle cases and all 195 regression cases passed. Node-mode results were checked at the formatter callback boundary.
+
+New dependencies are `Xq.XCase`, `Xq.XRegex`, and the parent’s unchanged `Xq.CssPattern`.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Xq/XPath.lean
+WITNESS=Xq.XPath.run
+DEP=src/Xq/Types.lean
+DEP=src/Xq/XNav.lean
+DEP=src/Xq/XParse.lean
+DEP=src/Xq/XNum.lean
+DEP=src/Xq/XCase.lean
+DEP=src/Xq/CssPattern.lean
+DEP=src/Xq/XRegex.lean
+DEP=src/Xq/XValue.lean
+LOJITA_RESULT_END
+```

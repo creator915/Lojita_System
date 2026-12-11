@@ -1,0 +1,17 @@
+Updated `Xq.CssDom` and `Xq.Css` to repair misnested formatting elements, handle pre-root CDATA as a bogus comment, and distinguish standalone raw-text and void fragments from nested elements. No new dependencies.
+
+All 15 supplied DOM/text fixtures passed in closed evaluation, alongside 7 rendering checks and 10 formatting-repair cases. The integrated lexer and formatter were not run here.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Xq/Css.lean
+WITNESS=Xq.Css.run
+DEP=src/Xq/Types.lean
+DEP=src/Xq/CssDom.lean
+DEP=src/Xq/CssPattern.lean
+DEP=src/Xq/CssLex.lean
+DEP=src/Xq/CssMatch.lean
+DEP=src/Xq/CssQuery.lean
+LOJITA_RESULT_END

@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **52**
+- Completed records: **53**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -56,3 +56,4 @@
 | `pls-rs__pls.4e1ae50` | T2 | DONE | 89.8% (318/354) | 2454s / 48s |  |
 | `lh3__seqtk.94e7070` | T2 | DONE | 100.0% (440/440) | 2038s / 25s |  |
 | `boyter__scc.515f91c` | T2 | DONE | 86.3% (411/476) | 2974s / 156s |  |
+| `sibprogrammer__xq.b89f681` | T2 | DONE | 95.5% (840/879) | 4811s / 69s |  |

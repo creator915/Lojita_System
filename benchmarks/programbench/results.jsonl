@@ -50,3 +50,4 @@
 {"iid":"pls-rs__pls.4e1ae50","tier":2,"status":"DONE","score_pct":"89.8","passed":318,"total":354,"solve_sec":2454,"eval_sec":48,"error_code":"","note":"main=Pls.Main mods=15"}
 {"iid":"lh3__seqtk.94e7070","tier":2,"status":"DONE","score_pct":"100.0","passed":440,"total":440,"solve_sec":2038,"eval_sec":25,"error_code":"","note":"main=Stk.Main mods=11"}
 {"iid":"boyter__scc.515f91c","tier":2,"status":"DONE","score_pct":"86.3","passed":411,"total":476,"solve_sec":2974,"eval_sec":156,"error_code":"","note":"main=Scc.Main mods=28"}
+{"iid":"sibprogrammer__xq.b89f681","tier":2,"status":"DONE","score_pct":"95.5","passed":840,"total":879,"solve_sec":4811,"eval_sec":69,"error_code":"","note":"main=Xq.Main mods=31"}

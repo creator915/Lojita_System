@@ -1,0 +1,12 @@
+Implemented and kernel-verified `Xq.Json.run` and `Xq.Json.fromJson`. Closed tests matched the supplied conversion samples. All seven source chunks and the summary were delivered by checkpoint.
+
+Dispatch selectors before `-j` conversion. `--depth` affects XML conversion only. The supplied probes did not confirm non-string ANSI colors or malformed-JSON error prefixes.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Xq/Json.lean
+WITNESS=Xq.Json.run
+DEP=src/Xq/Types.lean
+LOJITA_RESULT_END
