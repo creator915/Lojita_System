@@ -118,7 +118,7 @@ private def cleanModelCatalogBytes (raw : Bytes) : Bytes :=
 
 private def effectiveModel (env : List (Bytes × Bytes)) : Bytes :=
   let raw := trimBytes (envGet env "LOJITA_MODEL")
-  if raw.isEmpty then utf8Bytes "gpt-6.2-astra" else raw
+  if raw.isEmpty then utf8Bytes "gpt-6.3-astra" else raw
 
 private def effectiveReasoningEffort (env : List (Bytes × Bytes)) : Bytes :=
   let raw := lowerAsciiBytes (trimBytes (envGet env "LOJITA_REASONING_EFFORT"))
