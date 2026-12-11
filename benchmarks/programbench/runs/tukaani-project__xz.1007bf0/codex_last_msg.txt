@@ -1,0 +1,25 @@
+Built and verified `Xz.Main.app` in pure Lean 4. The sealed static ELF is staged at `.node/testbed/executable`. The final 28-case regression suite matched the oracle.
+
+Two limits remain: the implementation buffers each input and processes blocks sequentially, and compression is not always byte-identical to the reference. One custom LZMA configuration produced different bytes that the reference decoded correctly.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Xz/Main.lean
+WITNESS=
+DEP=src/Xz/Types.lean
+DEP=src/Xz/Encode.lean
+DEP=src/Xz/Decode.lean
+DEP=src/Xz/Filters.lean
+DEP=src/Xz/Frame.lean
+DEP=src/Xz/Codecs.lean
+DEP=src/Xz/Unpack.lean
+DEP=src/Xz/Args.lean
+DEP=src/Xz/Display.lean
+DEP=src/Xz/Rules.lean
+DEP=src/Xz/Listing.lean
+DEP=src/Xz/Runtime.lean
+LOJITA_RESULT_END
+```

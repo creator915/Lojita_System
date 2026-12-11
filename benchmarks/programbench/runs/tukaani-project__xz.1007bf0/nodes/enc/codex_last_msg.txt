@@ -1,0 +1,14 @@
+All five supplied preset‑6 LZMA1 payloads now match byte for byte. Three differences came from choosing a short repeat for the final byte; the other two came from equal-price parser decisions.
+
+`src/Xz/Encode.lean` now applies `mf`, `depth`, `mode`, `nice`, and preset overrides from the last filter, with separate searches for all five [documented match finders](https://tukaani.org/xz/man/xz.1.html). Existing `lzma1 c input` and `lzma2 c input` calls are unchanged. For a selected block chain, use `lzma1WithFilters c fs input` or `lzma2WithFilters c fs input`.
+
+Verification and checkpointing succeeded. Lean proved that `dictSize = 0` encodes identically to the explicit preset dictionary for both codecs on every input. All 20 preset checks passed, the saved LZMA2 probe was unchanged, and an independent decoder round-tripped 47 additional streams. These checks do not establish byte identity with liblzma on untested inputs.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Solution.lean
+WITNESS=Solution.witness
+DEP=src/Xz/Encode.lean
+LOJITA_RESULT_END

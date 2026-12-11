@@ -1,0 +1,16 @@
+Verified `src/Xz/Args.lean` against the supplied canonical `Xz.Types`. The entry point is `Xz.Args.parseArgs : List String → Except String Xz.Types.Config`, also available as `Xz.Args.parse`. All **91 closed checks passed**, including the supplied oracle cases. The final checkpoint was accepted.
+
+Integration notes:
+
+- Pass argv **without** the program name. `Config.files` contains only explicit operands; the parser does not insert `"-"` for implicit stdin.
+- Write `.error` text verbatim to stderr. It already includes prefixes and newlines. `-qq --delta` returns `.error ""`: the invalid chain produces no diagnostic.
+- For real `--files` or `--files0` input, use `Xz.Args.plan argv ramBytes`. Open the requested source before resuming, so a missing `x` takes precedence over a later duplicate option. `parseArgs` assumes list sources are available. Supplying physical RAM also avoids the 128 MiB fallback for percentage limits.
+- `blockList` entries are `(chainId, sizeBytes)`; a zero size denotes the remainder. `--no-sparse`, `--no-sync`, and `--flush-timeout` are recognized but have no fields in the canonical `Config`.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Xz/Args.lean
+WITNESS=Xz.Args.parseArgs
+LOJITA_RESULT_END
