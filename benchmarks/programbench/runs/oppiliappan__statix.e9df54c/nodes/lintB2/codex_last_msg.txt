@@ -1,0 +1,10 @@
+Implemented all nine requested lints in `src/Statix/BindLint.lean`. The module passed kernel verification. Across 34 oracle fixtures, report titles, label positions, and messages matched; all isolated single edits tested also matched.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Statix/BindLint.lean
+WITNESS=Statix.BindLint.inspect
+DEP=src/Statix/Types.lean
+LOJITA_RESULT_END

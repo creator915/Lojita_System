@@ -1,0 +1,22 @@
+Implemented Statix 0.5.8 in pure Lean 4, including all 17 lints, diagnostics, fixes, configuration, and file traversal. The kernel-verified static executable and its seal are staged at `.node/testbed/executable` and `.node/testbed/executable.seal`.
+
+The final build matched the reference in all 99 end-to-end regression cases. Diagnostic ordering across multiple files can differ because the reference’s order varies between runs.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Statix/Main.lean
+WITNESS=
+DEP=src/Statix/Types.lean
+DEP=src/Statix/Files.lean
+DEP=src/Statix/Engine.lean
+DEP=src/Statix/Runner.lean
+DEP=src/Statix/Lexer.lean
+DEP=src/Statix/Parser.lean
+DEP=src/Statix/ExprLint.lean
+DEP=src/Statix/BindLint.lean
+DEP=src/Statix/Cli.lean
+DEP=src/Statix/Config.lean
+DEP=src/Statix/Render.lean
+LOJITA_RESULT_END

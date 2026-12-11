@@ -1,0 +1,10 @@
+Implemented and verified `Statix.Cli.parse` in `src/Statix/Cli.lean`. All 405 non-TTY oracle comparisons passed. Separate checks confirmed that an omitted `single` target stays `""` and positions use `line,col` text.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Statix/Cli.lean
+WITNESS=Statix.Cli.parse
+DEP=src/Statix/Types.lean
+LOJITA_RESULT_END

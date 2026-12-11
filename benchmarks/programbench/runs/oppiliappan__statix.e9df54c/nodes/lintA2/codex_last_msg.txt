@@ -1,0 +1,10 @@
+Implemented all eight requested lint rules in `src/Statix/ExprLint.lean`. The module verified successfully, and 51 oracle-derived fixtures passed, covering diagnostic text, spans, edits, and report ordering. W17 reports deprecated calls without offering a fix, matching the oracle.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Statix/ExprLint.lean
+WITNESS=Statix.ExprLint.inspect
+DEP=src/Statix/Types.lean
+LOJITA_RESULT_END

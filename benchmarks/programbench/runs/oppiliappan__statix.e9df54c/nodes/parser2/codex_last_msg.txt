@@ -1,0 +1,13 @@
+Implemented and kernel-verified `Statix.Parser.parse` in `src/Statix/Parser.lean`, with tokenizer helper `src/Statix/Lexer.lean`. The supplied `Statix.Types` dependency is unchanged.
+
+Black-box comparisons covered precedence, interpolation, patterns, and malformed-input diagnostics. A 500-binding fixture parsed with no diagnostics.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Statix/Parser.lean
+DEP=src/Statix/Types.lean
+DEP=src/Statix/Lexer.lean
+WITNESS=Statix.Parser.parse
+LOJITA_RESULT_END

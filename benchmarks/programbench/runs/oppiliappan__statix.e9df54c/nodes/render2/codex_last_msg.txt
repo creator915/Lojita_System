@@ -1,0 +1,14 @@
+Implemented and verified `Statix.Render.report` and `Statix.Render.diff` in `src/Statix/Render.lean`. Both are pure and use the supplied `Statix.Types` dependency.
+
+`report` includes its ending newline. `diff` **includes the extra `println` newline**; unchanged input returns exactly `"\n"`.
+
+Both diagnostic formats matched the oracle byte-for-byte on 72 cases, as did 198 unified diffs.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Statix/Render.lean
+WITNESS=Statix.Render.report
+DEP=src/Statix/Types.lean
+LOJITA_RESULT_END
