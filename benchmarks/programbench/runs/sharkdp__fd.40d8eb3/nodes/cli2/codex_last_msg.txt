@@ -1,0 +1,14 @@
+Implemented and kernel-verified `FdFind.Cli.parse`. All 17 supplied parser cases passed in closed evaluation, along with checks for aliases, clustered flags, and command boundaries. Use the parent’s `FdFind.Help` in place of the local verification stub.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/FdFind/Cli.lean
+WITNESS=FdFind.Cli.parse
+DEP=src/FdFind/Types.lean
+DEP=src/FdFind/Help.lean
+DEP=src/FdFind/CliOptions.lean
+DEP=src/FdFind/CliDiag.lean
+DEP=src/FdFind/CliActions.lean
+LOJITA_RESULT_END

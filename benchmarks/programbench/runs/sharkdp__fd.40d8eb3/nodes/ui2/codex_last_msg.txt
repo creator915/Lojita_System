@@ -1,0 +1,12 @@
+Implemented and verified `FdFind.Ui.style`. Lean proves that plain 100-column messages are unchanged, wider terminals use the 100-column layout, and formatting preserves exit codes.
+
+The full supplied 80-column short help and all six clap error samples matched byte-for-byte. Full long-help output and the red `[fd error]` label remain for parent oracle comparison.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/FdFind/Ui.lean
+WITNESS=FdFind.Ui.style
+DEP=src/FdFind/Types.lean
+LOJITA_RESULT_END

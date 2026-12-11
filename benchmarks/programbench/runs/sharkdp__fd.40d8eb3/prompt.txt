@@ -1,0 +1,128 @@
+# ProgramBench Cleanroom Task: `sharkdp__fd.40d8eb3`
+
+Build a complete, from-scratch cleanroom implementation of `sharkdp__fd.40d8eb3` in **pure Lean 4 `Ownership` / `LojitaCtx.Posix.PolyOp`** (`PosixMachine CoreCaps _ UInt32`), verified via `lojita_verify_mod` and compiled into a standalone static Linux ELF via `lojita_seal_deliverable` (staged at `.node/testbed/executable` with its `.seal`).
+
+## Cleanroom Reference Material (Read-Only)
+- `spec/docs/README.md`
+- `spec/docs/doc/`
+- `spec/docs/LICENSE-MIT`
+- `spec/docs/LICENSE-APACHE`
+- **Execute-only black-box oracle (`lojita_probe_ref_oracle`) & Cleanroom Testbed (`lojita_test_sealed_exe`)**: Both run inside the task's exact isolated cleanroom container (`--network=none`, `--read-only`, `--cap-drop=ALL`, zero shell) with all task shared libraries, external runtimes (`go`/`git`/`python3`/`i3`/etc.), and container `$PATH`. Both support UTF-8/Base64 binary stdin & stdout (with SHA-256), rich FS fixtures (`inputFiles` with `kind`, `modeOctal`, `symlinkTarget`, `mtimeSec`), safe `env` overrides, interactive PTY/TUI scripting (`pty`, `ptyRows`/`ptyCols`, `ptyScript`), declarative `gitOps`, loopback-only `mockHttpRoutes`/`loopbackProbes`, and concurrent `timedFsEvents`. Probe liberally to match exact behavior.
+
+## Reference CLI `--help` Snapshot (from black-box oracle)
+```text
+A program to find entries in your filesystem
+
+Usage: executable [OPTIONS] [pattern] [path]...
+
+Arguments:
+  [pattern]
+          the search pattern which is either a regular expression (default) or a glob pattern (if
+          --glob is used). If no pattern has been specified, every entry is considered a match. If
+          your pattern starts with a dash (-), make sure to pass '--' first, or it will be
+          considered as a flag (fd -- '-foo').
+
+  [path]...
+          The directory where the filesystem search is rooted (optional). If omitted, search the
+          current working directory.
+
+Options:
+  -H, --hidden
+          Include hidden directories and files in the search results (default: hidden files and
+          directories are skipped). Files and directories are considered to be hidden if their
+          name starts with a `.` sign (dot). Any files or directories that are ignored due to the
+          rules described by --no-ignore are still ignored unless otherwise specified. The flag
+          can be overridden with --no-hidden.
+
+  -I, --no-ignore
+          Show search results from files and directories that would otherwise be ignored by
+          '.gitignore', '.ignore', '.fdignore', or the global ignore file, The flag can be
+          overridden with --ignore.
+
+      --no-ignore-vcs
+          Show search results from files and directories that would otherwise be ignored by
+          '.gitignore' files. The flag can be overridden with --ignore-vcs.
+
+      --no-require-git
+          Do not require a git repository to respect gitignores. By default, fd will only respect
+          global gitignore rules, .gitignore rules, and local exclude rules if fd detects that you
+          are searching inside a git repository. This flag allows you to relax this restriction
+          such that fd will respect all git related ignore rules regardless of whether you're
+          searching in a git repository or not.
+          
+          This flag can be disabled with --require-git.
+
+      --no-ignore-parent
+          Show search results from files and directories that would otherwise be ignored by
+          '.gitignore', '.ignore', or '.fdignore' files in parent directories.
+
+  -u, --unrestricted...
+          Perform an unrestricted search, including ignored and hidden files. This is an alias for
+          '--no-ignore --hidden'.
+
+  -s, --case-sensitive
+          Perform a case-sensitive search. By default, fd uses case-insensitive searches, unless
+          the pattern contains an uppercase character (smart case).
+
+  -i, --ignore-case
+          Perform a case-insensitive search. By default, fd uses case-insensitive searches, unless
+          the pattern contains an uppercase character (smart case).
+
+  -g, --glob
+          Perform a glob-based search instead of a regular expression search.
+
+      --regex
+          Perform a regular-expression based search (default). This can be used to override
+          --glob.
+
+  -F, --fixed-strings
+          Treat the pattern as a literal string instead of a regular expression. Note that this
+          also performs substring comparison. If you want to match on an exact filename, consider
+          using '--glob'.
+
+      --and <pattern>
+          Add additional required search patterns, all of which must be matched. Multiple
+          additional patterns can be specified. The patterns are regular expressions, unless
+          '--glob' or '--fixed-strings' is used.
+
+  -a, --absolute-path
+          Shows the full path starting from the root as opposed to relative paths. The flag can be
+          overridden with --relative-path.
+
+  -l, --list-details
+          Use a detailed listing format like 'ls -l'. This is basically an alias for '--exec-batch
+          ls -l' with some additional 'ls' options. This can be used to see more metadata, to show
+          symlink targets and to achieve a deterministic sort order.
+
+  -L, --follow
+          By default, fd does not descend into symlinked directories. Us
+```
+
+## Engineering & Architectural Requirements
+1. **100% Pure Lean 4 `Ownership` / Frozen POSIX IO** (zero `sorry`, zero `partial`, zero `unsafe`, zero `IO.*`, zero shell):
+   - Inspect `LojitaCtx/Posix/PolyOp.lean`, `LojitaCtx/Io/Buf.lean`, `LojitaCtx/Io/FsLib.lean`, and `Ownership/PosixFunctor.lean` via `lojita_read_file` as needed.
+   - **Important `lojita-kerneld` Lean 4 tip**: On nested/mutually recursive AST inductive types, attach `deriving Inhabited` and do NOT attach `deriving BEq` (Lean's auto-derived `BEq` on nested inductives emits `._unsafe_rec`, which `lojita-kerneld` rejects as `UNSAFE_VIOLATION`). Write explicit structural equality functions instead.
+   - Keep all deliverable modules under `src/` free of `Mathlib.*` so `lojita_seal_deliverable` links a slim (`~7-9 MB`) static Linux ELF quickly.
+   - Put all modules in a clean namespace under `src/<Pkg>/...` (for example `src/App/Types.lean`, ..., `src/App/Main.lean` exporting `def app := ... : PosixMachine CoreCaps _ UInt32`).
+   - **Do NOT create `src/Main.lean`**: the submission packager generates `src/Main.lean` wrapping your `<Pkg>.Main.app` automatically.
+
+2. **Parallel Fractal Decomposition & Milestone Checkpoints**:
+   - Once shared core types verify, use `lojita_node_spawn` + `lojita_node_wait` / `lojita_node_poll` to fan out independent modules concurrently across `nodes/<submod>` (`leaf_closed` or `leaf_workbench`).
+   - Push periodic progress milestones via `lojita_report_checkpoint` whenever a major module verifies or a differential test milestone passes.
+
+3. **Build Early, Seal, & Differentially Verify**:
+   - Build and seal `.node/testbed/executable` via `lojita_seal_deliverable(mainFile="src/<Pkg>/Main.lean", entry="<Pkg>.Main.app", outRel="executable", deps=[...])`.
+   - Run thorough differential tests comparing `lojita_test_sealed_exe` against `lojita_probe_ref_oracle` on normal, boundary, error, and flag-combination cases until stdout, stderr, and exit codes match faithfully.
+
+4. **Mandatory Final Output Receipt**:
+   - List every local `src/...` dependency module in topological order as `DEP=...`, and set `FILE=src/<Pkg>/Main.lean`:
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/<Pkg>/Main.lean
+WITNESS=
+DEP=src/<Pkg>/Types.lean
+LOJITA_RESULT_END
+```

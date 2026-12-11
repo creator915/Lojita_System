@@ -1,0 +1,21 @@
+Implemented and verified `FdFind.Pattern.compile` and `FdFind.Pattern.globTest`. All supplied examples passed, including byte-for-byte stderr checks. The matching engine also passed 11,550 comparisons against an independent pure interpreter.
+
+The Unicode property and case-fold tables are not exhaustive. Exact fd parity beyond the supplied observations remains unverified.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/FdFind/Pattern.lean
+WITNESS=FdFind.Pattern.compile
+DEP=src/FdFind/Types.lean
+DEP=src/FdFind/CharSets.lean
+DEP=src/FdFind/PatternInput.lean
+DEP=src/FdFind/RxMachine.lean
+DEP=src/FdFind/RegexAtom.lean
+DEP=src/FdFind/RegexClass.lean
+DEP=src/FdFind/Regex.lean
+DEP=src/FdFind/Glob.lean
+LOJITA_RESULT_END
+```

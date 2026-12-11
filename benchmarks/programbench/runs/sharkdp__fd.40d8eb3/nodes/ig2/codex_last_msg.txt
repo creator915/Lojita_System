@@ -1,0 +1,13 @@
+Implemented and verified `FdFind.Ignore`. All supplied examples passed in closed tests using the frozen POSIX simulator; no fd oracle or external command was run.
+
+Call `prepare` once per search root, then `enterDir` on the root before testing its children. Warnings and validation errors are newline-terminated stderr messages.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/FdFind/Ignore.lean
+WITNESS=FdFind.Ignore.prepare
+DEP=src/FdFind/Types.lean
+DEP=src/FdFind/IgnoreRules.lean
+LOJITA_RESULT_END

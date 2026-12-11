@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 12 files:   0%|          | 0/12 [00:00<?, ?it/s][AFetching 12 files: 100%|██████████| 12/12 [00:00<00:00, 2772.48it/s]
+Evaluating: 100%|█████████████████████████████████████████████████████| 1/1 [01:06<00:00, 66.36s/it]                                                                                                    
+           Evaluation Summary            
+ Instance             Score  Comment     
+ sharkdp__fd.40d8eb3     98  1235 tests  
+ Average                 98  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

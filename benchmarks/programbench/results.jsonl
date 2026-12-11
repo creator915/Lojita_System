@@ -69,3 +69,4 @@
 {"iid":"dalance__amber.69a0f52","tier":2,"status":"DONE","score_pct":"89.4","passed":702,"total":785,"solve_sec":2232,"eval_sec":105,"error_code":"","note":"main=Amber.Main mods=19"}
 {"iid":"canop__rhit.ae90bcb","tier":2,"status":"DONE","score_pct":"90.9","passed":990,"total":1088,"solve_sec":2212,"eval_sec":113,"error_code":"","note":"main=Rhit.Main mods=18"}
 {"iid":"rust-ethereum__ethabi.b1710ad","tier":3,"status":"DONE","score_pct":"97.0","passed":1022,"total":1053,"solve_sec":2328,"eval_sec":33,"error_code":"","note":"main=Eth.Main mods=14"}
+{"iid":"sharkdp__fd.40d8eb3","tier":2,"status":"DONE","score_pct":"97.4","passed":1369,"total":1405,"solve_sec":2704,"eval_sec":67,"error_code":"","note":"main=FdFind.Main mods=36"}

@@ -1,0 +1,15 @@
+Implemented and kernel-verified `FdFind.Meta.prepare` for size, mtime, owner, type, and extension filters. Named owners use direct passwd/group reads without subprocesses.
+
+All seven closed test groups passed, including exact diagnostics and interrupted, fragmented reads. No fd oracle was run.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/FdFind/Meta.lean
+WITNESS=FdFind.Meta.prepare
+DEP=src/FdFind/Types.lean
+DEP=src/FdFind/MetaFilter.lean
+DEP=src/FdFind/MetaTime.lean
+DEP=src/FdFind/MetaZone.lean
+LOJITA_RESULT_END

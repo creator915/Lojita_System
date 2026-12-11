@@ -1,0 +1,19 @@
+Implemented and kernel-verified `FdFind.Output.output`. Closed tests passed for formatting, colors, hyperlinks, batch validation, and simulated process execution and cleanup. No fd oracle was run on this leaf.
+
+`output` expects the caller to establish the traversal working directory before executing commands.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/FdFind/Output.lean
+WITNESS=FdFind.Output.output
+DEP=src/FdFind/Types.lean
+DEP=src/FdFind/OutTemplate.lean
+DEP=src/FdFind/OutColor.lean
+DEP=src/FdFind/OutRender.lean
+DEP=src/FdFind/OutCommand.lean
+DEP=src/FdFind/OutProc.lean
+DEP=src/FdFind/OutWriter.lean
+DEP=src/FdFind/OutExec.lean
+LOJITA_RESULT_END
