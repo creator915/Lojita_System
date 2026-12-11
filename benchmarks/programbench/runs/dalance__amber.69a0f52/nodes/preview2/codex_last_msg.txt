@@ -1,0 +1,11 @@
+Verified `Amber.Preview.showHit` in `src/Amber/Preview.lean` against the supplied `Amber.Types`. It includes the trailing prompt space but no response echo or reset. `Amber.Preview.prompt` provides the prompt alone for retries.
+
+`src/Amber/PreviewChecks.lean` passed all 32 transcript comparisons, nine edge cases, and a long-line test.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Amber/Preview.lean
+WITNESS=Amber.Preview.showHit
+LOJITA_RESULT_END

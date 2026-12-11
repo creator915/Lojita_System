@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **68**
+- Completed records: **69**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -72,3 +72,4 @@
 | `anordal__shellharden.6a6ffd4` | T3 | DONE | 99.2% (1282/1292) | 2922s / 28s |  |
 | `lz4__lz4.1519f46` | T3 | DONE | 97.2% (1779/1829) | 2910s / 155s |  |
 | `alecthomas__chroma.8d04def` | T3 | DONE | 59.8% (318/531) | 3023s / 164s |  |
+| `dalance__amber.69a0f52` | T2 | DONE | 89.4% (702/785) | 2232s / 105s |  |

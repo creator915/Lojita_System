@@ -1,0 +1,11 @@
+Verified `Amber.Walk.find` in `src/Amber/Walk.lean`. Its only local dependency is the supplied `Amber.Types`.
+
+All 18 in-memory checks in `src/Amber/WalkChecks.lean` passed, covering traversal order, symlink cycles and deduplication, ignore rules, binary detection, and diagnostics. No external oracle or ELF was run.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Amber/Walk.lean
+WITNESS=Amber.Walk.find
+LOJITA_RESULT_END

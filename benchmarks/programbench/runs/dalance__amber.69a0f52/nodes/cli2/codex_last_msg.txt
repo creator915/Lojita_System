@@ -1,0 +1,16 @@
+Verified `Amber.Cli.parse`. Integrate `src/Amber/ConfigToml.lean` before `src/Amber/Cli.lean`, using the parent’s `Amber.Types`.
+
+Closed evaluation matched all 26 exact-output fixtures, including the 1,983-byte help text. All 32 inverse-flag checks and 11 simulated POSIX config traces passed.
+
+One unprobed case for parent comparison: `interactive=false` followed by `column="hi"` rejects the whole config, leaving interactivity enabled.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Amber/Cli.lean
+WITNESS=Amber.Cli.parse
+DEP=src/Amber/ConfigToml.lean
+LOJITA_RESULT_END
+```

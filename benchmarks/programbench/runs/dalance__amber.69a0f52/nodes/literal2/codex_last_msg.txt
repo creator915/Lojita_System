@@ -1,0 +1,13 @@
+Verified `src/Amber/Literal.lean`. `Amber.Literal.matches` uses bytewise KMP to return leftmost, non-overlapping hits. `matches_wellFormed` proves their ranges are ordered, in bounds, exactly the key’s byte length, and carry the replacement unchanged.
+
+`src/Amber/LiteralTests.lean` passed all 10 supplied cases, 7,905 differential cases, and stress tests with long prefix fallback and 32,768 adjacent hits.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Amber/Literal.lean
+WITNESS=Amber.Literal.matches
+LOJITA_RESULT_END
+```

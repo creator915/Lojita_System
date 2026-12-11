@@ -1,0 +1,17 @@
+Implemented and verified `Amber.ParseRe.parse`. All 32 closed Lean checks passed, including capture numbering, scoped flags, repetition greediness, multiline anchors, Unicode boundaries, class algebra, and malformed-pattern rejection.
+
+Unicode property support covers general categories, scripts, script extensions, and common binary properties. Age and segmentation-property queries are not supported. The parent ELF was not tested here.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Amber/ParseRe.lean
+WITNESS=Amber.ParseRe.parse
+DEP=src/Amber/ReUnicodeData.lean
+DEP=src/Amber/ReUnicode.lean
+DEP=src/Amber/ReSyntax.lean
+DEP=src/Amber/ReClass.lean
+LOJITA_RESULT_END
+```

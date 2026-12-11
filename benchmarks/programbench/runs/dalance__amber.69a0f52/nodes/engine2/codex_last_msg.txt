@@ -1,0 +1,11 @@
+Implemented and kernel-verified `Amber.Engine.matches` in `src/Amber/Engine.lean`. It uses ordered Thompson search for prioritized alternatives and greedy/lazy repeats, tracks captures by UTF-8 byte offset, and suppresses adjacent empty matches.
+
+All 40 behavioral checks and the 16 KiB repetition stress test passed. Tests are in `src/Amber/EngineCases.lean`; only the engine file is needed for integration.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Amber/Engine.lean
+WITNESS=Amber.Engine.matches
+LOJITA_RESULT_END
