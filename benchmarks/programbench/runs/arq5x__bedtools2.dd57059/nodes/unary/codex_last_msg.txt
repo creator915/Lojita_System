@@ -1,0 +1,14 @@
+Implemented all nine commands in `src/Bed/Unary.lean`, with `Bed.Unary.run` as the public entry point. Merge handles the [documented `-c`/`-o` combinations](https://bedtools.readthedocs.io/en/latest/content/tools/merge.html) locally. The only dependency is `src/Bed/Types.lean`.
+
+Kernel verification returned `OK_MOD`. All 41 command and error checks passed, along with 264 finite complement and window cases. No binary oracle comparison was available.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Bed/Unary.lean
+DEP=src/Bed/Types.lean
+WITNESS=Bed.Unary.run
+LOJITA_RESULT_END
+```

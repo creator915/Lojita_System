@@ -1,0 +1,12 @@
+Implemented and kernel-verified `Bed.Random.run` in `src/Bed/Random.lean`, using `src/Bed/Types.lean`. All four supplied probes matched byte-for-byte, including the split files. Additional checks are in `src/Bed/RandomChecks.lean`.
+
+Sampling supports BED, GFF, and VCF text. Binary BAM sampling still requires a codec. Error wording outside the supplied probes was not oracle-verified.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Bed/Random.lean
+WITNESS=Bed.Random.run
+DEP=src/Bed/Types.lean
+LOJITA_RESULT_END

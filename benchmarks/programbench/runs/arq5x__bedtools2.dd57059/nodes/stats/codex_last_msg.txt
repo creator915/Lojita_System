@@ -1,0 +1,12 @@
+Implemented all eight commands in `src/Bed/Stats.lean` through `Bed.Stats.run`, using the supplied `src/Bed/Types.lean`.
+
+The module is kernel-verified. All five supplied output probes matched exactly. Independent per-base checks also passed for 400 coverage cases and 256 Jaccard cases. `genomecov` supports text interval input, not raw BAM decoding.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Bed/Stats.lean
+WITNESS=Bed.Stats.run
+DEP=src/Bed/Types.lean
+LOJITA_RESULT_END

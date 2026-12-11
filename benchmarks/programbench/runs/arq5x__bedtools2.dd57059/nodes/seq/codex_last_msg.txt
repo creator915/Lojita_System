@@ -1,0 +1,10 @@
+Implemented and kernel-verified `Bed.Seq.run` for `getfasta`, `maskfasta`, and `nuc`. All three supplied probes matched exactly, including stdout, warnings, and file writes. Additional checks passed for BED12 splicing, stranded extraction, masking, pattern counts, and `.fai` byte offsets.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Bed/Seq.lean
+WITNESS=Bed.Seq.run
+DEP=src/Bed/Types.lean
+LOJITA_RESULT_END

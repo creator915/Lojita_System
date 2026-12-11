@@ -1,0 +1,12 @@
+Implemented and kernel-verified all seven commands in `src/Bed/Columns.lean`. It exports `Bed.Columns.run` and the requested `Bed.Columns.aggregate` helper. Its only local dependency is `src/Bed/Types.lean`.
+
+The optional tests in `src/Bed/ColumnsProbe.lean` matched all three supplied outputs byte-for-byte. Aggregation checks passed, and the map sweep agreed with independent reference calculations for ordinary and split intervals.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Bed/Columns.lean
+WITNESS=Bed.Columns.run
+DEP=src/Bed/Types.lean
+LOJITA_RESULT_END

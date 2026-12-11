@@ -1,0 +1,31 @@
+Verified and sealed `Bed.Main.app` as `.node/testbed/executable`. The pure Lean CLI implements all 44 listed subcommands.
+
+On the final ELF, 155 differential tests matched the reference’s stdout, stderr, and exit status. Six additional tests also matched generated files byte-for-byte.
+
+Compatibility is not complete: CRAM decoding is unsupported, and some multi-database `closest` and mixed-record FASTQ outputs can differ in ordering.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Bed/Main.lean
+WITNESS=Bed.Main.app
+DEP=src/Bed/Types.lean
+DEP=src/Bed/Help.lean
+DEP=src/Bed/Runtime.lean
+DEP=src/Bed/Validate.lean
+DEP=src/Bed/Checks.lean
+DEP=src/Bed/Inflate.lean
+DEP=src/Bed/Bgz.lean
+DEP=src/Bed/Deflate.lean
+DEP=src/Bed/BamData.lean
+DEP=src/Bed/Pair.lean
+DEP=src/Bed/Unary.lean
+DEP=src/Bed/Stats.lean
+DEP=src/Bed/Columns.lean
+DEP=src/Bed/Seq.lean
+DEP=src/Bed/Random.lean
+DEP=src/Bed/Binary.lean
+DEP=src/Bed/Pairs.lean
+DEP=src/Bed/Adapt.lean
+LOJITA_RESULT_END

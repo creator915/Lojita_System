@@ -1,0 +1,12 @@
+Implemented `intersect`, `subtract`, `closest`, `window`, and `coverage` in `src/Bed/Pair.lean`, using the supplied `src/Bed/Types.lean`. `map` is not implemented.
+
+The kernel verified `Bed.Pair.run`, and all eight supplied oracle probes matched.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Bed/Pair.lean
+DEP=src/Bed/Types.lean
+WITNESS=Bed.Pair.run
+LOJITA_RESULT_END

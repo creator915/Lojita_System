@@ -76,3 +76,4 @@
 {"iid":"lua__lua.c6b4848","tier":3,"status":"DONE","score_pct":"96.6","passed":1338,"total":1384,"solve_sec":4170,"eval_sec":851,"error_code":"","note":"main=LuaVM.Main mods=59"}
 {"iid":"burntsushi__ripgrep.3b7fd44","tier":2,"status":"DONE","score_pct":"99.1","passed":2516,"total":2538,"solve_sec":4239,"eval_sec":72,"error_code":"","note":"main=Rg.Main mods=45"}
 {"iid":"ip7z__7zip.839151e","tier":4,"status":"DONE","score_pct":"87.3","passed":948,"total":1085,"solve_sec":4193,"eval_sec":242,"error_code":"","note":"main=Seven.Main mods=53"}
+{"iid":"arq5x__bedtools2.dd57059","tier":4,"status":"DONE","score_pct":"91.7","passed":1003,"total":1093,"solve_sec":4406,"eval_sec":100,"error_code":"","note":"main=Bed.Main mods=19"}

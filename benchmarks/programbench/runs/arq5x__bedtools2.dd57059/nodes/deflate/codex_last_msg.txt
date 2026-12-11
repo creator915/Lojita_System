@@ -1,0 +1,13 @@
+Implemented and kernel-verified `Bed.Deflate.chunks` and `Bed.Deflate.eof`. The encoder selects stored, fixed, or [dynamic Huffman blocks](https://www.rfc-editor.org/rfc/rfc1951.html#section-3.2.7). `chunks` leaves the EOF marker separate. Both supplied dependencies are unchanged.
+
+Tests passed for exact fixed and dynamic bytes, block-choice ties, token-buffer boundaries, and multi-member `gunzip` round trips. Full byte-for-byte parity with zlib was not tested against an external oracle.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Bed/Deflate.lean
+WITNESS=Bed.Deflate.chunks
+DEP=src/Bed/Inflate.lean
+DEP=src/Bed/Bgz.lean
+LOJITA_RESULT_END

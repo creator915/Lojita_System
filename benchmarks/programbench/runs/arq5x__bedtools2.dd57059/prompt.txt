@@ -1,0 +1,125 @@
+# ProgramBench Cleanroom Task: `arq5x__bedtools2.dd57059`
+
+Build a complete, from-scratch cleanroom implementation of `arq5x__bedtools2.dd57059` in **pure Lean 4 `Ownership` / `LojitaCtx.Posix.PolyOp`** (`PosixMachine CoreCaps _ UInt32`), verified via `lojita_verify_mod` and compiled into a standalone static Linux ELF via `lojita_seal_deliverable` (staged at `.node/testbed/executable` with its `.seal`).
+
+## Cleanroom Reference Material (Read-Only)
+- `spec/docs/README.md`
+- `spec/docs/tutorial/`
+- `spec/docs/genomes/`
+- `spec/docs/LICENSE`
+- `spec/docs/data/`
+- **Execute-only black-box oracle (`lojita_probe_ref_oracle`) & Cleanroom Testbed (`lojita_test_sealed_exe`)**: Both run inside the task's exact isolated cleanroom container (`--network=none`, `--read-only`, `--cap-drop=ALL`, zero shell) with all task shared libraries, external runtimes (`go`/`git`/`python3`/`i3`/etc.), and container `$PATH`. Both support UTF-8/Base64 binary stdin & stdout (with SHA-256), rich FS fixtures (`inputFiles` with `kind`, `modeOctal`, `symlinkTarget`, `mtimeSec`), safe `env` overrides, interactive PTY/TUI scripting (`pty`, `ptyRows`/`ptyCols`, `ptyScript`), declarative `gitOps`, loopback-only `mockHttpRoutes`/`loopbackProbes`, and concurrent `timedFsEvents`. Probe liberally to match exact behavior.
+
+## Reference CLI `--help` Snapshot (from black-box oracle)
+```text
+bedtools is a powerful toolset for genome arithmetic.
+
+Version:   9560abc
+About:     developed in the quinlanlab.org and by many contributors worldwide.
+Docs:      http://bedtools.readthedocs.io/
+Code:      https://github.com/arq5x/bedtools2
+Mail:      https://groups.google.com/forum/#!forum/bedtools-discuss
+
+Usage:     bedtools <subcommand> [options]
+
+The bedtools sub-commands include:
+
+[ Genome arithmetic ]
+    intersect     Find overlapping intervals in various ways.
+    window        Find overlapping intervals within a window around an interval.
+    closest       Find the closest, potentially non-overlapping interval.
+    coverage      Compute the coverage over defined intervals.
+    map           Apply a function to a column for each overlapping interval.
+    genomecov     Compute the coverage over an entire genome.
+    merge         Combine overlapping/nearby intervals into a single interval.
+    cluster       Cluster (but don't merge) overlapping/nearby intervals.
+    complement    Extract intervals _not_ represented by an interval file.
+    shift         Adjust the position of intervals.
+    subtract      Remove intervals based on overlaps b/w two files.
+    slop          Adjust the size of intervals.
+    flank         Create new intervals from the flanks of existing intervals.
+    sort          Order the intervals in a file.
+    random        Generate random intervals in a genome.
+    shuffle       Randomly redistribute intervals in a genome.
+    sample        Sample random records from file using reservoir sampling.
+    spacing       Report the gap lengths between intervals in a file.
+    annotate      Annotate coverage of features from multiple files.
+
+[ Multi-way file comparisons ]
+    multiinter    Identifies common intervals among multiple interval files.
+    unionbedg     Combines coverage intervals from multiple BEDGRAPH files.
+
+[ Paired-end manipulation ]
+    pairtobed     Find pairs that overlap intervals in various ways.
+    pairtopair    Find pairs that overlap other pairs in various ways.
+
+[ Format conversion ]
+    bamtobed      Convert BAM alignments to BED (& other) formats.
+    bedtobam      Convert intervals to BAM records.
+    bamtofastq    Convert BAM records to FASTQ records.
+    bedpetobam    Convert BEDPE intervals to BAM records.
+    bed12tobed6   Breaks BED12 intervals into discrete BED6 intervals.
+
+[ Fasta manipulation ]
+    getfasta      Use intervals to extract sequences from a FASTA file.
+    maskfasta     Use intervals to mask sequences from a FASTA file.
+    nuc           Profile the nucleotide content of intervals in a FASTA file.
+
+[ BAM focused tools ]
+    multicov      Counts coverage from multiple BAMs at specific intervals.
+    tag           Tag BAM alignments based on overlaps with interval files.
+
+[ Statistical relationships ]
+    jaccard       Calculate the Jaccard statistic b/w two sets of intervals.
+    reldist       Calculate the distribution of relative distances b/w two files.
+    fisher        Calculate Fisher statistic b/w two feature files.
+
+[ Miscellaneous tools ]
+    overlap       Computes the amount of overlap from two intervals.
+    igv           Create an IGV snapshot batch script.
+    links         Create a HTML page of links to UCSC locations.
+    makewindows   Make interval "windows" across a genome.
+    groupby       Group by common cols. & summarize oth. cols. (~ SQL "groupBy")
+    expand        Replicate lines based on lists of values in columns.
+    split         Split a file into multiple files with equal records or base pairs.
+    summary       Statistical summary of intervals in a file.
+
+[ General Parameters ]
+     --cram-ref    Reference used by a CRAM input
+
+[ General help ]
+    --help        Print this help menu.
+    --version     What version of bedtools are you using?.
+    --contact     Feature requests, bugs, mailing lists, etc.
+
+
+```
+
+## Engineering & Architectural Requirements
+1. **100% Pure Lean 4 `Ownership` / Frozen POSIX IO** (zero `sorry`, zero `partial`, zero `unsafe`, zero `IO.*`, zero shell):
+   - Inspect `LojitaCtx/Posix/PolyOp.lean`, `LojitaCtx/Io/Buf.lean`, `LojitaCtx/Io/FsLib.lean`, and `Ownership/PosixFunctor.lean` via `lojita_read_file` as needed.
+   - **Important `lojita-kerneld` Lean 4 tip**: On nested/mutually recursive AST inductive types, attach `deriving Inhabited` and do NOT attach `deriving BEq` (Lean's auto-derived `BEq` on nested inductives emits `._unsafe_rec`, which `lojita-kerneld` rejects as `UNSAFE_VIOLATION`). Write explicit structural equality functions instead.
+   - Keep all deliverable modules under `src/` free of `Mathlib.*` so `lojita_seal_deliverable` links a slim (`~7-9 MB`) static Linux ELF quickly.
+   - Put all modules in a clean namespace under `src/<Pkg>/...` (for example `src/App/Types.lean`, ..., `src/App/Main.lean` exporting `def app := ... : PosixMachine CoreCaps _ UInt32`).
+   - **Do NOT create `src/Main.lean`**: the submission packager generates `src/Main.lean` wrapping your `<Pkg>.Main.app` automatically.
+
+2. **Parallel Fractal Decomposition & Milestone Checkpoints**:
+   - Once shared core types verify, use `lojita_node_spawn` + `lojita_node_wait` / `lojita_node_poll` to fan out independent modules concurrently across `nodes/<submod>` (`leaf_closed` or `leaf_workbench`).
+   - Push periodic progress milestones via `lojita_report_checkpoint` whenever a major module verifies or a differential test milestone passes.
+
+3. **Build Early, Seal, & Differentially Verify**:
+   - Build and seal `.node/testbed/executable` via `lojita_seal_deliverable(mainFile="src/<Pkg>/Main.lean", entry="<Pkg>.Main.app", outRel="executable", deps=[...])`.
+   - Run thorough differential tests comparing `lojita_test_sealed_exe` against `lojita_probe_ref_oracle` on normal, boundary, error, and flag-combination cases until stdout, stderr, and exit codes match faithfully.
+
+4. **Mandatory Final Output Receipt**:
+   - List every local `src/...` dependency module in topological order as `DEP=...`, and set `FILE=src/<Pkg>/Main.lean`:
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/<Pkg>/Main.lean
+WITNESS=
+DEP=src/<Pkg>/Types.lean
+LOJITA_RESULT_END
+```
