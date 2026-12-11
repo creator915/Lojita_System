@@ -1,0 +1,11 @@
+Verified `Pls.Vcs.annotate`. The Git column stays present but empty for staged, committed, modified, untracked, and ignored files. `.gitignore` did not change importance or visibility. No Git subprocess is needed.
+
+**Separate integration is needed for config.** `Pls.ConfigIO.loadFor` loads `PLS_CONFIG` (or `$HOME/.pls.yml` if unset), then the listed directory’s `.pls.yml`. For explicit files, use each file’s parent directory. The verified helpers in `Pls/{CfgYaml,Config,ConfigIO}.lean` handle the observed block/flow YAML settings for icons, importance, style, and collapse. Supply the CLI regex validator and matcher; apply importance before filtering directory entries. Explicit files bypass filtering and retain argument order.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Pls/Vcs.lean
+WITNESS=Pls.Vcs.annotate
+LOJITA_RESULT_END

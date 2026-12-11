@@ -1,0 +1,13 @@
+Verified `Pls.Cli.parse`. Transport path: `nodes/cli/src/Pls/Cli.lean`. Its only dependency is the supplied `Pls.Types`.
+
+All 160 final oracle comparisons matched. Repeated `det`, `typ`, and `sort` values remain raw and ordered; `exclude` and `only` each retain their last pattern. The parser validates common regex syntax errors and emits plain, non-TTY diagnostics.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Pls/Cli.lean
+WITNESS=Pls.Cli.parse
+LOJITA_RESULT_END
+```

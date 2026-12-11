@@ -1,0 +1,153 @@
+# ProgramBench Cleanroom Task: `pls-rs__pls.4e1ae50`
+
+Build a complete, from-scratch cleanroom implementation of `pls-rs__pls.4e1ae50` in **pure Lean 4 `Ownership` / `LojitaCtx.Posix.PolyOp`** (`PosixMachine CoreCaps _ UInt32`), verified via `lojita_verify_mod` and compiled into a standalone static Linux ELF via `lojita_seal_deliverable` (staged at `.node/testbed/executable` with its `.seal`).
+
+## Cleanroom Reference Material (Read-Only)
+- `spec/docs/README.md`
+- `spec/docs/LICENSE`
+- **Execute-only black-box oracle (`lojita_probe_ref_oracle`) & Cleanroom Testbed (`lojita_test_sealed_exe`)**: Both run inside the task's exact isolated cleanroom container (`--network=none`, `--read-only`, `--cap-drop=ALL`, zero shell) with all task shared libraries, external runtimes (`go`/`git`/`python3`/`i3`/etc.), and container `$PATH`. Both support UTF-8/Base64 binary stdin & stdout (with SHA-256), rich FS fixtures (`inputFiles` with `kind`, `modeOctal`, `symlinkTarget`, `mtimeSec`), safe `env` overrides, interactive PTY/TUI scripting (`pty`, `ptyRows`/`ptyCols`, `ptyScript`), declarative `gitOps`, loopback-only `mockHttpRoutes`/`loopbackProbes`, and concurrent `timedFsEvents`. Probe liberally to match exact behavior.
+
+## Reference CLI `--help` Snapshot (from black-box oracle)
+```text
+pls is a prettier and powerful ls(1) for the pros.
+
+Read docs: https://pls.cli.rs/
+Get source: https://github.com/pls-rs/pls/
+Sponsor: https://github.com/sponsors/dhruvkb/
+
+Usage: executable [OPTIONS] [PATHS]...
+
+Arguments:
+  [PATHS]...
+          the paths to list, each of which may be a file or directory
+          
+          [default: .]
+
+Options:
+  -h, --help
+          Print help (see a summary with '-h')
+
+  -V, --version
+          Print version
+
+Detail view:
+  -d, --det <DETAILS>
+          the data points to show about each node
+          
+          [default: none]
+          [possible values: dev, ino, nlink, typ, perm, oct, user, uid, group, gid, size, blocks,
+          btime, ctime, mtime, atime, git, none, std, all]
+
+  -H, --header <HEADER>
+          show headers above columnar data
+          
+          [default: true]
+          [possible values: true, false]
+
+  -u, --unit <UNIT>
+          the type of units to use for the node sizes
+          
+          [default: binary]
+          [possible values: binary, decimal, none]
+
+Grid view:
+  -g, --grid <GRID>
+          display node names in multiple columns
+          
+          [default: false]
+          [possible values: true, false]
+
+  -D, --down <DOWN>
+          display node names column-first
+          
+          [default: false]
+          [possible values: true, false]
+
+Presentation:
+  -i, --icon <ICON>
+          display icons next to node names
+          
+          [default: true]
+          [possible values: true, false]
+
+  -S, --suffix <SUFFIX>
+          display node type suffixes after the node name
+          
+          [default: true]
+          [possible values: true, false]
+
+  -l, --sym <SYM>
+          show symlink targets
+          
+          [default: true]
+          [possible values: true, false]
+
+  -c, --collapse <COLLAPSE>
+          show dependent nodes as children of their principal nodes
+          
+          [default: true]
+          [possible values: true, false]
+
+  -a, --align <ALIGN>
+          align items accounting for leading dots
+          
+          [default: true]
+          [possible values: true, false]
+
+Filtering:
+  -t, --typ <TYPES>
+          the set of node types to include in the output
+          
+          [default: all]
+          [possible values: dir, symlink, fifo, socket, block-device, char-device, file, none, all]
+
+  -I, --imp <IMP>
+          the importance cutoff to dim or hide unimportant files
+          
+          [default: 0]
+
+  -e, --exclude <EXCLUDE>
+          the pattern of files to selectively hide from the output
+
+  -o, --only <ONLY>
+          the pattern of files to exclusively show in the output
+
+Sorting:
+  -s, --sort <SORT_BASES>
+          the set of fields to sort by, trailing `_` reverses the direction
+          
+          [default: cat cname]
+          [possible values: dev, ino, nlink, typ, cat, user, uid, group, gid, size, blocks, btime,
+          ctime, mtime, atime, name, cname, ext, inode_, nlinks_, typ_, cat_, user_, uid_, group_,
+          gid_, size_, blocks_, btime_, ctime_, mtime_, atime_, name_, cname_, ext_, none]
+
+```
+
+## Engineering & Architectural Requirements
+1. **100% Pure Lean 4 `Ownership` / Frozen POSIX IO** (zero `sorry`, zero `partial`, zero `unsafe`, zero `IO.*`, zero shell):
+   - Inspect `LojitaCtx/Posix/PolyOp.lean`, `LojitaCtx/Io/Buf.lean`, `LojitaCtx/Io/FsLib.lean`, and `Ownership/PosixFunctor.lean` via `lojita_read_file` as needed.
+   - **Important `lojita-kerneld` Lean 4 tip**: On nested/mutually recursive AST inductive types, attach `deriving Inhabited` and do NOT attach `deriving BEq` (Lean's auto-derived `BEq` on nested inductives emits `._unsafe_rec`, which `lojita-kerneld` rejects as `UNSAFE_VIOLATION`). Write explicit structural equality functions instead.
+   - Keep all deliverable modules under `src/` free of `Mathlib.*` so `lojita_seal_deliverable` links a slim (`~7-9 MB`) static Linux ELF quickly.
+   - Put all modules in a clean namespace under `src/<Pkg>/...` (for example `src/App/Types.lean`, ..., `src/App/Main.lean` exporting `def app := ... : PosixMachine CoreCaps _ UInt32`).
+   - **Do NOT create `src/Main.lean`**: the submission packager generates `src/Main.lean` wrapping your `<Pkg>.Main.app` automatically.
+
+2. **Parallel Fractal Decomposition & Milestone Checkpoints**:
+   - Once shared core types verify, use `lojita_node_spawn` + `lojita_node_wait` / `lojita_node_poll` to fan out independent modules concurrently across `nodes/<submod>` (`leaf_closed` or `leaf_workbench`).
+   - Push periodic progress milestones via `lojita_report_checkpoint` whenever a major module verifies or a differential test milestone passes.
+
+3. **Build Early, Seal, & Differentially Verify**:
+   - Build and seal `.node/testbed/executable` via `lojita_seal_deliverable(mainFile="src/<Pkg>/Main.lean", entry="<Pkg>.Main.app", outRel="executable", deps=[...])`.
+   - Run thorough differential tests comparing `lojita_test_sealed_exe` against `lojita_probe_ref_oracle` on normal, boundary, error, and flag-combination cases until stdout, stderr, and exit codes match faithfully.
+
+4. **Mandatory Final Output Receipt**:
+   - List every local `src/...` dependency module in topological order as `DEP=...`, and set `FILE=src/<Pkg>/Main.lean`:
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/<Pkg>/Main.lean
+WITNESS=
+DEP=src/<Pkg>/Types.lean
+LOJITA_RESULT_END
+```

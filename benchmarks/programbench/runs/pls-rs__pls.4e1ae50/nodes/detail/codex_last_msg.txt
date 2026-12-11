@@ -1,0 +1,13 @@
+Implemented `Pls.Detail.active` and `Pls.Detail.render` in `src/Pls/Detail.lean`. The module verified with `src/Pls/Types.lean` and passed all 26 byte-for-byte oracle comparisons.
+
+The Git column was blank for clean, staged, modified, untracked, and ignored files. The caller can leave `Node.git := ""`.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Pls/Detail.lean
+WITNESS=Pls.Detail.render
+LOJITA_RESULT_END
+```

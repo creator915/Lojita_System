@@ -1,0 +1,11 @@
+Implemented and kernel-verified `Pls.Filter.select` in `src/Pls/Filter.lean`. It filters directory children by basename regex, type, and importance, then applies a stable multi-key sort. No new `Types` fields are needed.
+
+All 188 differential cases passed. The oracle uses signed-byte subtraction for importance: relative level `-1` remains visible but dim; lower levels are hidden. `sortPanics` identifies the oracle’s `inode_` and `nlinks_` comparator failures.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Pls/Filter.lean
+WITNESS=Pls.Filter.select
+LOJITA_RESULT_END

@@ -1,0 +1,10 @@
+Implemented and verified `Pls.Grid.render` in `src/Pls/Grid.lean`. All 60 regression checks passed, covering exact width cutoffs, ragged column-first ordering, trailing padding, ANSI styling, and Unicode grapheme widths.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Pls.GridSolution.render
+DEP=src/Pls/Grid.lean
+LOJITA_RESULT_END

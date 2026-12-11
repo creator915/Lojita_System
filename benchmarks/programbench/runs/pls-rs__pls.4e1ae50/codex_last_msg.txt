@@ -1,0 +1,25 @@
+Implemented and verified `Pls.Main.app` in pure Lean 4. The sealed static ELF is staged at `.node/testbed/executable` with its `.seal`. All 127 final differential tests matched the reference’s stdout, stderr, and exit code.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Pls/Main.lean
+WITNESS=
+DEP=src/Pls/Types.lean
+DEP=src/Pls/Runtime.lean
+DEP=src/Pls/Dispatch.lean
+DEP=src/Pls/Cli.lean
+DEP=src/Pls/Ui.lean
+DEP=src/Pls/CfgYaml.lean
+DEP=src/Pls/Config.lean
+DEP=src/Pls/ConfigIO.lean
+DEP=src/Pls/Look.lean
+DEP=src/Pls/Filter.lean
+DEP=src/Pls/Grid.lean
+DEP=src/Pls/Detail.lean
+DEP=src/Pls/Birth.lean
+DEP=src/Pls/Vcs.lean
+LOJITA_RESULT_END
+```

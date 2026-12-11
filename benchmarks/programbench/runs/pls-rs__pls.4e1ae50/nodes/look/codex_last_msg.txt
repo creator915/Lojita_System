@@ -1,0 +1,15 @@
+Implemented and verified `src/Pls/Look.lean`. All 11 differential checks matched the oracle byte-for-byte, including PTY styling, dependent listings, and symlink chains.
+
+For directory listings, filter with `Pls.Look.visible` before calling `rows`. An entry is hidden when `importance − cutoff`, computed with signed 8-bit wrapping, is below `−1`. Explicit files bypass this filter and retain operand order and path spelling.
+
+`rows` uses the default appearance rules; `rowsWith` accepts caller-supplied rules. Pass the effective grid flag to suppress symlink targets and dependency nesting.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Pls/Look.lean
+WITNESS=Pls.Look.rows
+LOJITA_RESULT_END
+```
