@@ -1,0 +1,16 @@
+Implemented `Age.Plugin.wrap` and `Age.Plugin.unwrap` with one concrete `PluginState`, following the [C2SP age plugin protocol](https://c2sp.org/age-plugin). Only the validated, caller-supplied name selects an executable; ciphertext stanzas never do.
+
+For nonempty labels, use `wrapLabeled` and `combineWrapped`. The stanza-only `wrap` rejects nonempty labels rather than discarding their constraints.
+
+Kernel verification passed. Wire checks and all nine scripted POSIX scenario groups passed, including terminal echo restoration, malformed responses, the exact missing-plugin diagnostic, and child cleanup. No live external plugin was run.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Age/Plugin.lean
+WITNESS=Age.Plugin.wrap
+DEP=src/Age/Types.lean
+LOJITA_RESULT_END
+```

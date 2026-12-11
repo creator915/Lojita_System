@@ -1,0 +1,29 @@
+Implemented and verified `Age.UnlockSSH.unlock (password inputPEM : Data) : Except String Data` in `src/Age/UnlockSSH.lean`. It uses only the supplied passphrase, makes no external calls, and returns unencrypted PEM bytes.
+
+For [OpenSSH `openssh-key-v1`](https://raw.githubusercontent.com/openssh/openssh-portable/master/PROTOCOL.key), it implements `bcrypt_pbkdf` and AES-128/192/256 in CTR and CBC modes. It checks the duplicate check integers, public/private fields, and padding before rewriting the cipher and KDF to `none`. It also reads [traditional encrypted PEM](https://docs.openssl.org/3.5/man3/PEM_read_bio_PrivateKey/#pem-encryption-format) for RSA, DSA, and named-curve EC keys. Encrypted PKCS#8 is not supported.
+
+`Age.UnlockSSHTests.allPassed` evaluated to **`true`**. Tests covered `Age.SshBcrypt.bcryptPbkdf`, `Age.SshAES.ctr`, and `Age.SshAES.cbcDecrypt`, including [NIST mode vectors](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38a.pdf), byte-for-byte Ed25519/CTR and RSA/CBC PEM outputs, wrong passphrases, and malformed inputs. Lean also checked the dispatch, output-framing, and clear-padding laws.
+
+`unlock` defaults to a 1 MiB PEM limit and 256 bcrypt rounds; `unlockWithLimits` makes both configurable. The caller should still validate the resulting identity: these file formats do not authenticate the ciphertext.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Solution.lean
+WITNESS=Solution.witness
+DEP=src/Age/Types.lean
+DEP=src/Age/SshSha512.lean
+DEP=src/Age/SshBlowfishPi.lean
+DEP=src/Age/SshBcrypt.lean
+DEP=src/Age/SshAES.lean
+DEP=src/Age/SshPem.lean
+DEP=src/Age/SshContainer.lean
+DEP=src/Age/SshLegacyMD5.lean
+DEP=src/Age/SshLegacyDES.lean
+DEP=src/Age/SshLegacyDER.lean
+DEP=src/Age/SshLegacyPem.lean
+DEP=src/Age/UnlockSSH.lean
+LOJITA_RESULT_END
+```

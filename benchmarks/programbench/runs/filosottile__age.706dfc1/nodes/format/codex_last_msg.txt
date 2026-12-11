@@ -1,0 +1,12 @@
+Implemented and kernel-verified `src/Age/Format.lean` with all five requested exports. Encryption and decryption use the supplied `CryptoOps` without stubs.
+
+All supplied parser examples passed. Lean also verified that `decryptFile` rejects every mismatched header MAC and recovers plaintext of any chunk length under the AEAD inverse and tag-length laws. Auth-failure wording was not oracle-checked.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Age/Format.lean
+DEP=src/Age/Types.lean
+WITNESS=Age.Format.decryptFile_valid_stream
+LOJITA_RESULT_END

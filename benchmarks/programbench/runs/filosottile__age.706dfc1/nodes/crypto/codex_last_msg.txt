@@ -1,0 +1,15 @@
+Implemented and kernel-checked all six primitives in `Age.Crypto.ops : Age.Types.CryptoOps`.
+
+`Age.CryptoVectors.allPassed` evaluated to `true`, including [ChaCha20 and Poly1305 vectors](https://www.rfc-editor.org/rfc/rfc8439), [X25519 vectors](https://www.rfc-editor.org/rfc/rfc7748), tamper rejection, and a 65,537-byte authenticated round trip. The vector module is not a runtime dependency. Constant-time behavior of Lean’s `Nat` arithmetic is not guaranteed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Age/Crypto.lean
+WITNESS=Age.Crypto.ops
+DEP=src/Age/Types.lean
+DEP=src/Age/CryptoHash.lean
+DEP=src/Age/CryptoAEAD.lean
+DEP=src/Age/CryptoX25519.lean
+LOJITA_RESULT_END

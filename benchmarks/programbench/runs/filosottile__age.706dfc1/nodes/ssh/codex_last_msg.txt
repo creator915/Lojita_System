@@ -1,0 +1,18 @@
+Implemented and kernel-verified `Age.Ssh.wrap` and `Age.Ssh.unwrap` for the [age SSH stanza design](https://github.com/codesoap/age-spec/blob/main/SPECIFICATION.md), including Ed25519 conversion and key tweaking, SHA-512 seed expansion, and [RSA-OAEP with SHA-256](https://www.rfc-editor.org/rfc/rfc8017#section-7.1).
+
+`SshChecks.selfTest` returned `true`: both stanza types matched independently calculated ciphertexts and recovered the expected file key. Tests also covered tag mismatches, malformed shares, authentication failures, and invalid OAEP padding. Every successful unwrap is proved to return exactly 16 bytes. The RSA arithmetic is not guaranteed constant-time.
+
+Harvest `Age/Ssh.lean`, `Age/SshRsa.lean`, and `Age/SshSha512.lean` alongside the shared types.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Age/Ssh.lean
+WITNESS=Age.Ssh.unwrap_fileKey_length
+DEP=src/Age/Types.lean
+DEP=src/Age/SshRsa.lean
+DEP=src/Age/SshSha512.lean
+LOJITA_RESULT_END
+```

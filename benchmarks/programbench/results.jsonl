@@ -56,3 +56,4 @@
 {"iid":"burntsushi__xsv.f430466","tier":2,"status":"DONE","score_pct":"99.9","passed":1316,"total":1317,"solve_sec":2747,"eval_sec":41,"error_code":"","note":"main=Xsv.Main mods=27"}
 {"iid":"ismaelgv__rnr.fc0733b","tier":2,"status":"DONE","score_pct":"100.0","passed":740,"total":740,"solve_sec":2857,"eval_sec":33,"error_code":"","note":"main=Rnr.Main mods=22"}
 {"iid":"blake3-team__blake3.15e83a5","tier":3,"status":"DONE","score_pct":"99.2","passed":682,"total":687,"solve_sec":2037,"eval_sec":29,"error_code":"","note":"main=B3sum.Main mods=9"}
+{"iid":"filosottile__age.706dfc1","tier":3,"status":"DONE","score_pct":"0.0","passed":0,"total":839,"solve_sec":3087,"eval_sec":30,"error_code":"compile_failed","note":"main=Age.Main mods=36"}

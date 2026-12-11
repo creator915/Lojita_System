@@ -1,0 +1,19 @@
+`Age.Keys.recipientFileReport` now returns warnings in input order, including when a later line fails or no recipients remain. The existing `recipientFile` API and `encryptedSSH` blob, key type, and path are unchanged.
+
+Updated the Bech32 diagnostics, SSH dispatch, and native key validation. Tagged recipients retain their original bytes; hybrid keys validate the ML-KEM coefficients before the P-256 point, following the [upstream validation order](https://github.com/FiloSottile/hpke/blob/v0.4.0/pq.go#L154-L166). The supplied P256 module was used unchanged.
+
+`Age.Keys` verified, and all 55 closed Lean regression checks passed. No live oracle was run.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Age/Keys.lean
+WITNESS=Age.Keys.recipientFileReport
+DEP=src/Age/Types.lean
+DEP=src/Age/P256.lean
+DEP=src/Age/KeyCodec.lean
+DEP=src/Age/KeyEd.lean
+DEP=src/Age/KeySSH.lean
+DEP=src/Age/KeyPrivate.lean
+LOJITA_RESULT_END

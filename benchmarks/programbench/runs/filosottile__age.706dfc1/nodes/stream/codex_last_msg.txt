@@ -1,0 +1,13 @@
+Implemented and verified `encrypt`, `readHeader`, and `decrypt` in `src/Age/Stream.lean` with the shared `Age.Stream.Machine` type. Decryption opens the destination only after authentication and preserves authenticated prefix chunks if a later chunk fails.
+
+All six deterministic test suites passed, covering wire compatibility with `Age.Format`, 65,536-byte boundaries, fragmented armor, short I/O, and tampering. Lean also verified the frame-buffer bound and that a bad header MAC causes no syscall.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Age/Stream.lean
+WITNESS=Age.Stream.decrypt
+DEP=src/Age/Types.lean
+DEP=src/Age/Format.lean
+LOJITA_RESULT_END

@@ -1,0 +1,18 @@
+Implemented `Age.Mlkem.publicKey`, `encaps`, and `decaps` from [NIST FIPS 203](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.203.pdf), using the supplied helpers and no upstream implementation.
+
+- `src/Age/Mlkem.lean` — kernel-checked, including the field arithmetic and secret-selection lemmas.
+- `src/Age/MlkemChecks.lean` — verified; `Age.MlkemChecks.check` evaluated to `true`. Tests cover NTT multiplication against schoolbook multiplication, an independent deterministic fixture, round-trip decapsulation, malformed keys, and implicit rejection.
+
+A re-encryption mismatch returns the 32-byte `J(z || ct)`. A wrong seed or ciphertext length, or sampler exhaustion, returns `[]`. Verification does not establish constant-time machine code or FIPS certification.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Age/Mlkem.lean
+WITNESS=Age.Mlkem.decaps
+DEP=src/Age/Types.lean
+DEP=src/Age/Keccak.lean
+LOJITA_RESULT_END
+```
