@@ -1,0 +1,24 @@
+Implemented the Lean 4 cleanroom replacement, verified all 14 modules, and sealed the standalone executable at `.node/testbed/executable`.
+
+The final build matched **381/381 selected differential comparisons**. Remaining limitations include nondeterministic ordering of tied statistics, some image formats, and reference crash behavior.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Fetch/Main.lean
+WITNESS=
+DEP=src/Fetch/Types.lean
+DEP=src/Fetch/Cli.lean
+DEP=src/Fetch/Manual.lean
+DEP=src/Fetch/SystemIO.lean
+DEP=src/Fetch/Inflate.lean
+DEP=src/Fetch/Png.lean
+DEP=src/Fetch/Image.lean
+DEP=src/Fetch/Sources.lean
+DEP=src/Fetch/Patterns.lean
+DEP=src/Fetch/Repository.lean
+DEP=src/Fetch/Document.lean
+DEP=src/Fetch/Logos.lean
+DEP=src/Fetch/Terminal.lean
+LOJITA_RESULT_END

@@ -1,0 +1,10 @@
+Implemented and verified `Fetch.Sources.analyze` and `excluded`. All five supplied probes matched the expected LOC, language counts, dependencies, and license. Unprobed formats remain heuristic.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Fetch/Sources.lean
+WITNESS=
+DEP=src/Fetch/Types.lean
+LOJITA_RESULT_END

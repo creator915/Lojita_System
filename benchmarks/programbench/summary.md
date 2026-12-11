@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **97**
+- Completed records: **98**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -101,3 +101,4 @@
 | `foriequal0__git-trim.07c2f50` | T2 | DONE | 93.8% (666/710) | 2472s / 57s |  |
 | `dandavison__delta.acd758f` | T3 | DONE | 78.1% (929/1188) | 2706s / 166s |  |
 | `bellard__quickjs.d7ae12a` | T4 | DONE | 63.7% (1940/3044) | 2372s / 668s |  |
+| `o2sh__onefetch.e5958ce` | T2 | DONE | 96.8% (1176/1214) | 3046s / 78s |  |

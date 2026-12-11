@@ -1,0 +1,10 @@
+Implemented and verified `Fetch.Cli.parse` in `src/Fetch/Cli.lean`. Replayed all 26 supplied probes successfully at the CLI layer. Regex validation covers common syntax errors, not the full Rust regex grammar.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Fetch/Cli.lean
+DEP=src/Fetch/Types.lean
+WITNESS=
+LOJITA_RESULT_END

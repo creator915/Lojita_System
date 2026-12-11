@@ -95,3 +95,4 @@
 {"iid":"foriequal0__git-trim.07c2f50","tier":2,"status":"DONE","score_pct":"93.8","passed":666,"total":710,"solve_sec":2472,"eval_sec":57,"error_code":"","note":"main=Trim.Main mods=12"}
 {"iid":"dandavison__delta.acd758f","tier":3,"status":"DONE","score_pct":"78.1","passed":929,"total":1188,"solve_sec":2706,"eval_sec":166,"error_code":"","note":"main=Delta.Main mods=16"}
 {"iid":"bellard__quickjs.d7ae12a","tier":4,"status":"DONE","score_pct":"63.7","passed":1940,"total":3044,"solve_sec":2372,"eval_sec":668,"error_code":"","note":"main=Q.Main mods=25"}
+{"iid":"o2sh__onefetch.e5958ce","tier":2,"status":"DONE","score_pct":"96.8","passed":1176,"total":1214,"solve_sec":3046,"eval_sec":78,"error_code":"","note":"main=Fetch.Main mods=14"}
