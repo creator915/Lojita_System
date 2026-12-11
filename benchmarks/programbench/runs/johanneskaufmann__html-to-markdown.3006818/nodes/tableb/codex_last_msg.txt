@@ -1,0 +1,12 @@
+Implemented and verified `Md.Table.renderTable`. It matched 118 grid comparisons and eight renderer fixtures against the oracle. The observed defaults are `promote := false` and `newlines := "skip"`; the shared `Types.lean` was left verbatim for parent integration. No executable was sealed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Md/Table.lean
+WITNESS=Md.Table.renderTable
+DEP=src/Md/Types.lean
+DEP=src/Md/TableGrid.lean
+DEP=src/Md/TableDom.lean
+LOJITA_RESULT_END

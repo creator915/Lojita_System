@@ -1,0 +1,25 @@
+Implemented and verified `Md.Selector.apply` in `src/Md/Selector.lean`. Includes detach matches in document order; exclusions then run on the resulting tree. All 34 final regression checks passed. No executable was sealed.
+
+**CLI contract:** Call `Md.Selector.validate` on each flag occurrence before joining repeated values with commas. An explicitly empty value is invalid. On `.error e`, exit 1 with empty stdout and this stderr format:
+
+```text
+\nerror: invalid value <Go-quoted value> for flag -include-selector: <e>\n\n
+```
+
+Use `-exclude-selector` for that flag. The error `e` already starts with `invalid css selector: `.
+
+Known limitation: uncommon Unicode scripts, case mappings, and regex dialect edge cases are not exhaustive.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.witness
+DEP=src/Md/Types.lean
+DEP=src/Md/SelectorModel.lean
+DEP=src/Md/SelectorLex.lean
+DEP=src/Md/SelectorRegex.lean
+DEP=src/Md/SelectorParse.lean
+DEP=src/Md/Selector.lean
+LOJITA_RESULT_END

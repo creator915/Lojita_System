@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 14 files:   0%|          | 0/14 [00:00<?, ?it/s][AFetching 14 files: 100%|██████████| 14/14 [00:00<00:00, 2294.75it/s]
+Evaluating: 100%|█████████████████████████████████████████████████████| 1/1 [00:46<00:00, 46.35s/it]                                                                                                    
+                       Evaluation Summary                       
+ Instance                                    Score  Comment     
+ johanneskaufmann__html-to-markdown.3006818    100  885 tests   
+ Average                                       100  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

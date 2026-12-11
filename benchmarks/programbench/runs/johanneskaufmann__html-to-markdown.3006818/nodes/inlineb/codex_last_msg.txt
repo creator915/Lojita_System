@@ -1,0 +1,13 @@
+Implemented and kernel-verified `Md.Inline.special` in `src/Md/Inline.lean`. It handles emphasis, strikethrough, links, images, code spans and fences, and line breaks. Call `Md.Inline.mergeAdjacent ctx.opt` on each sibling list before rendering so adjacent formatting matches the oracle.
+
+Two integration findings: the oracle ignores HTML `<base href>` and resolves links against `--domain`; the table plugin defaults to `promote := false` and `newlines := "skip"`. No executable was sealed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Md/Inline.lean
+WITNESS=Md.Inline.special
+DEP=src/Md/Types.lean
+DEP=src/Md/InlineUrl.lean
+LOJITA_RESULT_END

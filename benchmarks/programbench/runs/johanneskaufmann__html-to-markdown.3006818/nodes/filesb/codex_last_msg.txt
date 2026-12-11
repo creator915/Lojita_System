@@ -1,0 +1,17 @@
+Implemented and verified `Md.Cli.run`. Stdout appends one LF; output files contain the exact converted bytes. Help and version output matched the oracle byte-for-byte, and `Md.CliChecks.passed` evaluated to `true`.
+
+For integration, supply the shared converter and include the SHA-256 dependency below. Selector validation calls the converter with empty HTML, so invalid selectors must still return an error in that case. No executable was sealed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.run
+DEP=src/Md/Types.lean
+DEP=src/Md/CliArgs.lean
+DEP=src/Md/CliGlob.lean
+DEP=LojitaSys/Closure/Sha256.lean
+DEP=src/Md/CliFiles.lean
+DEP=src/Md/Cli.lean
+LOJITA_RESULT_END

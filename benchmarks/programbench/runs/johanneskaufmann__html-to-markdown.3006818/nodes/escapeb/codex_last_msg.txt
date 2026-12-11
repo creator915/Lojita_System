@@ -1,0 +1,15 @@
+Implemented and kernel-verified `Md.Escape.text`. All 448 differential context cases matched the oracle.
+
+For brackets spanning multiple inline siblings, pass the remaining siblings as a transparent node in `ctx.next`; the immediate sibling alone may hide the closing `]`. Table-specific pipe escaping remains with the table renderer. No executable was sealed.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Md/Escape.lean
+DEP=src/Md/Types.lean
+DEP=src/Md/EscapeCtx.lean
+WITNESS=Md.Escape.text
+LOJITA_RESULT_END
+```
