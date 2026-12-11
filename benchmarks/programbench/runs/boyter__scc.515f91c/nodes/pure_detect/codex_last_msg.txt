@@ -1,0 +1,13 @@
+Implemented and kernel-verified `Scc.Detect.detect`. All 296 differential cases matched the oracle. For ambiguous extensions, the implementation uses catalog order because the oracle’s `PossibleLanguages` order varies between runs.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Scc/Detect.lean
+WITNESS=Scc.Detect.detect
+DEP=src/Scc/Types.lean
+DEP=src/Scc/Catalog.lean
+DEP=src/Scc/DetectNames.lean
+DEP=src/Scc/DetectHints.lean
+LOJITA_RESULT_END

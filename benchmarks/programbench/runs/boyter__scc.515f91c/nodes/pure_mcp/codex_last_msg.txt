@@ -1,0 +1,19 @@
+Implemented and verified `Scc.Mcp.serve analyze` in `src/Scc/Mcp.lean`. All nine replies matched the supplied transcript by request ID, including the schema, errors, and indented analysis reports. Streaming tests passed with fragmented reads, partial writes, interruptions, and an unterminated final record.
+
+The transcript contains no LOCOMO estimate. For `locomo: true`, the standalone server returns `locomo: null`; `Scc.Mcp.serveWithLocomo` accepts an estimator without requiring sibling imports.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Solution.lean
+WITNESS=Solution.serve
+DEP=src/Scc/Types.lean
+DEP=src/Scc/McpJson.lean
+DEP=src/Scc/McpNumbers.lean
+DEP=src/Scc/McpReport.lean
+DEP=src/Scc/McpProtocol.lean
+DEP=src/Scc/Mcp.lean
+LOJITA_RESULT_END
+```

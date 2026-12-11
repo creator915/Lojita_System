@@ -1,0 +1,15 @@
+Implemented and verified `Scc.Count.analyze` in `src/Scc/Count.lean`. It computes lexical counts, complexity, unique lines, and byte widths, and applies binary, size, minified, and generated-file filters.
+
+The lexicon covers 362 oracle-listed languages. All 980 differential cases across 10 languages matched the oracle; this is not an exhaustive equivalence proof.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.analyze
+DEP=src/Scc/Types.lean
+DEP=src/Scc/Lexicon.lean
+DEP=src/Scc/Lexer.lean
+DEP=src/Scc/Count.lean
+LOJITA_RESULT_END

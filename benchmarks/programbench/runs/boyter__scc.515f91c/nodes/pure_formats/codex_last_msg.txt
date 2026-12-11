@@ -1,0 +1,17 @@
+Implemented and verified all ten formats in `src/Scc/Formats.lean`. The integration entry is `Scc.Formats.render`; it has no Table or Mathlib dependency.
+
+All ten renderers matched the oracle on empty, grouped, and by-file fixtures, accounting for timing and file arrival order. JSON2 cost estimates also matched across 165 test cases.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.render
+DEP=src/Scc/Types.lean
+DEP=src/Scc/FmtNum.lean
+DEP=src/Scc/FmtCost.lean
+DEP=src/Scc/Formats.lean
+LOJITA_RESULT_END
+```

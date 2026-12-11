@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **51**
+- Completed records: **52**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -55,3 +55,4 @@
 | `yaa110__nomino.f892499` | T2 | DONE | 99.1% (335/338) | 3067s / 30s |  |
 | `pls-rs__pls.4e1ae50` | T2 | DONE | 89.8% (318/354) | 2454s / 48s |  |
 | `lh3__seqtk.94e7070` | T2 | DONE | 100.0% (440/440) | 2038s / 25s |  |
+| `boyter__scc.515f91c` | T2 | DONE | 86.3% (411/476) | 2974s / 156s |  |

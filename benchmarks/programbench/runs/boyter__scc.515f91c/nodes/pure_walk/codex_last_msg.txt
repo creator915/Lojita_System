@@ -1,0 +1,14 @@
+Implemented and kernel-verified `Scc.Walk.collect` in `src/Scc/Walk.lean`. All 14 supplied traversal cases passed in the POSIX simulator, including symlink destinations and the exact missing-path message. Additional checks covered nested ignore rules, binary content, and descriptor cleanup.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Scc/Walk.lean
+WITNESS=Scc.Walk.collect
+DEP=src/Scc/Types.lean
+DEP=src/Scc/WalkPattern.lean
+DEP=src/Scc/WalkRules.lean
+LOJITA_RESULT_END
+```

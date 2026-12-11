@@ -1,0 +1,13 @@
+Implemented and verified `Scc.Table.render` in `src/Scc/Table.lean`. Tabular and wide output were checked against the authorized oracle across more than 50 cases covering formatting, sorting, Unicode paths, ULOC/DRYness, cost estimates, and size units.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.render
+DEP=src/Scc/Types.lean
+DEP=src/Scc/NumFmt.lean
+DEP=src/Scc/Cost.lean
+DEP=src/Scc/Table.lean
+LOJITA_RESULT_END
