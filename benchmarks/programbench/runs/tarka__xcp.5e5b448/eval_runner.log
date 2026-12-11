@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 10 files:   0%|          | 0/10 [00:00<?, ?it/s][AFetching 10 files: 100%|██████████| 10/10 [00:00<00:00, 2850.75it/s]
+Evaluating: 100%|█████████████████████████████████████████████████████| 1/1 [01:05<00:00, 65.70s/it]                                                                                                    
+           Evaluation Summary           
+ Instance            Score  Comment     
+ tarka__xcp.5e5b448     96  1184 tests  
+ Average                96  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

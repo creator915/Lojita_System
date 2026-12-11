@@ -1,0 +1,24 @@
+Implemented and kernel-verified `Xcp.Main.app` in pure Lean 4. The static ELF is sealed at `.node/testbed/executable`.
+
+Final regression testing passed 276 CLI and filesystem cases after normalizing timestamps and worker IDs, plus six exact binary-copy comparisons.
+
+The frozen POSIX interface lacks native reflink and ownership-changing operations. Reflink fallback and required-reflink errors are implemented; ownership preservation is best-effort.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Xcp/Main.lean
+WITNESS=
+DEP=src/Xcp/Types.lean
+DEP=src/Xcp/Values.lean
+DEP=src/Xcp/Help.lean
+DEP=src/Xcp/Cli.lean
+DEP=src/Xcp/Platform.lean
+DEP=src/Xcp/Patterns.lean
+DEP=src/Xcp/Plan.lean
+DEP=src/Xcp/Progress.lean
+DEP=src/Xcp/Files.lean
+DEP=src/Xcp/Pool.lean
+DEP=src/Xcp/Engine.lean
+LOJITA_RESULT_END

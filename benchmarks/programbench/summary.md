@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **100**
+- Completed records: **101**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -104,3 +104,4 @@
 | `o2sh__onefetch.e5958ce` | T2 | DONE | 96.8% (1176/1214) | 3046s / 78s |  |
 | `tinycc__tinycc.9b8765d` | T4 | DONE | 21.4% (442/2062) | 2862s / 577s |  |
 | `rvben__rumdl.2d75c4d` | T3 | DONE | 59.5% (2783/4672) | 2939s / 945s |  |
+| `tarka__xcp.5e5b448` | T2 | DONE | 94.3% (1166/1236) | 2038s / 67s |  |
