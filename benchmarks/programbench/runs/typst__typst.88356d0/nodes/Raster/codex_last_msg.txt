@@ -1,0 +1,9 @@
+Implemented and verified `Ty.Raster.png` in `src/Ty/Raster.lean`, including transparency, clipped rectangles, bitmap text, CRC32, Adler-32, and fixed-Huffman DEFLATE. The default-size test produced an 86.5 KB PNG.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Ty/Raster.lean
+WITNESS=Ty.Raster.png
+LOJITA_RESULT_END

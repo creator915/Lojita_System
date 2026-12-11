@@ -1,0 +1,9 @@
+Implemented and verified `Ty.Cli.parse` in `src/Ty/Cli.lean`. All supplied CLI error examples matched in closed evaluation. Unseen conflict combinations and suggestion behavior remain inferred.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Ty/Cli.lean
+WITNESS=Ty.Cli.parse
+LOJITA_RESULT_END

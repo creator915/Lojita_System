@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 12 files:   0%|          | 0/12 [00:00<?, ?it/s][AFetching 12 files: 100%|██████████| 12/12 [00:00<00:00, 2495.37it/s]
+Evaluating: 100%|████████████████████████████████████████████████████| 1/1 [05:44<00:00, 344.74s/it]                                                                                                    
+            Evaluation Summary            
+ Instance              Score  Comment     
+ typst__typst.88356d0     71  1724 tests  
+ Average                  71  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

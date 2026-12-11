@@ -1,0 +1,9 @@
+Implemented all six requested exports in `src/Ty/Numeric.lean`. Kernel verification and closed evaluation probes passed using the supplied `Ty.Types` definition. Exact Typst oracle parity remains unverified.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Ty/Numeric.lean
+WITNESS=Ty.Numeric.builtin
+LOJITA_RESULT_END

@@ -1,0 +1,9 @@
+Implemented and verified `Ty.Formats.builtin` in `src/Ty/Formats.lean`. Closed evaluations passed for all requested format families and relative file reads. Supports common format syntax; full Typst compatibility was not oracle-tested.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Ty/Formats.lean
+WITNESS=Ty.Formats.builtin
+LOJITA_RESULT_END

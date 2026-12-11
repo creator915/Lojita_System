@@ -1,0 +1,11 @@
+Implemented and verified `Ty.Extras` with all three requested exports. Closed evaluations passed for datetime arithmetic, timestamp offsets, fractional durations, versions, numbering, and decimal arithmetic.
+
+Long `lorem` outputs cycle a fixed sequence. No executable Typst oracle was available.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Ty/Extras.lean
+WITNESS=Ty.Extras.builtin
+LOJITA_RESULT_END

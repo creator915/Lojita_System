@@ -1,0 +1,11 @@
+Implemented `Ty.Strings.method`, `builtin`, and `contains` in `src/Ty/Strings.lean`. Verified with `OK_MOD` against the supplied `Ty.Types` definition. Closed evaluation probes passed for regex captures, replacement callbacks, splitting, trimming, and UTF-8 indexing.
+
+The implementation covers common regex syntax and Unicode behavior, but not complete Rust regex or Unicode-table parity. No Typst oracle was mounted. I consulted the [Typst string reference](https://typst.app/docs/reference/foundations/str/).
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Ty/Strings.lean
+WITNESS=Ty.Strings.method
+LOJITA_RESULT_END

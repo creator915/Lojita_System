@@ -1,0 +1,35 @@
+Implemented and verified the pure Lean 4 program, with the sealed ELF staged at `.node/testbed/executable`.
+
+All 52 final targeted differential tests passed. Watch mode also rebuilt successfully after a timed edit.
+
+**Remaining limitation:** This is not a complete Typst replacement. PDF and PNG rendering, advanced typesetting, and some language features remain approximate.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Ty/Main.lean
+WITNESS=
+DEP=src/Ty/Types.lean
+DEP=src/Ty/Numeric.lean
+DEP=src/Ty/Serialize.lean
+DEP=src/Ty/Lex.lean
+DEP=src/Ty/Strings.lean
+DEP=src/Ty/Formats.lean
+DEP=src/Ty/Extras.lean
+DEP=src/Ty/Collections.lean
+DEP=src/Ty/Cli.lean
+DEP=src/Ty/Markup.lean
+DEP=src/Ty/Help.lean
+DEP=src/Ty/Completions.lean
+DEP=src/Ty/Runtime.lean
+DEP=src/Ty/Builtins.lean
+DEP=src/Ty/Eval.lean
+DEP=src/Ty/Meta.lean
+DEP=src/Ty/Document.lean
+DEP=src/Ty/Raster.lean
+DEP=src/Ty/Paper.lean
+DEP=src/Ty/Render.lean
+DEP=src/Ty/Commands.lean
+DEP=src/Ty/Project.lean
+LOJITA_RESULT_END

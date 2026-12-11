@@ -1,0 +1,11 @@
+Implemented and verified `Ty.Markup.parse`, `Ty.Markup.document`, and `Ty.Markup.html` in `src/Ty/Markup.lean`.
+
+All five supplied HTML examples matched exactly in closed evaluation. Markup structure and labeled document extraction were also tested. Math rendering and advanced formatting remain limited.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Ty/Markup.lean
+WITNESS=Ty.Markup.parse
+LOJITA_RESULT_END

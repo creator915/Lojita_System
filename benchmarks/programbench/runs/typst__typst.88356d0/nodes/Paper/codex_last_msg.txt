@@ -1,0 +1,11 @@
+Implemented and verified `Ty.Paper.pdf` in `src/Ty/Paper.lean`. Supports multiple pages, wrapped Helvetica text, backgrounds, and rectangles. Validated object offsets and stream lengths on a two-page sample.
+
+PDF/A requests select the corresponding base PDF version without claiming archival compliance.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Ty/Paper.lean
+WITNESS=Ty.Paper.pdf
+LOJITA_RESULT_END
