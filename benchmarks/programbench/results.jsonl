@@ -92,3 +92,4 @@
 {"iid":"pier-cli__pier.5e1bde9","tier":2,"status":"DONE","score_pct":"93.9","passed":732,"total":779,"solve_sec":2446,"eval_sec":40,"error_code":"","note":"main=Pier.Main mods=11"}
 {"iid":"jqlang__jq.b33a763","tier":3,"status":"DONE","score_pct":"95.6","passed":6209,"total":6491,"solve_sec":2428,"eval_sec":172,"error_code":"","note":"main=Jq.Main mods=16"}
 {"iid":"sharkdp__bat.f822bd0","tier":3,"status":"DONE","score_pct":"89.3","passed":875,"total":979,"solve_sec":2378,"eval_sec":63,"error_code":"","note":"main=Bat.Main mods=15"}
+{"iid":"foriequal0__git-trim.07c2f50","tier":2,"status":"DONE","score_pct":"93.8","passed":666,"total":710,"solve_sec":2472,"eval_sec":57,"error_code":"","note":"main=Trim.Main mods=12"}

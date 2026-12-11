@@ -1,0 +1,9 @@
+Implemented and verified `Trim.Cli.parse` in `src/Trim/Cli.lean`. All 44 automated probe comparisons passed, and both help outputs were checked. Checkpoint reported.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Trim/Cli.lean
+WITNESS=
+LOJITA_RESULT_END

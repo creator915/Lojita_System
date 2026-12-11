@@ -1,0 +1,9 @@
+Implemented `Trim.Glob.glob` in `src/Trim/Glob.lean` using rolling DP with linear space. All 58 closed test cases passed. Kernel verification succeeded, and the checkpoint was reported.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Trim/Glob.lean
+WITNESS=
+LOJITA_RESULT_END

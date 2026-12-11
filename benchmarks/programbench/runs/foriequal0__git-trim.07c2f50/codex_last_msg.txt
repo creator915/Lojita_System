@@ -1,0 +1,22 @@
+Implemented and verified the pure Lean 4 git-trim replacement. The sealed static executable is staged at `.node/testbed/executable`.
+
+Final regression testing matched all 93 selected cases, 15 PTY display cases, and three filesystem-mutation checks. Multi-branch deletion messages may differ in order because the reference randomizes them.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Trim/Main.lean
+WITNESS=
+DEP=src/Trim/Types.lean
+DEP=src/Trim/Flow.lean
+DEP=src/Trim/Runtime.lean
+DEP=src/Trim/Cli.lean
+DEP=src/Trim/Config.lean
+DEP=src/Trim/Repo.lean
+DEP=src/Trim/Glob.lean
+DEP=src/Trim/Plan.lean
+DEP=src/Trim/Actions.lean
+DEP=src/Trim/Display.lean
+DEP=src/Trim/Diagnostic.lean
+LOJITA_RESULT_END
