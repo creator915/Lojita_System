@@ -1,0 +1,15 @@
+Implemented and verified `src/Tokei/Logging.lean`. It provides `config`, `trace`, and optional globset and ignore-decision formatters. Config logging matches the reference at verbosity 2 or 3; verbosity 4 and higher is silent.
+
+All 67 differential fixtures matched the reference byte-for-byte: 6 config dumps, 49 file traces, and 12 globset cases. Unprobed languages fall back to plain-code traces; unusual Unicode escapes, embedded MIME types, and glob syntax may differ.
+
+Verification used compatible temporary dependencies, since the parent modules were not mounted locally. Only `Logging.lean` remains.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Tokei/Logging.lean
+WITNESS=Tokei.Logging.config
+LOJITA_RESULT_END
+```

@@ -1,0 +1,11 @@
+Implemented `Tokei.Lex.count` in `src/Tokei/Lex.lean` for pure lexical counting across the language catalog. Embedded-language extraction remains separate.
+
+The module verified against a compatible `Tokei.Types` stub, and all 22 final oracle-backed regression cases passed. The temporary stub was removed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Tokei/Lex.lean
+WITNESS=Tokei.Lex.count
+LOJITA_RESULT_END

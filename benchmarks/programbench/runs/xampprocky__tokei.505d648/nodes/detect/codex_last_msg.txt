@@ -1,0 +1,17 @@
+Implemented `Tokei.Detect.language` and the `Tokei.Ignore` rule API. Detection matched 317 oracle cases; ignore matching passed 7,965 path comparisons. Lean also verified that later matching rules take precedence.
+
+Unknown extensions do not fall back to shebang detection. A leading `!` negates an ignore-file rule but is literal in `--exclude`.
+
+The parent Catalog was unavailable locally, so verification used a temporary interface-compatible stand-in, removed before handoff.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.witness
+DEP=src/Tokei/Detect.lean
+DEP=src/Tokei/Ignore.lean
+LOJITA_RESULT_END
+```

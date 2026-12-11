@@ -1,0 +1,15 @@
+Implemented `Tokei.Json.render`, `streamLine`, and `load`. Bulk JSON has no trailing newline; streaming records end in one. `load` validates the entire snapshot, including `Total`, and returns `some []` on success because the reference CLI does not merge archived reports.
+
+Oracle comparisons passed byte-for-byte for nested blobs, file ordering, escaped filenames, and read failures. `Tokei.JsonChecks.allPassed` evaluated to `true`. Verification used compatible temporary parent interfaces, which were removed afterward.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Tokei/Json.lean
+WITNESS=Tokei.Json.render
+DEP=src/Tokei/JsonSyntax.lean
+DEP=src/Tokei/JsonInput.lean
+LOJITA_RESULT_END
+```

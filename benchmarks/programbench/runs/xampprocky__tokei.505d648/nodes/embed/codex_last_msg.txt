@@ -1,0 +1,13 @@
+Implemented and kernel-verified `Tokei.Embed.count` in `src/Tokei/Embed.lean`. It handles nested Rust documentation, Markdown fences, HTML-family tags, Jupyter cells, and Lingua Franca blocks using the supplied lexical counter. Reference comparisons covered nested embeddings, inline tags, empty spans, and malformed notebooks.
+
+No dependencies beyond `Tokei.Types` and `Tokei.Catalog` are required.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Tokei/Embed.lean
+WITNESS=Tokei.Embed.count
+LOJITA_RESULT_END
+```

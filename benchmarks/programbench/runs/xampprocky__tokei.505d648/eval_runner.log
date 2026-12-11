@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 10 files:   0%|          | 0/10 [00:00<?, ?it/s][AFetching 10 files: 100%|██████████| 10/10 [00:00<00:00, 2792.85it/s]
+Evaluating: 100%|█████████████████████████████████████████████████████| 1/1 [00:37<00:00, 37.17s/it]                                                                                                    
+              Evaluation Summary               
+ Instance                   Score  Comment     
+ xampprocky__tokei.505d648    100  732 tests   
+ Average                      100  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

@@ -1,0 +1,11 @@
+Implemented `Tokei.Table.render`, `simpleHeader`, and `simpleLine` in `src/Tokei/Table.lean`. Oracle comparisons matched byte-for-byte for nested reports, sorting, compact output, ANSI colors, numeric formatting, and Unicode path truncation.
+
+Kernel verification passed using temporary compatible dependency modules, which were removed afterward. `render` expects reports already filtered by language.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Tokei/Table.lean
+WITNESS=Tokei.Table.render
+LOJITA_RESULT_END

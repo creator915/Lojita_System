@@ -1,0 +1,13 @@
+Implemented `Tokei.Cli.parse` in `src/Tokei/Cli.lean`. It passed 192 parser comparisons against the reference and six checks of parsed option values. Kernel verification used temporary dependency stubs, which were removed.
+
+Integration note: `Options.input` is `""` for both an omitted `--input` and an explicit `--input=`.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Tokei/Cli.lean
+WITNESS=Tokei.Cli.parse
+LOJITA_RESULT_END
+```

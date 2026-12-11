@@ -1,0 +1,30 @@
+`Tokei.Main.app` was kernel-verified and compiled into a sealed static Linux executable at `.node/testbed/executable`.
+
+Differential tests covered language detection, embedded-language counts, ignore rules, JSON, streaming, and terminal output. File rows tied on the sort column can appear in a different order from the concurrent reference; their counts matched.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Tokei/Main.lean
+WITNESS=
+DEP=src/Tokei/Types.lean
+DEP=src/Tokei/Catalog.lean
+DEP=src/Tokei/Platform.lean
+DEP=src/Tokei/Issues.lean
+DEP=src/Tokei/Diagnostics.lean
+DEP=src/Tokei/Logging.lean
+DEP=src/Tokei/Config.lean
+DEP=src/Tokei/Detect.lean
+DEP=src/Tokei/Ignore.lean
+DEP=src/Tokei/JsonSyntax.lean
+DEP=src/Tokei/JsonInput.lean
+DEP=src/Tokei/Json.lean
+DEP=src/Tokei/Lex.lean
+DEP=src/Tokei/Embed.lean
+DEP=src/Tokei/Cli.lean
+DEP=src/Tokei/Table.lean
+DEP=src/Tokei/Terminal.lean
+DEP=src/Tokei/Scan.lean
+DEP=src/Tokei/Driver.lean
+LOJITA_RESULT_END
