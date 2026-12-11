@@ -1,0 +1,12 @@
+`Harden.Cond.testCmd` is implemented in `src/Harden/Cond.lean`. Kernel verification returned `OK_MOD` with the exact supplied `src/Harden/Types.lean` as its only local dependency.
+
+All 39 checks passed using a fixture atom parser: 28 command starts from the supplied records and 11 additional boundary, fault, and raw-byte cases.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Harden/Cond.lean
+WITNESS=Harden.Cond.testCmd
+DEP=src/Harden/Types.lean
+LOJITA_RESULT_END

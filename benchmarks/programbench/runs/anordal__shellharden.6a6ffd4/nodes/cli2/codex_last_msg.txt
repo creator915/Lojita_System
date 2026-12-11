@@ -1,0 +1,10 @@
+Implemented `Harden.Cli.run` in `src/Harden/Cli.lean` and copied `src/Harden/Types.lean` verbatim. The CLI passed kernel verification and all 63 pure and simulated POSIX checks using a fixture parser.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Harden/Cli.lean
+WITNESS=Harden.Cli.run
+DEP=src/Harden/Types.lean
+LOJITA_RESULT_END

@@ -1,0 +1,19 @@
+Implemented and verified `Harden.Main.app` in pure Lean 4. The sealed static executable is staged at `.node/testbed/executable`.
+
+The final differential run matched the reference on all 1,157 comparisons, covering rewrites, ANSI highlighting, diagnostics, exit codes, and file replacement.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Harden/Main.lean
+WITNESS=
+DEP=src/Harden/Types.lean
+DEP=src/Harden/Atoms.lean
+DEP=src/Harden/Cond.lean
+DEP=src/Harden/Special.lean
+DEP=src/Harden/Commands.lean
+DEP=src/Harden/Cli.lean
+LOJITA_RESULT_END
+```

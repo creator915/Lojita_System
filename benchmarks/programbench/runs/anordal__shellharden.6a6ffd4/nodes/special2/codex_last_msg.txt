@@ -1,0 +1,12 @@
+Implemented `src/Harden/Special.lean` and verified it with the exact supplied `src/Harden/Types.lean` as its only local dependency. All 60 isolated checks passed.
+
+`for` and `select` leave the terminating semicolon or newline unconsumed; resume in `.args`. `case` stops immediately after `in`. `[[…]]` and `((…))` consume their closing delimiters. `here` stops after the closing tag, or consumes only the operator for `<<<`.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Harden/Special.lean
+WITNESS=Harden.Special.special
+DEP=src/Harden/Types.lean
+LOJITA_RESULT_END

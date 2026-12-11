@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **65**
+- Completed records: **66**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -69,3 +69,4 @@
 | `ivanceras__svgbob.6d00ad9` | T3 | DONE | 96.6% (458/474) | 2604s / 39s |  |
 | `johanneskaufmann__html-to-markdown.3006818` | T3 | DONE | 99.1% (966/974) | 2500s / 47s |  |
 | `madler__pigz.fe4894f` | T3 | DONE | 99.2% (931/938) | 2736s / 43s |  |
+| `anordal__shellharden.6a6ffd4` | T3 | DONE | 99.2% (1282/1292) | 2922s / 28s |  |

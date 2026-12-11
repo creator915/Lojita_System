@@ -1,0 +1,14 @@
+Implemented and kernel-verified `Harden.Atoms.atom (d : Input) (sub : SubParser) : AtomParser`.
+
+Transport `src/Harden/Atoms.lean` and its only local dependency, the exact supplied `src/Harden/Types.lean`.
+
+All 17 atom fixtures derived from the supplied records matched the expected transforms, syntax styles, suggestions, and faults. Another 16,128 byte-span and parser-progress checks passed. Verification was reported to the parent.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Harden/Atoms.lean
+WITNESS=Harden.Atoms.atom
+DEP=src/Harden/Types.lean
+LOJITA_RESULT_END

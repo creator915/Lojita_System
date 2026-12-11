@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 17 files:   0%|          | 0/17 [00:00<?, ?it/s][AFetching 17 files: 100%|██████████| 17/17 [00:00<00:00, 3049.88it/s]
+Evaluating: 100%|█████████████████████████████████████████████████████| 1/1 [00:27<00:00, 27.83s/it]                                                                                                    
+                Evaluation Summary                
+ Instance                      Score  Comment     
+ anordal__shellharden.6a6ffd4     99  1095 tests  
+ Average                          99  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

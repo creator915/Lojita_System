@@ -63,3 +63,4 @@
 {"iid":"ivanceras__svgbob.6d00ad9","tier":3,"status":"DONE","score_pct":"96.6","passed":458,"total":474,"solve_sec":2604,"eval_sec":39,"error_code":"","note":"main=Bob.Main mods=14"}
 {"iid":"johanneskaufmann__html-to-markdown.3006818","tier":3,"status":"DONE","score_pct":"99.1","passed":966,"total":974,"solve_sec":2500,"eval_sec":47,"error_code":"","note":"main=Md.Main mods=28"}
 {"iid":"madler__pigz.fe4894f","tier":3,"status":"DONE","score_pct":"99.2","passed":931,"total":938,"solve_sec":2736,"eval_sec":43,"error_code":"","note":"main=Pig.Main mods=15"}
+{"iid":"anordal__shellharden.6a6ffd4","tier":3,"status":"DONE","score_pct":"99.2","passed":1282,"total":1292,"solve_sec":2922,"eval_sec":28,"error_code":"","note":"main=Harden.Main mods=7"}
