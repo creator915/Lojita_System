@@ -1,0 +1,11 @@
+Implemented and kernel-verified `Rhit.Cli.parse`. All 60 closed regression checks passed, including every supplied transcript at the parser boundary.
+
+The only dependency is the shared `src/Rhit/Types.lean`. Completion checkpoint sent.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Rhit/Cli.lean
+WITNESS=Rhit.Cli.parse
+LOJITA_RESULT_END

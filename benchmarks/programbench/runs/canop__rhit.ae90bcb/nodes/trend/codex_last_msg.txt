@@ -1,0 +1,17 @@
+Implemented and verified `Rhit.Trend.score` and `Rhit.Trend.arrow`. All supplied cases matched on eligibility, arrows, and score ordering.
+
+Eligibility requires **at least 10 hits**, even when scoring bytes. The score compares the row’s share of the selected key in the last `⌈days/4⌉` days with its share in all earlier days, including both endpoints. Fold changes strictly above **1.5×** and **3×** receive one and two arrows; appearance and disappearance receive three.
+
+The window rounding fits the observations but is not uniquely determined. For example, `[1,1,1,20,1]` out of 20 per day gives `➚ ➚` with this rule, versus `➘ ➘` using only the last day.
+
+Sole local dependency: `src/Rhit/Types.lean` (supplied). Completion checkpoint sent.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Rhit/Trend.lean
+WITNESS=Rhit.Trend.score
+LOJITA_RESULT_END
+```

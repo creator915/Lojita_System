@@ -1,0 +1,12 @@
+Implemented and kernel-verified `Rhit.Tables.renderField`. The regression checks passed, including compact status summaries, resource exclusion, wrapping, and sparklines. The supplied single-hit color output matched byte-for-byte. Tied rows sort by label.
+
+Positive-trend thresholds and row limits beyond the supplied fixtures are inferred. The completion checkpoint was sent.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Rhit/Tables.lean
+WITNESS=Rhit.Tables.renderField
+DEP=src/Rhit/TableLayout.lean
+LOJITA_RESULT_END

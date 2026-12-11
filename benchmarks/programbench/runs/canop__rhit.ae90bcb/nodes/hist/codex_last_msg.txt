@@ -1,0 +1,13 @@
+Implemented `Rhit.Hist.renderField` and `Rhit.Hist.fmt` in `src/Rhit/Hist.lean`. Kernel verification passed, and closed tests matched the supplied tables byte-for-byte, including ANSI styling and final newlines. All 17 number-format examples passed.
+
+For cases without oracle samples, the renderer keeps daily bins on longer spans, shrinks bars on narrow terminals, and uses the active metric color for byte-keyed charts.
+
+Sole local dependency: `src/Rhit/Types.lean`, already in `LOJITA_DEPS`. Completion checkpoint sent.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Rhit/Hist.lean
+WITNESS=Rhit.Hist.renderField
+LOJITA_RESULT_END

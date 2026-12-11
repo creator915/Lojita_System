@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 16 files:   0%|          | 0/16 [00:00<?, ?it/s][AFetching 16 files: 100%|██████████| 16/16 [00:00<00:00, 2862.15it/s]
+Evaluating: 100%|████████████████████████████████████████████████████| 1/1 [01:52<00:00, 112.27s/it]                                                                                                    
+           Evaluation Summary            
+ Instance             Score  Comment     
+ canop__rhit.ae90bcb     88  817 tests   
+ Average                 88  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

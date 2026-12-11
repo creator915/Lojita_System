@@ -1,0 +1,11 @@
+Implemented and verified `Rhit.Log.parse` and `Rhit.Log.exportHits` in `src/Rhit/Log.lean`. Kernel-checked proofs establish that successful parsing preserves the original line exactly and raw export concatenates those lines without changing their endings.
+
+All 198 regression cases passed, along with exact-output checks for empty exports and the supplied JSON sample. The only dependency is the supplied `src/Rhit/Types.lean`. Completion checkpoint sent.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Rhit/Log.lean
+WITNESS=Rhit.Log.parse
+LOJITA_RESULT_END

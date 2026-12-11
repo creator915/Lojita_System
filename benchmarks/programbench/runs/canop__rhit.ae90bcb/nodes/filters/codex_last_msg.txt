@@ -1,0 +1,15 @@
+Implemented and kernel-verified `Rhit.Filters.build`. All 78 supplied cases matched, including exact error text and final newlines. Additional checks passed for regex evaluation, combined filters, date boundaries, and error precedence.
+
+The shared `Rhit.Types` is unchanged. Completion checkpoint sent.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Rhit/Filters.lean
+WITNESS=Rhit.Filters.build
+DEP=src/Rhit/RegexCore.lean
+DEP=src/Rhit/Regex.lean
+LOJITA_RESULT_END
+```

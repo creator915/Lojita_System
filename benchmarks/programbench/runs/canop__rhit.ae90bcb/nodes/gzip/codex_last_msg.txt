@@ -1,0 +1,11 @@
+Implemented and verified `Rhit.Gzip.decompress` in `src/Rhit/Gzip.lean`, with no external libraries or runtime helper modules. It decodes stored, fixed, and dynamic DEFLATE blocks, handles optional gzip headers and concatenated members, and checks header CRC, data CRC32, and ISIZE.
+
+All 40 cases in `src/Rhit/GzipTests.lean` passed, including [Go’s gzip fixtures](https://github.com/golang/go/blob/master/src/compress/gzip/gunzip_test.go), 32 KiB backreferences, and malformed or truncated streams.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Rhit/Gzip.lean
+WITNESS=Rhit.Gzip.decompress
+LOJITA_RESULT_END
