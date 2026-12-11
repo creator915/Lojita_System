@@ -1,0 +1,14 @@
+Implemented and verified `Zox.Picker.findFzf` and `Zox.Picker.pick`. The picker invokes fzf directly and returns only an offered record. Pure syscall tests passed for short transfers, cancellation, malformed output, and descriptor cleanup. No live fzf oracle was mounted.
+
+Files:
+- `src/Zox/Picker.lean` — implementation
+- `src/Zox/PickerChecks.lean` — verified tests
+- `src/Zox/Types.lean` — unchanged dependency staged for verification
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Zox/Picker.lean
+WITNESS=Zox.Picker.pick
+LOJITA_RESULT_END

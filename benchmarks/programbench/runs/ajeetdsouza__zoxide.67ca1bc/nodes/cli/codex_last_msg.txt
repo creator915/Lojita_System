@@ -1,0 +1,12 @@
+Verified `Zox.Cli.parse`. All 11 help screens matched the cleanroom reference byte-for-byte, and all 22 retained regression tests passed in closed evaluation.
+
+The parser and grammar are in `src/Zox/Cli.lean` and `src/Zox/CliShape.lean`. Tests are in `src/Zox/CliChecks.lean`; `src/Zox/Types.lean` is an unchanged local copy of the parent dependency.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Zox/Cli.lean
+WITNESS=Zox.Cli.parse
+DEP=src/Zox/CliShape.lean
+LOJITA_RESULT_END

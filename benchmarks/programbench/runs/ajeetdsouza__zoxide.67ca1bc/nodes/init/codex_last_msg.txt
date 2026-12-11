@@ -1,0 +1,13 @@
+Implemented and kernel-verified `Zox.Shell.run` for all nine shells, including the hidden `ksh` and `--no-aliases` aliases. Across 216 cleanroom comparisons, the Lean output matched the reference byte length and digest, including the trailing newline. No shell scripts were executed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Zox/Shell.lean
+WITNESS=Zox.Shell.run
+DEP=src/Zox/ShellBase.lean
+DEP=src/Zox/ShellSh.lean
+DEP=src/Zox/ShellStructured.lean
+DEP=src/Zox/ShellExtras.lean
+LOJITA_RESULT_END

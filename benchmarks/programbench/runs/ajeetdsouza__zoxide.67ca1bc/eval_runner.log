@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 4 files:   0%|          | 0/4 [00:00<?, ?it/s][AFetching 4 files: 100%|██████████| 4/4 [00:00<00:00, 2080.77it/s]
+Evaluating: 100%|█████████████████████████████████████████████████████| 1/1 [00:38<00:00, 38.73s/it]                                                                                                    
+               Evaluation Summary                
+ Instance                     Score  Comment     
+ ajeetdsouza__zoxide.67ca1bc     98  531 tests   
+ Average                         98  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

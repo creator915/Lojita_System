@@ -52,3 +52,4 @@
 {"iid":"boyter__scc.515f91c","tier":2,"status":"DONE","score_pct":"86.3","passed":411,"total":476,"solve_sec":2974,"eval_sec":156,"error_code":"","note":"main=Scc.Main mods=28"}
 {"iid":"sibprogrammer__xq.b89f681","tier":2,"status":"DONE","score_pct":"95.5","passed":840,"total":879,"solve_sec":4811,"eval_sec":69,"error_code":"","note":"main=Xq.Main mods=31"}
 {"iid":"xampprocky__tokei.505d648","tier":2,"status":"DONE","score_pct":"98.9","passed":752,"total":760,"solve_sec":2651,"eval_sec":37,"error_code":"","note":"main=Tokei.Main mods=20"}
+{"iid":"ajeetdsouza__zoxide.67ca1bc","tier":2,"status":"DONE","score_pct":"97.7","passed":564,"total":577,"solve_sec":2008,"eval_sec":39,"error_code":"","note":"main=Zox.Main mods=20"}

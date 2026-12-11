@@ -1,0 +1,13 @@
+Implemented `Zox.Glob.compile` in `src/Zox/Glob.lean`. It matches whole paths: `*` can cross `/`, while `**/` consumes zero or more complete components. An absent `_ZO_EXCLUDE_DIRS` excludes only `HOME` itself.
+
+The module kernel-checked against the staged `Context` API. It agreed with an independent Lean matcher on 10,164 pattern/path pairs. No reference oracle was mounted, so exact upstream diagnostic wording remains unconfirmed.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Zox/Glob.lean
+WITNESS=Zox.Glob.compile
+LOJITA_RESULT_END
+```

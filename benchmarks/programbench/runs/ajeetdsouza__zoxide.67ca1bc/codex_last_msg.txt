@@ -1,0 +1,30 @@
+The verified static ELF and its seal are staged at `.node/testbed/executable` and `.node/testbed/executable.seal`. The implementation covers all six subcommands and all nine shell initializers.
+
+The final binary passed 334 differential cases against the reference. A persistent database workflow and PTY tests also matched. The reference image lacks `fzf`, so interactive selection and editing were tested with a controlled stand-in.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Zox/Main.lean
+WITNESS=
+DEP=src/Zox/Types.lean
+DEP=src/Zox/CliShape.lean
+DEP=src/Zox/Cli.lean
+DEP=src/Zox/Console.lean
+DEP=src/Zox/Database.lean
+DEP=src/Zox/Storage.lean
+DEP=src/Zox/Modify.lean
+DEP=src/Zox/Runtime.lean
+DEP=src/Zox/Glob.lean
+DEP=src/Zox/ShellBase.lean
+DEP=src/Zox/ShellSh.lean
+DEP=src/Zox/ShellStructured.lean
+DEP=src/Zox/ShellExtras.lean
+DEP=src/Zox/Shell.lean
+DEP=src/Zox/SearchRank.lean
+DEP=src/Zox/SearchText.lean
+DEP=src/Zox/Search.lean
+DEP=src/Zox/Picker.lean
+DEP=src/Zox/Interactive.lean
+LOJITA_RESULT_END

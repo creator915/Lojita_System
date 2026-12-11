@@ -1,0 +1,9 @@
+Implemented and verified `Zox.Modify.run`. All 47 oracle-derived regression cases passed, covering atomic updates, symlink resolution, rank aging, and import merging. The shared `Zox.Types` was staged unchanged for local verification.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Zox/Modify.lean
+WITNESS=Zox.Modify.run
+LOJITA_RESULT_END

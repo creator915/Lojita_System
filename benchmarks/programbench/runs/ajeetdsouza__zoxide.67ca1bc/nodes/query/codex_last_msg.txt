@@ -1,0 +1,15 @@
+Implemented and verified `Zox.Search.run` for `query` and all four hidden `edit` subcommands. All 33 differential cases matched the cleanroom oracle on stdout, stderr, exit code, and database save behavior. Interactive commands reproduce the missing-`fzf` error.
+
+The local `Zox/Types.lean` is an unchanged verification copy; integration should use the parent’s module.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Zox/Search.lean
+WITNESS=Zox.Search.run
+DEP=src/Zox/SearchRank.lean
+DEP=src/Zox/SearchText.lean
+LOJITA_RESULT_END
+```
