@@ -1,0 +1,10 @@
+Implemented and verified `Pix.Webp.decode`. Delivered the source through checkpoints. Supports VP8L lossless decoding and a limited VP8 solid-color subset. General lossy VP8 decoding remains unsupported.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Pix/Webp.lean
+WITNESS=Pix.Webp.decode
+DEP=src/Pix/Types.lean
+LOJITA_RESULT_END

@@ -1,0 +1,24 @@
+Implemented, kernel-verified, and sealed the static ELF at `.node/testbed/executable`.
+
+The final differential suite passed **171/171 cases**, normalizing timestamps. General lossy WebP decoding remains limited, and HTTPS uses the system OpenSSL transport through POSIX.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Pix/Main.lean
+WITNESS=
+DEP=src/Pix/Types.lean
+DEP=src/Pix/Cli.lean
+DEP=src/Pix/Scale.lean
+DEP=src/Pix/Render.lean
+DEP=src/Pix/Inflate.lean
+DEP=src/Pix/Png.lean
+DEP=src/Pix/Bitmap.lean
+DEP=src/Pix/Jpeg.lean
+DEP=src/Pix/Tiff.lean
+DEP=src/Pix/Webp.lean
+DEP=src/Pix/Http.lean
+DEP=src/Pix/Fetch.lean
+DEP=src/Pix/Time.lean
+LOJITA_RESULT_END

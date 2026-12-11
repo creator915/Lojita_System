@@ -1,0 +1,10 @@
+Implemented and verified `Pix.Bitmap.decode`. Tests passed for BMP palettes, row orientation, alpha, GIF LZW dictionary saturation, transparency, interlacing, and malformed inputs. Delivered the complete source through checkpoints.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Pix/Bitmap.lean
+WITNESS=Pix.Bitmap.decode
+DEP=src/Pix/Types.lean
+LOJITA_RESULT_END

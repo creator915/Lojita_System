@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **101**
+- Completed records: **102**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -105,3 +105,4 @@
 | `tinycc__tinycc.9b8765d` | T4 | DONE | 21.4% (442/2062) | 2862s / 577s |  |
 | `rvben__rumdl.2d75c4d` | T3 | DONE | 59.5% (2783/4672) | 2939s / 945s |  |
 | `tarka__xcp.5e5b448` | T2 | DONE | 94.3% (1166/1236) | 2038s / 67s |  |
+| `eliukblau__pixterm.1a93fd5` | T3 | DONE | 98.4% (451/458) | 1943s / 42s |  |

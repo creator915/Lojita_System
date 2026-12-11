@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 8 files:   0%|          | 0/8 [00:00<?, ?it/s][AFetching 8 files: 100%|██████████| 8/8 [00:00<00:00, 2363.32it/s]
+Evaluating: 100%|█████████████████████████████████████████████████████| 1/1 [00:41<00:00, 41.22s/it]                                                                                                    
+               Evaluation Summary               
+ Instance                    Score  Comment     
+ eliukblau__pixterm.1a93fd5     98  430 tests   
+ Average                        98  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

@@ -1,0 +1,10 @@
+Implemented, verified, and delivered `Pix.Tiff`. Supports uncompressed, LZW, PackBits, and DEFLATE through `decodeWith inflate bs`. Tested valid and malformed fixtures using closed evaluation.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Pix/Tiff.lean
+DEP=src/Pix/Types.lean
+WITNESS=Pix.Tiff.decode
+LOJITA_RESULT_END

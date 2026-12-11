@@ -1,0 +1,10 @@
+Implemented and verified `Pix.Inflate.decode` with stored, fixed, and dynamic DEFLATE support, output limits, and Adler-32 validation. All tested fixtures passed, including malformed and truncated inputs. Source delivered via checkpoints.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Pix/Inflate.lean
+WITNESS=Pix.Inflate.decode
+DEP=src/Pix/Types.lean
+LOJITA_RESULT_END
