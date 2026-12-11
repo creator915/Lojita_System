@@ -77,8 +77,7 @@ private def commonValidationProps (draft : Nat) (defs : String) : Fields :=
    ("maxLength", nn), ("minLength", nn0), ("pattern", formatString "regex"),
    ("maxItems", nn), ("minItems", nn0), ("uniqueItems", dFalse),
    ("maxProperties", nn), ("minProperties", nn0), ("required", refJ (defs ++ "stringArray")),
-   ("enum", if old then obj [("type", str "array"), ("minItems", num 1), ("uniqueItems", .bool true)]
-            else if draft == 6 then ty "array" else obj [("type", str "array"), ("items", univ)]),
+   ("enum", if draft ≤ 6 then ty "array" else obj [("type", str "array"), ("items", univ)]),
    ("type", typeRule (refJ (defs ++ "simpleTypes")))] ++
   (if old then [] else [("const", univ)])
 
@@ -146,7 +145,9 @@ private def modernRoot (d : Nat) : J :=
   let r := recursive d
   let dep := [("type", str "object"), ("additionalProperties", anyJ [r, refJ "meta/validation#/$defs/stringArray"])]
   let deprecated : Fields := if d == 2019 then [] else [("deprecated", .bool true)]
-  let deps := obj (([("$comment", str "\"dependencies\" has been split and replaced by \"dependentSchemas\" and \"dependentRequired\" in order to serve their differing semantics.")] ++ dep) ++
+  let deps := obj (([("$comment", str (if d == 2019 then
+      "\"dependencies\" is no longer a keyword, but schema authors should avoid redefining it to facilitate a smooth transition to \"dependentSchemas\" and \"dependentRequired\""
+    else "\"dependencies\" has been split and replaced by \"dependentSchemas\" and \"dependentRequired\" in order to serve their differing semantics."))] ++ dep) ++
     (if d == 2019 then [] else deprecated ++ [("default", unitObj)]))
   let defs := mapVals r ([("$comment", str (if d == 2019 then "While no longer an official keyword as it is replaced by $defs, this keyword is retained in the meta-schema to prevent incompatible extensions as it remains in common use." else "\"definitions\" has been replaced by \"$defs\"."))] ++ deprecated ++ [("default", unitObj)])
   let compat := if d == 2019 then [] else

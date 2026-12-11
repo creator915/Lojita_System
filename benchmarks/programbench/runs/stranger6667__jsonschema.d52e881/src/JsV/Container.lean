@@ -89,21 +89,28 @@ private def propertyNode (go : Recur) (key : String) (s v : J) (l : Loc) : Node 
   let kids := fs.flatMap fun f =>
     if f.covered then f.children go l
     else if isFalse sub then [] else [go sub f.val (kw.atI f.key)]
-  let base := group kw kids
+  let matched := fs.flatMap fun f => f.pats.map fun _ => f.key
+  let patInfo : List Node :=
+    if !s.has "properties" && !matched.isEmpty then
+      [{loc := l.kw "patternProperties", ann := some (names matched)}]
+    else []
+  let base := group kw (kids ++ patInfo)
   if isFalse sub then
     let extraErr := if extras.isEmpty then [] else
       [unexpected "Additional properties" (extras.map fun f => singleQuoted f.key)]
     return withErrors (withErrors base key extraErr) "required"
       (if closedRequired s then missing (s.get "required") (.obj (ps.filter (fun p => (s.get "properties").has p.1))) else [])
-  return { base with ann := some (names (extras.map Field.key)) }
+  let skipAnn := extras.isEmpty && s.has "properties" != s.has "patternProperties"
+  return { base with ann := if skipAnn then none else some (names (extras.map Field.key)) }
 
 private def dependencyNode (go : Recur) (key : String) (sub v : J) (kw : Loc) : Node :=
   if !isObj v then leaf kw key else
-  group kw <| (sortPairs sub.members).filterMap fun (trigger, dep) =>
+  let ns := (sortPairs sub.members).filterMap fun (trigger, dep) =>
     if !v.has trigger then none else
     if isArr dep then
       some (group kw [leaf (kw.kw "0") "required" (missing dep v)])
     else some (go dep v (kw.kw trigger))
+  {group kw ns with marks := if key == "dependentSchemas" then ns.flatMap (·.marks) else []}
 
 private def nameNode (go : Recur) (sub v : J) (kw : Loc) : Node :=
   group kw ((sortPairs v.members).map fun p => go sub (.str p.1) kw)
@@ -142,13 +149,14 @@ private def containsNode (cfg : Cfg) (go : Recur) (s v : J) (kw : Loc) : Node :=
     if n.valid then some (i, n) else none
   let minC := if cfg.draft >= 2019 && s.has "minContains" then (s.get "minContains").asNat else 1
   let over := cfg.draft >= 2019 && s.has "maxContains" && hits.length > (s.get "maxContains").asNat
-  if hits.length < minC || over then
-    leaf kw "contains" ["None of " ++ v.render ++ " are valid under the given schema"]
-  else if cfg.draft ≥ 2019 && (s.has "maxContains" || s.has "minContains") then leaf kw "contains" else
-    {group kw (hits.map Prod.snd) with ann := some (.arr (hits.map (fun p => num p.1)))}
+  let marks := hits.map fun p => toString p.1
+  let result := if hits.length < minC || over then
+      leaf kw "contains" ["None of " ++ v.render ++ " are valid under the given schema"]
+    else if cfg.draft ≥ 2019 && (s.has "maxContains" || s.has "minContains") then leaf kw "contains" else
+      {group kw (hits.map Prod.snd) with ann := some (.arr (hits.map (fun p => num p.1)))}
+  {result with marks}
 
-private def itemStart (cfg : Cfg) (s : J) : Nat :=
-  if cfg.draft >= 2020 then (s.get "prefixItems").elems.length else 0
+private def itemStart (s : J) : Nat := (s.get "prefixItems").elems.length
 
 private def msgKey : Nat → Node → String → Option String
   | 0, _, _ => none
@@ -177,157 +185,42 @@ private def additionalItemNode (go : Recur) (s v : J) (kw : Loc) : Node :=
     {loc := kw, valid := all.isEmpty, msgs := all.map Prod.snd,
      errors := all.foldl (fun acc (k,m) => appendError acc k m) []}
 
-private abbrev MarkSet := Std.HashSet String
-
-private def addKeys (m : MarkSet) (ks : List String) : MarkSet :=
-  ks.foldl (fun a k => a.insert k) m
-
 private def domain : J → List (String × J)
   | .obj ps => sortPairs ps
   | .arr xs => (indexed 0 xs).map fun (i, v) => (toString i, v)
   | _ => []
 
-private def localMarks (cfg : Cfg) (go : Recur) (s v : J) (l : Loc)
-    (dom : List (String × J)) : List String := Id.run do
-  if isObj v then
-    if s.has "additionalProperties" then return dom.map Prod.fst
-    if !s.has "properties" && !s.has "patternProperties" then return []
-    let fs := fields go (s.get "properties") (s.get "patternProperties") l v.members
-    return (fs.filter Field.covered).map Field.key
-  if !isArr v then return []
-  let items := s.get? "items"
-  let front := if cfg.draft >= 2020 then (s.get "prefixItems").elems.length
-               else (s.get "items").elems.length
-  if items.isSome && !isArr (s.get "items") then return dom.map Prod.fst
-  if cfg.draft < 2020 && isArr (s.get "items") && s.has "additionalItems" then return dom.map Prod.fst
-  let pre := (dom.take front).map Prod.fst
-  if !s.has "contains" || front >= dom.length then return pre
-  return pre ++ (dom.drop front).filterMap (fun (k,j) =>
-    if (go (s.get "contains") j ((l.kw "contains").atI k)).valid then some k else none)
-
--- Ref resolution (including base URIs and dynamic scope) belongs to recur.
--- Read the annotations and immediate item/property visits on its result.
--- Do not collect a neighbouring instance's or a failed branch's annotations.
-private def childToken (atInst ptr : String) : Option String :=
-  if !ptr.startsWith (atInst ++ "/") then none else
-  let suffix := (ptr.drop (atInst.length + 1)).toString
-  if suffix.contains "/" then none else some ((suffix.replace "~1" "/").replace "~0" "~")
-
-private def traceAnn (obj : Bool) (tag : String) (ann : Option J)
-    (dom : List (String × J)) (m : MarkSet) : MarkSet :=
-  match ann with
-  | some (.arr xs) => addKeys m <| xs.filterMap fun
-    | .str k => if obj then some k else none
-    | .num k => if obj then none else some k
-    | _ => none
-  | some (.bool true) => if obj then m else addKeys m (dom.map Prod.fst)
-  | some (.num i) =>
-    if !obj && tag == "prefixItems" then addKeys m ((dom.take (i.toNat?.getD 0 + 1)).map Prod.fst)
-    else m
-  | _ => m
-
-mutual
-  private def traceMarks (obj : Bool) (atInst : String) (dom : List (String × J)) :
-      Node → MarkSet → MarkSet
-    | ⟨nl, valid, _, ann, kids, _⟩, m =>
-      if nl.inst != atInst then m else
-      let tag := (nl.ev.splitOn "/").getLast?.getD ""
-      if tag == "propertyNames" || tag == "not" || (!valid && ["oneOf","anyOf"].contains tag) then m else
-      let producer := if obj then
-          ["properties", "patternProperties", "additionalProperties", "unevaluatedProperties"].contains tag
-        else ["prefixItems", "items", "additionalItems", "contains", "unevaluatedItems"].contains tag
-      let m := if producer then
-          let a := traceAnn obj tag ann dom m
-          kids.foldl (fun acc k => match childToken atInst k.loc.inst with
-            | some t => acc.insert t | none => acc) a
-        else m
-      traceChildren obj atInst dom kids m
-  private def traceChildren (obj : Bool) (atInst : String) (dom : List (String × J)) :
-      List Node → MarkSet → MarkSet
-    | [], m => m
-    | n :: ns, m => traceChildren obj atInst dom ns (traceMarks obj atInst dom n m)
-end
-
--- Only descend into syntactic children. Measuring the actual tree avoids
--- imposing a second, arbitrary recursion cutoff on nested applicators.
-mutual
-  private def height : J → Nat
-    | .arr xs => 1 + arrayHeight xs
-    | .obj ps => 1 + memberHeight ps
-    | _ => 1
-  private def arrayHeight : List J → Nat
-    | [] => 0
-    | v :: vs => max (height v) (arrayHeight vs)
-  private def memberHeight : List (String × J) → Nat
-    | [] => 0
-    | (_, v) :: ps => max (height v) (memberHeight ps)
-end
-
-private def covered (cfg : Cfg) (go : Recur) (v : J) (dom : List (String × J))
-    (uk : String) : Nat → Bool → J → Loc → MarkSet → MarkSet
-  | 0, _, _, _, m => m
-  | d+1, inValidChild, s, l, m => Id.run do
-    -- A successfully validated nested unevaluated* keyword closes the
-    -- domain there. The outer keyword must not count its own annotation.
-    if inValidChild && s.has uk then return addKeys m (dom.map Prod.fst)
-    let mut m := addKeys m (localMarks cfg go s v l dom)
-    let full := fun (a : MarkSet) => dom.all (fun p => a.contains p.1)
-    if full m then return m
-    let enter := fun (a : MarkSet) (sub : J) (sl : Loc) => covered cfg go v dom uk d true sub sl a
-    let tryEnter := fun (a : MarkSet) (sub : J) (sl : Loc) =>
-      if !full a && (go sub v sl).valid then enter a sub sl else a
-    for k in ["$ref", "$dynamicRef", "$recursiveRef"] do
-      if let some refVal := s.get? k then
-        let n := go (.obj [(k, refVal)]) v l
-        m := traceMarks (isObj v) l.inst dom n m
-    if full m then return m
-    for k in ["allOf", "anyOf", "oneOf"] do
-      if let some (.arr xs) := s.get? k then
-        let kw := l.kw k
-        let good := (indexed 0 xs).filterMap fun (i, sub) =>
-          let sl := kw.kw (toString i)
-          if (go sub v sl).valid then some (sub, sl) else none
-        if (k != "oneOf" || good.length == 1) then
-          m := good.foldl (fun a p => if full a then a else enter a p.1 p.2) m
-    if full m then return m
-    if let some cond := s.get? "if" then
-      let cl := l.kw "if"
-      if (go cond v cl).valid then
-        m := enter m cond cl
-        if let some yes := s.get? "then" then m := tryEnter m yes (l.kw "then")
-      else if let some no := s.get? "else" then m := tryEnter m no (l.kw "else")
-    if isObj v && !full m then
-      for k in ["dependentSchemas", "dependencies"] do
-        for (name, sub) in (s.get k).members do
-          if !isArr sub && v.has name then m := tryEnter m sub ((l.kw k).kw name)
-    return m
-
-private def unevaluatedNode (cfg : Cfg) (go : Recur) (key : String) (s v : J) (l : Loc) : Node :=
+-- Children supply the marks for their own instance. Never reconstruct them
+-- from visible JSON output, which may omit or compact successful evaluations.
+private def unevaluatedNode (marks : List String) (go : Recur) (key : String) (s v : J) (l : Loc) : Node :=
   let kw := l.kw key
   let obj := key == "unevaluatedProperties"
   if !(if obj then isObj v else isArr v) then leaf kw key else
   let dom := domain v
-  let used := covered cfg go v dom key (height s) false s l {}
+  let used := marks.foldl (fun (a : Std.HashSet String) k => a.insert k) {}
   let checked := dom.filterMap fun (k, value) =>
     if used.contains k then none else some (k, value, go (s.get key) value (kw.atI k))
   let bad := checked.filter fun p => !p.2.2.valid
   let kids := bad.map fun p => p.2.2
+  let marks := checked.filterMap fun p => if p.2.2.valid then some p.1 else none
   if !bad.isEmpty then
     let what := if obj then "Unevaluated properties" else "Unevaluated items"
     let labels := bad.map fun (k, value, _) => singleQuoted (if obj then k else value.render)
-    {(leaf kw key [unexpected what labels]) with kids}
+    {(leaf kw key [unexpected what labels]) with kids, marks}
   else
-    leaf kw key
+    {leaf kw key with marks}
 
 def applyKey (cfg : Cfg) (recur : Recur) (schema inst : J) (loc : Loc)
-    (key : String) : Option Node :=
+    (key : String) (marks : List String) : Option Node :=
   let kw := loc.kw key
   let sub := schema.get key
   if !schema.has key then none else
   match key with
   | "required" => if closedRequired schema then none else some (leaf kw key (missing sub inst))
   | "properties" | "patternProperties" =>
-    if usesAdditional schema then none else some (propertyNode recur key schema inst loc)
+    if usesAdditional schema then none else
+    let n := propertyNode recur key schema inst loc
+    some {n with marks := (n.ann.getD .nul).elems.map J.asStr}
   | "additionalProperties" =>
     if usesAdditional schema then some (propertyNode recur key schema inst loc) else none
   | "propertyNames" =>
@@ -340,7 +233,7 @@ def applyKey (cfg : Cfg) (recur : Recur) (schema inst : J) (loc : Loc)
   | "items" =>
     if isArr sub then
       if cfg.draft >= 2020 then none else some (tupleNode recur false sub inst kw)
-    else if sub.render == "true" then none else some (tailNode recur (itemStart cfg schema == 0) sub inst kw (itemStart cfg schema))
+    else if sub.render == "true" then none else some (tailNode recur (itemStart schema == 0) sub inst kw (itemStart schema))
   | "prefixItems" =>
     if cfg.draft < 2020 then none else some (tupleNode recur true sub inst kw)
   | "additionalItems" =>
@@ -350,7 +243,7 @@ def applyKey (cfg : Cfg) (recur : Recur) (schema inst : J) (loc : Loc)
     if cfg.draft < 6 then none else
     some (if isArr inst then containsNode cfg recur schema inst kw else if cfg.draft ≥ 2019 && (schema.has "minContains" || schema.has "maxContains") then leaf kw key else {leaf kw key with ann := some (.arr [])})
   | "unevaluatedProperties" | "unevaluatedItems" =>
-    if cfg.draft < 2019 || sub.render == "true" then none else some (unevaluatedNode cfg recur key schema inst loc)
+    if cfg.draft < 2019 || sub.render == "true" then none else some (unevaluatedNode marks recur key schema inst loc)
   | _ => none
 
 end JsV.Container

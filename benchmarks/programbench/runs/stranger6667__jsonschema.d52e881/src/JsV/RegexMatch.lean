@@ -21,13 +21,47 @@ def decimalStarts : List Nat :=
    0x16ac0,0x16b50,0x1d7ce,0x1d7d8,0x1d7e2,0x1d7ec,0x1d7f6,0x1e140,0x1e2f0,0x1e4f0,
    0x1e950,0x1fbf0]
 
-def categoryTest (c : Char) : Category → Bool
-  | .digit => dec c
-  | .wordChar => word c
-  | .space => [32,9,10,13,11,12,160,65279,8195,8233].contains c.toNat
+def edgeWord (c : Char) : Bool :=
+  let cat := JsV.Unicode.category c
+  word c || cat.startsWith "L" || cat.startsWith "M" || cat == "Nd" || cat == "Pc" || [0x200c,0x200d].contains c.toNat
+
+def asciiTest (c : Char) (name : String) : Bool :=
+  let n := c.toNat
+  match name with
+  | "alnum" => dec c || letter c
+  | "alpha" => letter c
+  | "ascii" => n ≤ 127
+  | "blank" => n == 9 || n == 32
+  | "cntrl" => n ≤ 31 || n == 127
+  | "digit" => dec c
+  | "graph" => between n 33 126
+  | "lower" => between n 97 122
+  | "print" => between n 32 126
+  | "punct" => between n 33 126 && !letter c && !dec c
+  | "space" => n == 32 || between n 9 13
+  | "upper" => between n 65 90
+  | "word" => word c
+  | _ => hex c
+
+def pictographic (n : Nat) : Bool :=
+  between n 0x1f300 0x1faff || between n 0x1f170 0x1f251 ||
+  between n 0x2600 0x27bf || between n 0x2194 0x2199 || between n 0x231a 0x231b ||
+  [0xa9,0xae,0x203c,0x2049,0x2122,0x2139,0x23f0,0x23f3,0x2b50,0x2b55,0x3030,0x3297,0x3299].contains n
+
+def categoryTest (unicode : Bool) (c : Char) : Category → Bool
+  | .digit => dec c || unicode && JsV.Unicode.category c == "Nd"
+  | .wordChar => if unicode then edgeWord c else word c
+  | .space => if unicode then (space c.toNat && c.toNat != 0xfeff) || c.toNat == 0x85 else [32,9,10,13,11,12,160,65279,8195,8233].contains c.toNat
   | .property name =>
     let n := c.toNat
     match name with
+    | "Alphabetic" | "XID_Start" | "ID_Start" => (JsV.Unicode.category c).startsWith "L"
+    | "XID_Continue" | "ID_Continue" => edgeWord c
+    | "Uppercase" => JsV.Unicode.category c == "Lu"
+    | "Lowercase" => JsV.Unicode.category c == "Ll"
+    | "Emoji" => dec c || c == '#' || c == '*' || pictographic n
+    | "Emoji_Presentation" => pictographic n && n ≥ 0x231a
+    | "Extended_Pictographic" => pictographic n && !between n 0x1f1e6 0x1f1ff
     | "Any" => true
     | "ASCII" => n < 128
     | "ASCII_Hex_Digit" | "AHex" => hex c
@@ -38,11 +72,25 @@ def categoryTest (c : Char) : Category → Bool
     | "Decimal_Number" | "Nd" | "digit" | "gc=Nd" | "gc=Decimal_Number"
     | "General_Category=Nd" | "General_Category=Decimal_Number" =>
       decimalStarts.any fun a => between n a (a+9)
-    | _ => JsV.Unicode.test name c
+    | _ => if name.startsWith "posix:" then asciiTest c (name.drop 6).toString else JsV.Unicode.test name c
 
-def pieceTest (c : Char) : Piece → Bool
+def pieceTest (unicode : Bool) (c : Char) : Piece → Bool
   | .span a b => between c.toNat a b
-  | .cat k pos => categoryTest c k == pos
+  | .cat k pos => categoryTest unicode c k == pos
+  | .neg p => !(pieceTest unicode c p)
+  | .set op l r =>
+    let a := pieceTest unicode c l
+    let b := pieceTest unicode c r
+    if op == '&' then a && b else if op == '-' then a && !b else if op == '~' then a != b else a || b
+
+-- Simple letter pairs used by Unicode case-insensitive character classes.
+def otherCase (c : Char) : Char :=
+  let n := c.toNat
+  if between n 0xc0 0xd6 || between n 0xd8 0xde || between n 0x391 0x3ab || between n 0x410 0x42f then Char.ofNat (n+32)
+  else if between n 0xe0 0xf6 || between n 0xf8 0xfe || between n 0x3b1 0x3cb || between n 0x430 0x44f then Char.ofNat (n-32)
+  else if between n 0x100 0x12f || between n 0x132 0x137 || between n 0x14a 0x177 then Char.ofNat (n ^^^ 1)
+  else if n == 0x1e9e then 'ß' else if n == 0xdf then 'ẞ' else if n == 0x401 then 'ё' else if n == 0x451 then 'Ё'
+  else if c.isUpper then c.toLower else c.toUpper
 
 structure Cursor where
   p : Nat
@@ -62,11 +110,9 @@ def consume (subj : Array Char) (back : Bool) (accept : Char → Bool) (s : Curs
     let c ← subj[if back then s.p-1 else s.p]?
     if accept c then some {s with p := if back then s.p-1 else s.p+1} else none
 
-def edgeWord (c : Char) : Bool :=
-  let cat := JsV.Unicode.category c
-  word c || cat.startsWith "L" || cat.startsWith "M" || cat == "Nd" || cat == "Pc" || [0x200c,0x200d].contains c.toNat
-
 def assertion (multi : Bool) (subj : Array Char) (s : Cursor) : Assertion → Bool
+  | .absoluteStart => s.p == 0
+  | .absoluteEnd => s.p == subj.size
   | .beginText => s.p == 0 || (multi && subj[s.p-1]? == some '\n')
   | .endText => s.p == subj.size || (multi && subj[s.p]? == some '\n')
   | .wordEdge pos =>
@@ -74,23 +120,23 @@ def assertion (multi : Bool) (subj : Array Char) (s : Cursor) : Assertion → Bo
     let right := subj[s.p]?.any edgeWord
     (left != right) == pos
 
-def spanEqual (s : Array Char) (i j : Nat) : Nat → Bool
+def spanEqual (foldCase : Bool) (s : Array Char) (i j : Nat) : Nat → Bool
   | 0 => true
-  | n+1 => s[i+n]? == s[j+n]? && spanEqual s i j n
+  | n+1 => (s[i+n]? == s[j+n]? || foldCase && s[i+n]?.map otherCase == s[j+n]?) && spanEqual foldCase s i j n
 
-def backref (subj : Array Char) (n : Nat) (back : Bool) (s : Cursor) : Option Cursor :=
+def backref (foldCase : Bool) (subj : Array Char) (n : Nat) (back : Bool) (s : Cursor) : Option Cursor :=
   match s.caps.lookup n with
-  | none => some s
+  | none => none
   | some (a,b) =>
     let len := b-a
     let i := if back then s.p-len else s.p
-    if (if back then len ≤ s.p else s.p+len ≤ subj.size) && spanEqual subj i a len then
+    if (if back then len ≤ s.p else s.p+len ≤ subj.size) && spanEqual foldCase subj i a len then
       some {s with p := if back then i else s.p+len}
     else none
 
 def groupIds : Rx → List Nat
   | .group n a => n :: groupIds a
-  | .mods _ a | .look _ _ a | .rep a _ _ _ => groupIds a
+  | .atomic a | .mods _ a | .look _ _ a | .rep a _ _ _ => groupIds a
   | .seq a b | .alt a b => groupIds a ++ groupIds b
   | _ => []
 
@@ -101,7 +147,7 @@ def clears (ids : List Nat) (s : Cursor) : Cursor :=
 -- characters, even when the written repeat bound is much larger.
 def mustMove : Rx → Bool
   | .cls .. | .dot => true
-  | .mods _ a | .group _ a => mustMove a
+  | .atomic a | .mods _ a | .group _ a => mustMove a
   | .seq a b => mustMove a || mustMove b
   | .alt a b => mustMove a && mustMove b
   | .rep a n _ _ => n != 0 && mustMove a
@@ -146,6 +192,7 @@ structure Input where
   chars : Array Char
   keep : Bool
   names : List (String × Nat)
+  unicode : Bool := false
   foldCase : Bool := false
   multi : Bool := false
   dotAll : Bool := false
@@ -162,14 +209,15 @@ def flags (i : Input) (s : String) : Input := Id.run do
 
 def run (i : Input) : Rx → Bool → Bool → List Cursor → List Cursor
   | .empty, _, _, xs => xs
+  | .atomic a, b, _, xs => xs.filterMap fun x => (run i a b true [x]).head?
   | .mods ms a, b, ord, xs => run (flags i ms) a b ord xs
   | .dot, b, _, xs => xs.filterMap (consume i.chars b (fun c =>
       i.dotAll || c != '\n'))
   | .cls pos pieces, b, _, xs =>
-    xs.filterMap (consume i.chars b (fun c => (pieces.any (pieceTest c) || i.foldCase && (pieces.any (pieceTest c.toUpper) || pieces.any (pieceTest c.toLower))) == pos))
+    xs.filterMap (consume i.chars b (fun c => (pieces.any (pieceTest i.unicode c) || i.foldCase && pieces.any (pieceTest i.unicode (otherCase c))) == pos))
   | .check test, _, _, xs => xs.filter fun s => assertion i.multi i.chars s test
-  | .refNum n, b, _, xs => unique (xs.filterMap (backref i.chars n b))
-  | .refName nm, b, _, xs => unique (xs.filterMap (backref i.chars ((i.names.lookup nm).getD 0) b))
+  | .refNum n, b, _, xs => unique (xs.filterMap (backref i.foldCase i.chars n b))
+  | .refName nm, b, _, xs => unique (xs.filterMap (backref i.foldCase i.chars ((i.names.lookup nm).getD 0) b))
   | .seq a c, b, ord, xs =>
     if b then run i a b ord (run i c b ord xs) else run i c b ord (run i a b ord xs)
   | .alt a c, b, ord, xs =>
@@ -209,6 +257,6 @@ def run (i : Input) : Rx → Bool → Bool → List Cursor → List Cursor
 def accepts (rx : Parsed) (subject : String) : Bool :=
   let cs := subject.toList.toArray
   let starts := (List.range (cs.size+1)).map (fun n => ({p := n} : Cursor))
-  !(run {chars := cs, keep := rx.hasRef, names := rx.names} rx.root false false starts).isEmpty
+  !(run {chars := cs, keep := rx.hasRef, unicode := backtracking rx.root, names := rx.names} rx.root false false starts).isEmpty
 
 end JsV.RegexMatch

@@ -28,6 +28,8 @@ inductive Phase where
   | message (msg : String) (code : UInt32)
   | parsed (o : Options) (cwd : String) (sch : J)
   | prepared (opt : Options) (base : String) (sch : J) (schemaOnly fallback : Bool)
+  | discover (c : Context) (uri : String) (seen : List String)
+  | metaStart (c : Context)
   | metaFetch (c : Context) (m : J) (idx : Index)
   | schemaTest (c : Context)
   | cert (c : Context)
@@ -112,6 +114,14 @@ def certificates (bs : Bytes) : Option Bool := do
   guard reading.isNone
   return found
 
+def remote (u : String) := u.startsWith "http://" || u.startsWith "https://"
+
+def initRegistry (c : Context) (m : Option J) : Phase :=
+  let ix := addDocument {docs := stock} c.d c.base c.sch
+  match m with
+  | some doc => .fetch c (addDocument ix c.d (docPart (c.sch.get "$schema").asStr) doc)
+  | none => .fetch c ix
+
 def stepApp : Phase → Action Phase
   | .args argv cwd =>
     match parseArgs argv with
@@ -121,24 +131,48 @@ def stepApp : Phase → Action Phase
         match parseDoc res with
         | .error e => failMsg e
         | .ok sch => .parsed o cwd sch
-  | .parsed o cwd sch => .canonicalPath cwd o.schema fun path => .prepared o (pathURI cwd path) sch o.instances.isEmpty false
+  | .parsed o cwd sch => .canonicalPath cwd o.schema fun path => .prepared o (if path.isEmpty then "" else pathURI cwd path) sch o.instances.isEmpty false
   | .finished rc => .halt rc
   | .message m rc => .print 1 m (.finished rc)
   | .prepared o base s only fallback =>
     let u := (s.get "$schema").asStr
-    let unknown := "Unknown meta-schema: '" ++ u ++ "'. Custom meta-schemas must be registered in the registry before use"
-    let d? := draftFor s
-    let build := fun (d : Nat) (custom : Option (String × J)) =>
-      let c := Context.mk o base s (if only then d else o.draft.getD d) only fallback d custom []
-      if only then match custom with
-         | none => Phase.schemaTest c
-         | some (_,m) => Phase.metaFetch c m (addDocument {docs := stock} c.d "" m)
-       else Phase.cert c
-    match d? with
-    | some d => .next (build d none)
-    | none => retrieve o (docPart u) fun
-      | .ok j => build ((draftFor j).getD 2020) (some (u,j))
-      | .error err => if only || o.output != "text" then schemaMsg o (resourceFailure u err) else schemaMsg o unknown
+    let d := (draftFor s).getD 2020
+    let c := Context.mk o base s (if only then d else o.draft.getD d) only fallback d none []
+    if let some e := badUri u then .next (schemaMsg o e) else
+    if (draftFor s).isSome then .next (if only then .schemaTest c else .cert c)
+    else .next (.discover c u [])
+  | .discover c u seen =>
+    let o := c.opt
+    let forced := !c.schemaOnly && o.draft.isSome
+    if seen.contains u || seen.length ≥ 128 then
+      if c.schemaOnly then .next (schemaMsg o ("Circular meta-schema reference detected at '" ++ u ++ "'"))
+      else .next (.cert c)
+    else if let some e := badUri u then .next (schemaMsg o e)
+    else retrieve o (docPart u) fun
+      | .ok j =>
+        let c := if c.custom.isNone then {c with custom := some (u,j)} else c
+        match draftFor j with
+        | none => if forced then .cert c else .discover c (j.get "$schema").asStr (u::seen)
+        | some d =>
+          let c := {c with actualDraft := d, d := if forced then c.d else d}
+          if c.schemaOnly then .metaStart c else .cert c
+      | .error err =>
+        let err := if u.contains '#' && err.contains "for url (" && err.endsWith ")" then
+          (err.dropEnd 1).toString ++ "#" ++ (splitFirst u "#").2 ++ ")" else err
+        if forced then .cert c else
+        if c.schemaOnly || o.output != "text" then schemaMsg o (resourceFailure u err)
+        else schemaMsg o ("Unknown meta-schema: '" ++ u ++ "'. Custom meta-schemas must be registered in the registry before use")
+  | .metaStart c =>
+    match c.custom with
+    | none => .next (.schemaTest c)
+    | some (u,m) =>
+      -- The meta-validator and the instance validator have independent
+      -- registries. Remote applicability is determined during discovery.
+      let beginMeta := fun j => Phase.metaFetch {c with custom := some (u,j)} j (addDocument {docs := stock} c.d "" j)
+      if remote u then retrieve c.opt (docPart u) fun
+        | .ok j => beginMeta j
+        | .error err => schemaMsg c.opt (resourceFailure u err)
+      else .next (beginMeta m)
   | .metaFetch c m ix =>
     if let some e := ix.issue then .next (schemaMsg c.opt e)
     else match ix.refs.find? (fun u => !(ix.docs.lookup u).isSome) with
@@ -156,15 +190,26 @@ def stepApp : Phase → Action Phase
     if n.valid then .next (.cert c)
     else .print 1 (JsV.Output.line c.opt.schema none c.opt.output c.opt.errorsOnly n) (.finished 1)
   | .cert c =>
-    let idx := addDocument {docs := stock} c.d c.base c.sch
+    if c.base.isEmpty then
+      let e := panicText "crates/jsonschema-cli/src/main.rs:208:36"
+        "Failed to canonicalise path: Os { code: 2, kind: NotFound, message: \"No such file or directory\" }"
+      .print 2 e (.finished 101)
+    else if let some err := badUri c.base then .next (failMsg err)
+    else
+    let m := c.custom.map Prod.snd
     if let some p := c.opt.cacert then
       .file p fun
         | .ok pem => match certificates pem with
           | none => failMsg "Failed to build HTTP client: builder error"
-          | some true => .fetch c idx
-          | some false => .fetch {c with opt := {c.opt with cacert := none}} idx
+          | some true => initRegistry c m
+          | some false => initRegistry {c with opt := {c.opt with cacert := none}} m
         | .error e => failMsg ("Failed to read certificate file '" ++ p ++ "': " ++ e)
-    else .next (.fetch c idx)
+    else if c.schemaOnly && c.custom.any (fun v => remote v.1) then
+      let u := (c.sch.get "$schema").asStr
+      retrieve c.opt (docPart u) fun
+        | .ok j => initRegistry c (some j)
+        | .error e => schemaMsg c.opt (resourceFailure u e)
+    else .next (initRegistry c m)
   | .fetch c ix =>
     if let some e := ix.issue then .next (rejected c e)
     else match ix.refs.find? (fun u => !(ix.docs.lookup u).isSome) with

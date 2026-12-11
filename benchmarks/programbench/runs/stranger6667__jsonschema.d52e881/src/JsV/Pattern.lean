@@ -31,11 +31,11 @@ def renderedEscape (xs : List Char) : String :=
 -- A missing checker is an annotation, not a failed assertion.
 def checker (draft : Nat) : String → Option (String → Bool)
   | "date-time" => some JsV.ScalarFormat.dateTime
-  | "date" => if draft ≥ 7 then some JsV.ScalarFormat.date else none
-  | "time" => if draft ≥ 7 then some JsV.ScalarFormat.time else none
+  | "date" => some JsV.ScalarFormat.date
+  | "time" => some JsV.ScalarFormat.time
   | "duration" => if draft ≥ 2019 then some JsV.ScalarFormat.duration else none
   | "email" => some (fun s => JsV.NetFormat.email s false)
-  | "idn-email" => if draft ≥ 7 then some (fun s => JsV.NetFormat.email s true) else none
+  | "idn-email" => some (fun s => JsV.NetFormat.email s true)
   | "hostname" => some (fun s => JsV.NetFormat.domain s false)
   | "idn-hostname" => if draft ≥ 7 then some (fun s => JsV.NetFormat.domain s true) else none
   | "ipv4" => some JsV.NetFormat.ipv4
@@ -48,7 +48,7 @@ def checker (draft : Nat) : String → Option (String → Bool)
   | "uuid" => if draft ≥ 2019 then some JsV.ScalarFormat.uuid else none
   | "json-pointer" => if draft ≥ 6 then some JsV.ScalarFormat.pointer else none
   | "relative-json-pointer" => if draft ≥ 7 then some JsV.ScalarFormat.relativePointer else none
-  | "regex" => some validPattern
+  | "regex" => some (fun s => (JsV.RegexSyntax.parse s true).isSome)
   | _ => none
 
 def applyKey (cfg : Cfg) (sch inst : J) (loc : Loc) (k : String) : Option Node := do
@@ -57,8 +57,10 @@ def applyKey (cfg : Cfg) (sch inst : J) (loc : Loc) (k : String) : Option Node :
   match k with
   | "pattern" =>
     if let .str s := inst then
-      if !matchesPattern v s then
-        return leaf l k [inst.render ++ " does not match " ++ String.singleton (Char.ofNat 34) ++ renderedEscape v.toList ++ String.singleton (Char.ofNat 34)]
+      let rx := JsV.RegexSyntax.parse v
+      if !rx.any (fun r => JsV.RegexMatch.accepts r s) then
+        let pat := if rx.any (fun r => JsV.RegexSyntax.backtracking r.root) then v else renderedEscape v.toList
+        return leaf l k [inst.render ++ " does not match \"" ++ pat ++ "\""]
     return leaf l k
   | "format" =>
     let test := if cfg.formats then checker cfg.draft v else none

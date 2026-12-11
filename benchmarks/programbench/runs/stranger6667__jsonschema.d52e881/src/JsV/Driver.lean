@@ -74,6 +74,7 @@ structure HttpSpec where
   insecure : Bool := false
   cacert : Option String := none
   redirects : Nat := 10
+  referrer : Option String := none
   deriving Inhabited
 def urlText (s : String) : String :=
   let (org,p) := uriParts s
@@ -207,8 +208,11 @@ def httpStep (q : HttpSpec) : HttpState → FreeSys CoreCaps (HttpState ⊕ Exce
     if !connected then
       let _ ← closeFree fd
       return .inr (.error (httpErr q))
+    let refer := match q.referrer with
+      | some url => "referer: " ++ url ++ "\r\n"
+      | none => ""
     return .inl (.send fd (start+q.timeout)
-      (bytes ("GET /" ++ path ++ " HTTP/1.1\r\naccept: */*\r\nhost: " ++ authority ++ "\r\n\r\n")))
+      (bytes ("GET /" ++ path ++ " HTTP/1.1\r\naccept: */*\r\n" ++ refer ++ "host: " ++ authority ++ "\r\n\r\n")))
   | .send fd deadline rest => do
     if rest.isEmpty then return .inl (.recv fd deadline ByteArray.empty)
     let now ← nowMs
@@ -281,7 +285,11 @@ def drive {S : Type} (s₀ : S) (request : S → Action S) : PosixMachine CoreCa
       | .next s' => pure (.inl (.run s'))
       | .halt rc => pure (.inr rc)
       | .file p k => pure (.inl (.reading p k none))
-      | .canonicalPath cwd p k => do return .inl (.run (k (← canonical cwd p)))
+      | .canonicalPath cwd p k => do
+        let path ← canonical cwd p
+        let present ← FreeSys.call (PolyOp.getAttr (.access none (bytes path) 0 false)).toSys hFs
+        let path := match present with | .err .ENOENT => "" | _ => path
+        return .inl (.run (k path))
       | .http q k => pure (.inl (.fetching q k .start))
       | .diagnostic fd plain colored next => do
         let on ← colorOn fd
@@ -293,7 +301,10 @@ def drive {S : Type} (s₀ : S) (request : S → Action S) : PosixMachine CoreCa
       | .inr fin => return .inl (.run (k (result fin)))
     | .fetching q k st => do
       match ← httpStep q st with
-      | .inl (.follow uri ttl) => return .inl (.fetching {q with uri,timeout := ttl, redirects := q.redirects-1} k .start)
+      | .inl (.follow uri ttl) =>
+        let origin := (uriParts q.uri).1
+        let referrer := if origin == (uriParts uri).1 && !origin.contains '@' then some (urlText q.uri) else none
+        return .inl (.fetching {q with uri, referrer, timeout := ttl, redirects := q.redirects-1} k .start)
       | .inl next => return .inl (.fetching q k next)
       | .inr fin => return .inl (.run (k fin))
     | .writing s st => do

@@ -35,6 +35,32 @@ def decode64 : List Char → Option (List UInt8)
     let more ← decode64 xs
     return UInt8.ofNat (x*4+y/16)::UInt8.ofNat (y*16+z/4)::UInt8.ofNat (z*64+w)::more
   | _ => none
+
+-- JSON media validation runs on UTF-8 text after base64 conversion.
+-- Track the prefix accepted so that encoding failures have a byte offset.
+def utf8Issue (bs : List UInt8) : Option String := Id.run do
+  let mut start := 0
+  let mut need := 0
+  let mut lo := 128
+  let mut hi := 191
+  for (b,i) in bs.zipIdx do
+    let c := b.toNat
+    if need != 0 then
+      if c < lo || c > hi then
+        return some ("invalid utf-8 sequence of " ++ toString (i-start) ++ " bytes from index " ++ toString start)
+      need := need - 1
+      lo := 128
+      hi := 191
+    else if c ≥ 128 then
+      if c < 194 || c > 244 then
+        return some ("invalid utf-8 sequence of 1 bytes from index " ++ toString i)
+      start := i
+      need := if c < 224 then 1 else if c < 240 then 2 else 3
+      lo := if c == 224 then 160 else if c == 240 then 144 else 128
+      hi := if c == 237 then 159 else if c == 244 then 143 else 191
+  if need > 0 then return some ("incomplete utf-8 byte sequence from index " ++ toString start)
+  return none
+
 def content (cfg : Cfg) (s i : J) (l : Loc) (k : String) : Option Node := do
   guard (cfg.draft == 7 || cfg.draft == 6)
   let enc := s.has "contentEncoding"
@@ -46,16 +72,18 @@ def content (cfg : Cfg) (s i : J) (l : Loc) (k : String) : Option Node := do
   let .str st := i | return leaf kw k
   let some bs := (if enc then decode64 st.toList else some st.toUTF8.data.toList) |
     return leaf kw "contentEncoding" [i.render ++ " is not compliant with \"base64\" content encoding"]
+  if media && enc then
+    if let some err := utf8Issue bs then return leaf kw "contentEncoding" [err]
   if media && !(JsV.Parse.parseBytes bs).isOk then
     return leaf kw "contentMediaType" [i.render ++ " is not compliant with \"application/json\" media type"]
   return leaf kw k
 
-def applyK : JsV.Engine.Apply := fun cfg go s i l k =>
+def applyK : JsV.Engine.Apply := fun cfg go s i l k marks =>
   if ["pattern","format"].contains k then JsV.Pattern.applyKey cfg s i l k
   else if ["contentEncoding","contentMediaType"].contains k then content cfg s i l k
   else if ["required","dependentRequired","additionalProperties","properties","patternProperties","propertyNames","items",
       "prefixItems","additionalItems","dependentSchemas","dependencies","contains","unevaluatedItems","unevaluatedProperties"].contains k then
-    JsV.Container.applyKey cfg go s i l k
+    JsV.Container.applyKey cfg go s i l k marks
   else JsV.Scalar.applyKey cfg s i l k
 
 def draftFor (s : J) : Option Nat := Id.run do
@@ -122,7 +150,8 @@ def regexCheck (d : Nat) (formats : Bool) (docs : Table) : Nat → List String �
       for sub in childSchemas d s false do
         if let some e := regexCheck d formats docs n seen base sub then return some e
     for k in refKeys d do
-      if let .str r := s.get k then
+      if let .str raw := s.get k then
+        let r := refText k raw
         let tag := joinURI base r ++ "#" ++ (splitFirst r "#").2
         if !seen.contains tag then
           if let .ok t := target docs base r d then

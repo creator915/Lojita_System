@@ -18,7 +18,7 @@ def category (c : Char) := lookupRun c.toNat 24 0 runs.size
 def categoryCode (name : String) : Option String :=
   let raw := ((name.dropPrefix "General_Category=").toString.dropPrefix "gc=").toString
   ([("Letter","L"),("Lowercase_Letter","Ll"),("Uppercase_Letter","Lu"),("Titlecase_Letter","Lt"),("Modifier_Letter","Lm"),("Other_Letter","Lo"),("Mark","M"),("Nonspacing_Mark","Mn"),("Spacing_Mark","Mc"),("Enclosing_Mark","Me"),("Number","N"),("Letter_Number","Nl"),("Other_Number","No"),("Decimal_Number","Nd"),("Punctuation","P"),("Connector_Punctuation","Pc"),("Dash_Punctuation","Pd"),("Close_Punctuation","Pe"),("Final_Punctuation","Pf"),("Initial_Punctuation","Pi"),("Other_Punctuation","Po"),("Open_Punctuation","Ps"),("Symbol","S"),("Currency_Symbol","Sc"),("Modifier_Symbol","Sk"),("Math_Symbol","Sm"),("Other_Symbol","So"),("Separator","Z"),("Line_Separator","Zl"),("Paragraph_Separator","Zp"),("Space_Separator","Zs"),("Other","C"),("Control","Cc"),("Format","Cf"),("Private_Use","Co"),("Surrogate","Cs"),("Unassigned","Cn")] : List (String × String)).findSome? fun (long,code) =>
-    if long == raw || code == raw then some code else none
+    if long.toLower == raw.toLower || code.toLower == raw.toLower then some code else none
 
 private def scriptRuns (s : String) : String :=
   match s with

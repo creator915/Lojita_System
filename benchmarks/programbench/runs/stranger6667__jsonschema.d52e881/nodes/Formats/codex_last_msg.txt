@@ -1,0 +1,1 @@
+`lojita_probe_ref_oracle` is unavailable. Reported this to the parent and stopped as instructed. No changes made.

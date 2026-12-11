@@ -1,23 +1,21 @@
-Implemented the JSON Schema CLI in Lean 4, verified `JsV.Main`, and sealed the static ELF at `.node/testbed/executable`.
+Repaired and verified the pure Lean 4 implementation across all five JSON Schema drafts, CLI diagnostics, structured outputs, reference resolution, evaluation tracking, numeric validation, regex, and formats.
 
-The final binary matched the reference’s stdout, stderr, and exit status in **487 differential tests** covering all five drafts, all four output styles, reference resolution, and error handling.
-
-Schema validation runs entirely in Lean. HTTPS and DNS-dependent retrieval use system `curl` through direct `execve`, without a shell.
+**Final differential testing: 1,660/1,660 checks matched the reference oracle.** The executable is sealed at `.node/testbed/executable`. The official hidden benchmark score remains unverified.
 
 LOJITA_RESULT_BEGIN
 STATUS=OK
 ROLE=solve
 NODE_ROLE=root_meta
 FILE=src/JsV/Main.lean
-WITNESS=
+WITNESS=JsV.Main.app
 DEP=src/JsV/Types.lean
-DEP=src/JsV/Parse.lean
-DEP=src/JsV/Reference.lean
-DEP=src/JsV/Engine.lean
-DEP=src/JsV/Output.lean
 DEP=src/JsV/Cli.lean
+DEP=src/JsV/Reference.lean
+DEP=src/JsV/Driver.lean
+DEP=src/JsV/Engine.lean
 DEP=src/JsV/Meta.lean
 DEP=src/JsV/Scalar.lean
+DEP=src/JsV/Container.lean
 DEP=src/JsV/Unicode.lean
 DEP=src/JsV/RegexSyntax.lean
 DEP=src/JsV/RegexMatch.lean
@@ -25,7 +23,7 @@ DEP=src/JsV/NetFormat.lean
 DEP=src/JsV/UriFormat.lean
 DEP=src/JsV/ScalarFormat.lean
 DEP=src/JsV/Pattern.lean
-DEP=src/JsV/Container.lean
+DEP=src/JsV/Parse.lean
 DEP=src/JsV/Validate.lean
-DEP=src/JsV/Driver.lean
+DEP=src/JsV/Output.lean
 LOJITA_RESULT_END

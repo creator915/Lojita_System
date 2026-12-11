@@ -107,7 +107,7 @@ def pathURI (cwd path : String) : String :=
   let p := normPath (if path.startsWith "/" then path else cwd ++ "/" ++ path)
   "file://" ++ String.join (p.toUTF8.data.toList.map fun x =>
     let c := Char.ofNat x.toNat
-    if c.isAlphanum || "-._~/!$&'()*+,;=:@".toList.contains c then String.singleton c
+    if c.isAlphanum || "-._~/!-._~/!$&'()*+,;=:@'()*+,;=:@[]|^".toList.contains c then String.singleton c
     else "%" ++ String.ofList [(hexDigit (x.toNat / 16)).toUpper,(hexDigit (x.toNat % 16)).toUpper])
 def badUri (s : String) : Option String := Id.run do
   let mut frag := false
@@ -182,6 +182,18 @@ structure Index where
   deriving Inhabited
 
 def refKeys (draft : Nat) := ["$ref"] ++ (if draft == 2019 then ["$recursiveRef"] else if draft == 2020 then ["$dynamicRef"] else [])
+-- A recursive reference always starts by looking up the current
+-- resource, unlike a dynamic reference with a statically selected anchor.
+def refText (k raw : String) := if k == "$recursiveRef" then "#" else raw
+
+def resolveIssue (base ref : String) : Option String := Id.run do
+  if let some e := badUri ref then return some e
+  if hasScheme base && !hasScheme ref && !(docPart ref).isEmpty then
+    let path := (splitFirst (splitFirst base ":").2 "?").1
+    if !path.isEmpty && !path.startsWith "/" then
+      return some ("Failed to resolve '" ++ ref ++ "' against '" ++ base ++ "': when base has a rootless path and no authority, reference should either have scheme, be empty or start with '#'")
+  return none
+
 def indexGo (d : Nat) : Nat → String → J → Index → Index
   | 0, _, _, x => x
   | n+1, parent, sch, x => Id.run do
@@ -190,15 +202,16 @@ def indexGo (d : Nat) : Nat → String → J → Index → Index
     if let .str id := sch.get (idKey d) then
       let frag := (splitFirst id "#").2
       let name := base ++ (if frag.isEmpty then "" else "#" ++ frag)
-      r := {r with docs := (name,sch)::(parentKey name,.str parent)::r.docs, issue := r.issue <|> badUri id}
+      r := {r with docs := (name,sch)::(parentKey name,.str parent)::r.docs, issue := r.issue <|> resolveIssue parent id}
     for k in ["$anchor","$dynamicAnchor"] do
       if let .str a := sch.get k then
         let name := base ++ "#" ++ a
         r := {r with docs := (name,sch)::(parentKey name,.str parent)::r.docs}
     for k in refKeys d do
-      if let .str ref := sch.get k then
+      if let .str raw := sch.get k then
+        let ref := refText k raw
         let uri := joinURI base ref
-        r := {r with refs := if r.refs.contains uri then r.refs else r.refs ++ [uri], issue := r.issue <|> badUri ref}
+        r := {r with refs := if r.refs.contains uri then r.refs else r.refs ++ [uri], issue := r.issue <|> resolveIssue base ref}
     for j in childSchemas d sch do
       r := indexGo d n base j r
     return r
@@ -210,12 +223,14 @@ def atScopedPointer (j : J) (p raw : String) (draft : Nat) (start : String) : Ex
   let mut d := draft
   let mut isSchema := true
   let mut isMap := false
+  let mut first := true
   let mut v := j
   for seg in (p.splitOn "/").drop 1 do
     let k := (seg.replace "~1" "/").replace "~0" "~"
     if isSchema then
       d := (embeddedDraft v).getD d
-      base := schemaBase d base v
+      if !first then base := schemaBase d base v
+    first := false
     let entersMap := isSchema && (["$defs","definitions","properties","patternProperties","dependentSchemas","dependencies","allOf","anyOf","oneOf","prefixItems"].contains k || k == "items" && (v.get k).kind == "array")
     isSchema := isMap || isSchema && ["items","not","if","then","else","contains","propertyNames","additionalProperties","additionalItems","unevaluatedProperties","unevaluatedItems","contentSchema"].contains k && !entersMap
     isMap := entersMap
@@ -234,17 +249,30 @@ structure Target where
   base : String
   ptr : String
 
+-- A retrieved document may also have a canonical identifier. The
+-- registry indexes both names, but the initial traversal stays relative to
+-- the name used to look up the resource (not a second application of its id).
+def withoutId (d : Nat) (s : J) : J :=
+  if s.has (idKey d) then .obj (s.members.filter (fun p => p.1 != idKey d)) else s
+
 def target (docs : Table) (base ref : String) (d := 2020) : Except String Target := do
   let uri := joinURI base ref
-  let frag := unpct (splitFirst ref "#").2
-  let some root := docs.lookup uri | throw ("Resource '" ++ uri ++ "' is not present in a registry")
+  let frag := normPercent (splitFirst ref "#").2
+  let some root := docs.lookup uri |
+    throw ("Resource '" ++ uri ++ "' is not present in a registry and retrieving it failed: Retrieving external resources is not supported once the registry is populated")
   let parent := parentAt docs uri uri
-  if frag.isEmpty then return ⟨root, parent, ""⟩
+  let canonical := schemaBase d parent root
+  if frag.isEmpty then
+    if canonical == uri then return ⟨root, parent, ""⟩
+    return ⟨withoutId d root, uri, ""⟩
   if frag.startsWith "/" then
-    let (sch,p) ← atScopedPointer root frag (splitFirst ref "#").2 d parent
-    return ⟨sch, p, normPercent (splitFirst ref "#").2⟩
+    let (sch,p) ← atScopedPointer root (unpct frag) (splitFirst ref "#").2 d uri
+    return ⟨sch, p, frag⟩
   let name := uri ++ "#" ++ frag
   if let some a := docs.lookup name then return ⟨a,parentAt docs name uri,""⟩
+  if canonical != uri then
+    if let some a := docs.lookup (canonical ++ "#" ++ frag) then
+      return ⟨withoutId d a,uri,""⟩
   if frag.contains '/' then throw ("Anchor '" ++ frag ++ "' is invalid")
   throw ("Anchor '" ++ frag ++ "' does not exist")
 
@@ -254,7 +282,8 @@ def checkRefsGo (d : Nat) (docs : Table) : Nat → List String → String → J 
     let base := schemaBase d parent s
     if !(["boolean","object"].contains s.kind) then return some (s.render ++ " is not of types \"boolean\", \"object\"")
     for k in refKeys d do
-      if let .str r := s.get k then
+      if let .str raw := s.get k then
+        let r := refText k raw
         let abs := joinURI base r ++ "#" ++ (splitFirst r "#").2
         if !seen.contains abs then
           match target docs base r d with

@@ -116,8 +116,7 @@ private def hasType (cfg : Cfg) (i : J) (name : String) : Bool :=
   if name == "integer" then
     match i with
     | .num s =>
-      if cfg.draft == 4 then s.toInt?.isSome
-      else (decimal? s).any fun d => decide (d.pow ≥ 0)
+      (cfg.draft != 4 || !s.contains '.') && (decimal? s).any fun d => decide (d.pow ≥ 0)
     | _ => false
   else i.kind == name
 
@@ -153,6 +152,37 @@ private def enumNode (i : J) (xs : List J) (l : Loc) : Node :=
   if xs.any (fun x => valueKey x == needle) then leaf l "enum"
   else leaf l "enum" [i.render ++ " is not one of " ++ enumDisplay xs]
 
+-- The integer fast path distinguishes serde's machine integers from
+-- values read through the binary64 number accessor. Compute the latter's
+-- nearest-even significand with integers, never via a decimal print/parse.
+private def nativeInteger (s : String) : Bool :=
+  s.length ≤ 20 && s.toInt?.any (fun n => -9223372036854775808 ≤ n && n ≤ 18446744073709551615)
+
+private def roundedInteger? (n : Decimal) : Option Nat := Id.run do
+  let order := n.pow + Int.ofNat n.width
+  if n.coeff == 0 || order < -323 || (order == -323 && n.coeff * 2^1075 ≤ 10^n.pow.natAbs) then return some 0
+  if order > 309 || order < 0 then return none
+  let a := n.coeff * 10^n.pow.toNat
+  let b := 10^(-n.pow).toNat
+  if a * 2 < b then return none
+  let e := a.log2 - b.log2
+  let e := if a < b * 2^e then e-1 else e
+  if e > 1023 then return none
+  let num := a * 2^(52-e)
+  let den := b * 2^(e-52)
+  let q := num / den
+  let r := (num % den) * 2
+  let m := if r > den || (r == den && q%2 == 1) then q+1 else q
+  if e == 1023 && m ≥ 2^53 || m % 2^(52-e) != 0 then return none
+  return some (m * 2^(e-52) / 2^(52-e))
+
+private def fastNumber (i v : J) (n limit : Decimal) (bound : Bool) : Decimal := Id.run do
+  if limit.pow < 0 || nativeInteger i.render then return n
+  let some m := roundedInteger? n | return n
+  let fast := nativeInteger v.render && limit.magCmp ⟨false,9007199254740992,16,0⟩ != .gt
+  if !fast && (m > 9007199254740992 || (bound && n.pow ≥ 0) || (!bound && m == 9007199254740992)) then return n
+  return (decimal? ((if n.neg then "-" else "") ++ toString m)).getD n
+
 private def numericBound (i v : J) (l : Loc) (low strict : Bool) : Option Node := do
   let limit ← number? v
   let errKey := match low, strict with
@@ -161,7 +191,8 @@ private def numericBound (i v : J) (l : Loc) (low strict : Bool) : Option Node :
     | false, false => "maximum"
     | false, true => "exclusiveMaximum"
   let some n := number? i | return leaf l errKey
-  let ord := n.cmp limit
+  if limit.pow < 0 && n.pow + Int.ofNat n.width > 309 then return leaf l errKey
+  let ord := (fastNumber i v n limit true).cmp limit
   let fails := (strict && ord == .eq) || (if low then ord == .lt else ord == .gt)
   if !fails then return leaf l errKey
   let rel := match low, strict with
@@ -174,6 +205,7 @@ private def numericBound (i v : J) (l : Loc) (low strict : Bool) : Option Node :
 private def multipleNode (i v : J) (l : Loc) : Option Node := do
   let divisor ← number? v
   let some n := number? i | return leaf l "multipleOf"
+  let n := fastNumber i v n divisor false
   if n.multiple divisor then return leaf l "multipleOf"
   return leaf l "multipleOf" [i.render ++ " is not a multiple of " ++ v.render]
 

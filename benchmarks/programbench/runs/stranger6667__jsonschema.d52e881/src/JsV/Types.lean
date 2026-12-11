@@ -79,6 +79,9 @@ structure Node where
   ann : Option J := none
   kids : List Node := []
   msgs : List String := []
+  -- Scope-local evaluation footprint. This is not an output annotation:
+  -- e.g. anyOf can emit just one child but mark every successful branch.
+  marks : List String := []
   deriving Inhabited
 
 def leaf (l : Loc) (k : String) (errs : List String := []) : Node :=

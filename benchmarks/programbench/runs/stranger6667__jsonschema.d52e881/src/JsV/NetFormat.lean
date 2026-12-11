@@ -1,4 +1,5 @@
 import JsV.RegexSyntax
+import JsV.Unicode
 namespace JsV.NetFormat
 
 open JsV.RegexSyntax (dec hex letter number)
@@ -123,6 +124,7 @@ def virama (n : Nat) :=
 def uOrdinary (c : Char) : Bool :=
   let n := c.toNat
   if n < 128 then ldh c else
+    ((JsV.Unicode.category c).startsWith "S" && n != 0xfffd) || n == 0x2022 ||
     (inRange n 0xc0 0x2ff && n != 0xd7 && n != 0xf7) || combining c ||
     (inRange n 0x370 0x52f && ![0x37e,0x387,0x482].contains n) ||
     inRange n 0x531 0x556 || inRange n 0x561 0x587 || inRange n 0x5d0 0x5ea ||
@@ -165,7 +167,7 @@ def uLabel (cs : List Char) : Bool :=
 def labelSize (idn : Bool) (s : String) : Option Nat :=
   let cs := s.toList
   if cs.isEmpty || cs.length > 63 || edgeHyphen cs then none else
-    if !idn then (if cs.all ldh then some cs.length else none) else
+    if !idn then (if cs.all ldh && ((cs.drop 2).take 2 != ['-','-'] || s.startsWith "xn--") then some cs.length else none) else
     if cs.all ldh then
       match cs.map Char.toLower with
       | 'x' :: 'n' :: '-' :: '-' :: payload => do
@@ -178,25 +180,33 @@ def labelSize (idn : Bool) (s : String) : Option Nat :=
     else none
 
 def domain (s : String) (idn : Bool) (finalDot : Bool := false) : Bool := Id.run do
+  let s := if !idn then s else String.ofList (s.toList.filterMap fun c =>
+    if [0x200b,0x00ad,0xfeff].contains c.toNat then none
+    else if inRange c.toNat 0xff01 0xff5e then some (Char.ofNat (c.toNat-0xfee0))
+    else some c)
   let text := if idn then ((s.replace "。" ".").replace "．" ".").replace "｡" "." else s
   let ps := text.splitOn "."
   let labels := if finalDot && ps.getLast? == some "" then ps.dropLast else ps
   let some lens := labels.mapM (labelSize idn) | return false
   return !lens.isEmpty && lens.sum + lens.length ≤ 254
 
+def unicodeAlnum (c : Char) : Bool :=
+  let cat := JsV.Unicode.category c
+  cat.startsWith "L" || cat.startsWith "N" || cat == "Mc"
+
 def atext (idn : Bool) (c : Char) := letter c || dec c ||
-  "!#$%&'*+-/=?^_\x60{|}~".toList.contains c || (idn && c.toNat ≥ 0xa0)
+  "!#$%&'*+-/=?^_\x60{|}~".toList.contains c || (idn && c.toNat ≥ 0xa0 && unicodeAlnum c)
 
 def quoted (idn : Bool) : List Char → Bool
   | ['"'] => true
   | '\\' :: c :: cs => inRange c.toNat 32 126 && quoted idn cs
   | c :: cs =>
-    c != '"' && c != '\\' && (inRange c.toNat 32 126 || (idn && c.toNat ≥ 0xa0)) && quoted idn cs
+    c != '"' && c != '\\' && (inRange c.toNat 32 126 || c.toNat == 9 || (idn && c.toNat ≥ 0xa0 && unicodeAlnum c)) && quoted idn cs
   | [] => false
 
 def mailboxLocal (s : String) (idn : Bool) : Bool :=
   !s.isEmpty && s.utf8ByteSize ≤ 64 && match s.toList with
-  | '"' :: t => quoted idn t
+  | '"' :: t => t.length > 1 && quoted idn t
   | _ => (s.splitOn ".").all fun atom => !atom.isEmpty && atom.toList.all (atext idn)
 
 def mailDomain (s : String) (idn : Bool) : Bool :=
@@ -205,7 +215,7 @@ def mailDomain (s : String) (idn : Bool) : Bool :=
     t.getLast? == some ']' &&
     (let v := String.ofList t.dropLast
      if v.toLower.startsWith "ipv6:" then ipv6 (String.ofList (t.dropLast.drop 5)) else ipv4 v)
-  | _ => domain s idn false
+  | _ => s.toList.all (fun c => c.toNat < 128 || unicodeAlnum c) && domain s idn false
 
 def email (s : String) (idn : Bool) : Bool :=
   let s := if s.endsWith ">" && s.contains " <" then

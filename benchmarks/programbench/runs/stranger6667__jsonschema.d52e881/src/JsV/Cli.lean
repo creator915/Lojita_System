@@ -111,7 +111,7 @@ private def similar? {α : Type} (v : String) (xs : List α) (label : α → Str
   best.2
 
 private def invalidChoice (k : Key) (v : String) : CliExit :=
-  let tip := match similar? v (spelling k).choices id with
+  let tip := match similar? v (spelling k).choices.reverse id with
     | none => ""
     | some good => "\n\n  tip: a similar value exists: '" ++ good ++ "'"
   diagnostic ("invalid value '" ++ v ++ "' for '" ++ display k ++ "'" ++ choiceHint k "\n  " ++ tip)
@@ -146,6 +146,25 @@ private def validSeconds (v : String) : Bool :=
         !exp.isEmpty && exp.all Char.isDigit
       | _ => false
 
+-- Compare a syntactically valid decimal duration against the binary64
+-- and Duration conversion cutoffs without constructing huge powers of ten.
+private def above (v lim : String) : Bool := Id.run do
+  let parts := (String.ofList (dropSign v.toList)).toLower.splitOn "e"
+  let exp := (((parts[1]?.getD "0").dropPrefix "+").toString.toInt?).getD 0
+  let mant := (parts.headD "").splitOn "."
+  let ds := (String.join mant).toList.dropWhile (· == '0')
+  if ds.isEmpty then return false
+  let n := exp + Int.ofNat ds.length - Int.ofNat (mant[1]?.getD "").length
+  if n != Int.ofNat lim.length then return n > Int.ofNat lim.length
+  return String.ofList ((ds.take lim.length) ++ List.replicate (lim.length - ds.length) '0') ≥ lim
+
+private def overflow (s : String) := above s (toString (2^1024 - 2^970 : Nat))
+def tooLong (s : String) := above s (toString (2^64 - 1024 : Nat))
+
+def panicText (whereAt msg : String) : String :=
+  "\nthread 'main' (7) panicked at " ++ whereAt ++ ":\n" ++ msg ++
+    "\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+
 private structure Scan where
   -- Instances are accumulated in reverse and put into argv order at the end.
   opts : Options := {}
@@ -165,12 +184,13 @@ private def putOption (s : Scan) (k : Key) (v : String) : Except CliExit Scan :=
   if k == .help then throw (successfulExit helpText)
   if k != .instancePath && s.usedRev.contains k then
     throw (diagnostic ("the argument '" ++ display k ++ "' cannot be used multiple times\n\n" ++ genericUsage))
+  if v.isEmpty && [.instancePath,.cacert,.draft,.output].contains k then throw (missingValue k)
   let choices := (spelling k).choices
   if !choices.isEmpty && !choices.contains v then throw (invalidChoice k v)
   if (k == .timeout || k == .connectTimeout) && !validSeconds v then
     throw (diagnostic ("invalid value '" ++ v ++ "' for '" ++ display k ++ "': '" ++ v ++ "' is not a valid number"))
   if (k == .timeout || k == .connectTimeout) &&
-      ((v.toLower.contains "inf" || v.toLower.contains "nan") || (v.startsWith "-" &&
+      ((v.toLower.contains "inf" || v.toLower.contains "nan" || overflow v) || (v.startsWith "-" &&
         ((v.toLower.splitOn "e").headD "").toList.any (fun c => c.isDigit && c != '0'))) then
     throw (diagnostic ("invalid value '" ++ v ++ "' for '" ++ display k ++ "': must be a non-negative finite number"))
   let o := s.opts
@@ -200,7 +220,11 @@ private def longArg (s : Scan) (cs : List Char) : Except CliExit Scan :=
       let opts := String.intercalate " " (use.map display)
       let usage := "Usage: executable " ++ opts ++ (if s.hasSchema then " <SCHEMA>" else " [SCHEMA]")
       .error {e with stderr := e.stderr.replace ("Usage: executable " ++ display k ++ " [SCHEMA]") usage}
-    | none => .error e
+    | none =>
+      if s.usedRev.isEmpty && !s.hasSchema then .error e else
+      let opts := String.intercalate " " (["Usage: executable"] ++ s.usedRev.reverse.map display ++
+        [if s.hasSchema then "<SCHEMA>" else "[SCHEMA]"])
+      .error {e with stderr := e.stderr.replace genericUsage opts}
   | some k =>
     match cs.dropWhile (· != '=') with
     | [] => if (spelling k).metavar.isEmpty then putOption s k ""
@@ -228,6 +252,7 @@ private def shortArgs (s : Scan) : List Char → Except CliExit Scan
 
 private def positional (s : Scan) (arg : String) : Except CliExit Scan :=
   if s.hasSchema then .error (unexpected arg false)
+  else if arg.isEmpty then .error (diagnostic "a value is required for '[SCHEMA]' but none was supplied")
   else .ok { s with hasSchema := true, opts := { s.opts with schema := arg } }
 
 private def step (s : Scan) (arg : String) : Except CliExit Scan :=
@@ -254,6 +279,8 @@ private def finish (s : Scan) : Except CliExit Options :=
     else if !s.hasSchema then
       let usage := String.intercalate " " (["Usage: executable"] ++ s.usedRev.reverse.map display ++ ["<SCHEMA>"])
       .error (diagnostic ("the following required arguments were not provided:\n  <SCHEMA>\n\n" ++ usage))
+    else if s.opts.timeout.any tooLong || s.opts.connectTimeout.any tooLong then
+      .error {code := 101, stderr := panicText "/rustc/ded5c06cf21d2b93bffd5d884aa6e96934ee4234/library/core/src/time.rs:966:23" "cannot convert float seconds to Duration: value is either too big or NaN"}
     else .ok { s.opts with instances := s.opts.instances.reverse }
 
 -- argv starts after the executable name. Only the caller opens the schema or instances.

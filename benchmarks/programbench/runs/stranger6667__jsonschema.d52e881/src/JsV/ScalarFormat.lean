@@ -58,7 +58,7 @@ def triple (cs : List Char) (x y z : Char) : Bool :=
   let (a,t) := component x cs
   let (b,u) := component y t
   let (c,v) := component z u
-  v.isEmpty && (a || b || c) && !(a && c && !b)
+  v.isEmpty && (a || b || c)
 
 def duration (s : String) : Bool :=
   match s.toList with
