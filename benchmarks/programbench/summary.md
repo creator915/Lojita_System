@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **108**
+- Completed records: **109**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -112,3 +112,4 @@
 | `typst__typst.88356d0` | T4 | DONE | 70.7% (1263/1786) | 2440s / 345s |  |
 | `parcel-bundler__lightningcss.aa2ed1e` | T4 | DONE | 83.6% (2640/3155) | 2641s / 302s |  |
 | `johnkerl__miller.8d85b46` | T3 | DONE | 0.0% (0/16070) | 2722s / 24s | compile_failed |
+| `naggie__dstask.ff57396` | T2 | DONE | 97.6% (1552/1589) | 1756s / 50s |  |

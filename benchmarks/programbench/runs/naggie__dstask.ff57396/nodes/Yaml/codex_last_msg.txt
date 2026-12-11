@@ -1,0 +1,9 @@
+Implemented and verified `Ds.Yaml.parse` and `Ds.Yaml.encode`. The supplied fixture and sample output passed, along with scalar and multiline round-trip tests. No oracle was available. Sent the complete source through six checkpoints.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Ds/Yaml.lean
+WITNESS=
+LOJITA_RESULT_END

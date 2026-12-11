@@ -1,0 +1,9 @@
+Implemented and verified `Ds.Render.render`. JSON matches the supplied fixture. TTY tables and single-ID details were tested locally but remain approximate because no oracle was available. Sent the complete source through checkpoints.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Ds/Render.lean
+WITNESS=
+LOJITA_RESULT_END

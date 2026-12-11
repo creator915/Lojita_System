@@ -1,0 +1,9 @@
+Implemented and verified `Ds.Dates.nowStr` and `Ds.Dates.due`. Calendar boundary tests passed. The behavioral oracle was unavailable. Both source chunks were sent via checkpoint.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Ds/Dates.lean
+WITNESS=
+LOJITA_RESULT_END
