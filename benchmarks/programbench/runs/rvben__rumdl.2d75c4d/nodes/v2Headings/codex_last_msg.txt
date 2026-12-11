@@ -1,0 +1,9 @@
+Implemented and verified `src/Rum/Headings.lean`. All six supplied samples matched the expected diagnostics. MD043 and MD063 behavior is best-effort because no reference cases were supplied.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Rum/Headings.lean
+WITNESS=Rum.Headings.check
+LOJITA_RESULT_END

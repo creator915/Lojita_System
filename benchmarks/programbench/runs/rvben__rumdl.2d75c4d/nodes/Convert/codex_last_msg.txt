@@ -1,0 +1,9 @@
+Implemented `Rum.Convert.run` and verified it against the supplied `Rum.Types` interface. Closed evaluations matched all provided examples, including exact TOML byte lengths and error messages. Existing-output behavior remains unconfirmed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Rum/Convert.lean
+WITNESS=Rum.Convert.run
+LOJITA_RESULT_END

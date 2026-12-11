@@ -1,0 +1,9 @@
+Implemented and verified `src/Rum/Links.lean`. All four reference samples matched after excluding parent-managed MD057 duplicates and cross-file diagnostics. Reference-link rules use best-effort heuristics where samples were insufficient.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Rum/Links.lean
+WITNESS=Rum.Links.check
+LOJITA_RESULT_END

@@ -1,0 +1,11 @@
+Implemented and verified `src/Rum/Output.lean` with all 12 requested formats. Closed evaluation covered the supplied example, empty lists, Unicode, escaping, and fix markers.
+
+SARIF rule metadata uses deterministic first-occurrence order. GitHub end columns are inferred where the interface lacks explicit spans.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Rum/Output.lean
+WITNESS=Rum.Output.render
+LOJITA_RESULT_END

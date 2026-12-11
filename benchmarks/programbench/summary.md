@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **99**
+- Completed records: **100**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -103,3 +103,4 @@
 | `bellard__quickjs.d7ae12a` | T4 | DONE | 63.7% (1940/3044) | 2372s / 668s |  |
 | `o2sh__onefetch.e5958ce` | T2 | DONE | 96.8% (1176/1214) | 3046s / 78s |  |
 | `tinycc__tinycc.9b8765d` | T4 | DONE | 21.4% (442/2062) | 2862s / 577s |  |
+| `rvben__rumdl.2d75c4d` | T3 | DONE | 59.5% (2783/4672) | 2939s / 945s |  |

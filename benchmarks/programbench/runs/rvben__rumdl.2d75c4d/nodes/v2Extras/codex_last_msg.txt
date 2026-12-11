@@ -1,0 +1,9 @@
+Implemented and verified `src/Rum/Extras.lean`. All three reference samples matched, including diagnostic positions and fix ranges. Rules without reference examples remain best-effort. Temporary verification files were removed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Rum/Extras.lean
+WITNESS=Rum.Extras.check
+LOJITA_RESULT_END

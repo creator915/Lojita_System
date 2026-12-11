@@ -1,0 +1,32 @@
+Implemented the Lean 4 Markdown linter and formatter, verified all 20 modules, and sealed the standalone executable at `.node/testbed/executable`.
+
+**Validation:** 143/143 selected differential tests matched the reference on stdout, stderr, and exit status, excluding elapsed-time differences. A separate file-formatting test also produced identical file contents.
+
+Full behavioral equivalence remains unverified, particularly for advanced Markdown syntax, LSP features, watch mode, and cache compatibility.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Rum/Main.lean
+WITNESS=
+DEP=src/Rum/Types.lean
+DEP=src/Rum/Runtime.lean
+DEP=src/Rum/Assets.lean
+DEP=src/Rum/Catalog.lean
+DEP=src/Rum/Args.lean
+DEP=src/Rum/Convert.lean
+DEP=src/Rum/Config.lean
+DEP=src/Rum/Paths.lean
+DEP=src/Rum/Space.lean
+DEP=src/Rum/Headings.lean
+DEP=src/Rum/Blocks.lean
+DEP=src/Rum/Links.lean
+DEP=src/Rum/Extras.lean
+DEP=src/Rum/Engine.lean
+DEP=src/Rum/Output.lean
+DEP=src/Rum/Reporter.lean
+DEP=src/Rum/Completions.lean
+DEP=src/Rum/Server.lean
+DEP=src/Rum/Cache.lean
+LOJITA_RESULT_END

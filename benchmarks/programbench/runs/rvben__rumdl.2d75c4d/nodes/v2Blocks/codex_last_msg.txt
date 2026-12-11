@@ -1,0 +1,11 @@
+Implemented and verified `src/Rum/Blocks.lean` against the supplied `Rum.Types` interface. All four reference samples produced the expected diagnostic counts and locations.
+
+MD028–031 and MD070 use best-effort behavior where the samples did not establish their triggering conditions. Temporary verification files were removed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Rum/Blocks.lean
+WITNESS=Rum.Blocks.check
+LOJITA_RESULT_END
