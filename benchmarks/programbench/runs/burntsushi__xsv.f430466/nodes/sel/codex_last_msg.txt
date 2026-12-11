@@ -1,0 +1,18 @@
+Implemented and kernel-verified `Xsv.Selector.parse` and `Xsv.Selector.run` for `select` and `search`. Search uses a pure Lean regex engine with no external runtime. Both commands reuse the existing CSV writer and preserve partial output on late CSV errors.
+
+The selector, command-output, regex diagnostic, and finite-language checks passed. Unicode property support is not exhaustive.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Xsv/Selector.lean
+WITNESS=Xsv.Selector.run
+DEP=src/Xsv/RegexCase.lean
+DEP=src/Xsv/RegexChars.lean
+DEP=src/Xsv/RegexVM.lean
+DEP=src/Xsv/RegexAtom.lean
+DEP=src/Xsv/Regex.lean
+LOJITA_RESULT_END
+```

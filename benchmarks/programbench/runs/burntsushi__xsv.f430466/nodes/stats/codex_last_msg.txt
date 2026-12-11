@@ -1,0 +1,16 @@
+Implemented and verified `Xsv.Stats.run`. All 13 supplied oracle cases matched byte-for-byte, including numeric formatting, null handling, frequency ties, and CSV errors.
+
+Frequency ties use a deterministic hash-table order matching the observed cases. For indexed inputs, `run` defaults automatic jobs to one worker; `runWithCpuCount` accepts the host’s detected CPU count.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Xsv/Stats.lean
+WITNESS=Xsv.Stats.run
+DEP=src/Xsv/StatsFloat.lean
+DEP=src/Xsv/StatsColumn.lean
+DEP=src/Xsv/StatsFreq.lean
+LOJITA_RESULT_END
+```

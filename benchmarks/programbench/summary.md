@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **55**
+- Completed records: **56**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -59,3 +59,4 @@
 | `sibprogrammer__xq.b89f681` | T2 | DONE | 95.5% (840/879) | 4811s / 69s |  |
 | `xampprocky__tokei.505d648` | T2 | DONE | 98.9% (752/760) | 2651s / 37s |  |
 | `ajeetdsouza__zoxide.67ca1bc` | T2 | DONE | 97.7% (564/577) | 2008s / 39s |  |
+| `burntsushi__xsv.f430466` | T2 | DONE | 99.9% (1316/1317) | 2747s / 41s |  |

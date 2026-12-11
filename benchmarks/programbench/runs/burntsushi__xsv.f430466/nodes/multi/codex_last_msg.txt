@@ -1,0 +1,12 @@
+Implemented `cat`, `join`, `headers`, `partition`, `split`, and `index` through `Xsv.Multi.run`. The module verified successfully, and all seven closed regression checks passed. No filesystem I/O is performed by the module.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Xsv/Multi.lean
+DEP=src/Xsv/MultiUnicode.lean
+WITNESS=Xsv.Multi.run
+LOJITA_RESULT_END
+```

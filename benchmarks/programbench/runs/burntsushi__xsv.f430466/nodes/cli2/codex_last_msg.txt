@@ -1,0 +1,9 @@
+Implemented and kernel-verified `Xsv.Cli.parse` for all 20 listed subcommands. All 92 closed tests passed, including the 24 supplied cases. Checkpoint reported.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Xsv/Cli.lean
+WITNESS=Xsv.Cli.parse
+LOJITA_RESULT_END

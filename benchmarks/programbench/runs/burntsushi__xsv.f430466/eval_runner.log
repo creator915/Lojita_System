@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 14 files:   0%|          | 0/14 [00:00<?, ?it/s][AFetching 14 files: 100%|██████████| 14/14 [00:00<00:00, 2544.76it/s]
+Evaluating: 100%|█████████████████████████████████████████████████████| 1/1 [00:41<00:00, 41.08s/it]                                                                                                    
+             Evaluation Summary              
+ Instance                 Score  Comment     
+ burntsushi__xsv.f430466    100  1182 tests  
+ Average                    100  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

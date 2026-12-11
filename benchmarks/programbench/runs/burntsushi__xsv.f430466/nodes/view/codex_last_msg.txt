@@ -1,0 +1,11 @@
+Implemented and kernel-verified `Xsv.View.run` for `flatten`, `table`, `fixlengths`, `fmt`, and `input`, with no I/O. All 38 closed checks passed after syncing the local `Writer.field` with the parent’s stated fix.
+
+Filename probes confirmed that `.csv`, `.tab`, and `.tsv` leave `View.out` unchanged. The root handles tab conversion for `input` and `fixlengths`; `fmt` uses its explicit flags, and the text views need no conversion.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Xsv/View.lean
+WITNESS=Xsv.View.run
+LOJITA_RESULT_END
