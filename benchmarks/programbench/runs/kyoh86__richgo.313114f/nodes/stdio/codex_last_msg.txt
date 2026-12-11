@@ -1,0 +1,9 @@
+Verified `Rich.Stream.runGo` and `Rich.Stream.runFilter`. All nine simulated syscall traces passed, including success-only EOF flushing, short writes, and pipe cleanup. The ModSeal and exact source were sent via checkpoints `SOURCE1`–`SOURCE4`.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Rich/Stream.lean
+WITNESS=
+LOJITA_RESULT_END

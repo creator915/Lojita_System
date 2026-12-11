@@ -1,14 +1,13 @@
-Implemented and verified `RichGo.Regex.compile` and `RichGo.Regex.removeAll`. The matcher deletes leftmost-first, nonoverlapping matches and handles empty matches without stalling. Compiling `[[` returns the requested diagnostic.
+Implemented and kernel-verified `Rich.Removal.compile` and `Rich.Removal.erase`. The matcher deletes leftmost-first, nonoverlapping matches and advances by one Unicode scalar after an empty match. Unicode properties and case folding use selected tables, not the full Unicode database.
 
-`RichGo.RegexTests.allOK` evaluated to `true`. All 9,331 differential cases on shared syntax passed. Exact sources were sent through checkpoints.
+All 99 targeted cases, 7,936 differential cases, and the 16,000-scalar stress test passed. The parent received the ModSeal and all 13 source chunks.
 
+```text
 LOJITA_RESULT_BEGIN
 STATUS=OK
 ROLE=solve
 NODE_ROLE=leaf_workbench
-FILE=src/RichGo/Regex.lean
-WITNESS=RichGo.Regex.compile
-DEP=src/RichGo/RegexChar.lean
-DEP=src/RichGo/RegexVM.lean
-DEP=src/RichGo/RegexLex.lean
+FILE=src/Rich/Removal.lean
+WITNESS=
 LOJITA_RESULT_END
+```

@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **43**
+- Completed records: **44**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -47,3 +47,4 @@
 | `sharkdp__hyperfine.327d5f4` | T2 | DONE | 93.2% (278/298) | 1882s / 196s |  |
 | `rbakbashev__elfcat.52f8cc7` | T1 | DONE | 98.6% (637/646) | 1434s / 33s |  |
 | `altdesktop__i3-style.f93821b` | T1 | DONE | 67.0% (503/750) | 1509s / 162s |  |
+| `kyoh86__richgo.313114f` | T1 | DONE | 97.8% (770/787) | 1884s / 161s |  |

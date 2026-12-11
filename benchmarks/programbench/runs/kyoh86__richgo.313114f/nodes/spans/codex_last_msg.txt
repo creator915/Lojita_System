@@ -1,0 +1,9 @@
+Implemented and verified `Rich.Spans.highlight`. All 53 checks passed, including adjacent matches, hidden styles, and resume-code handling. The ModSeal and complete source were sent by checkpoint.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Rich/Spans.lean
+WITNESS=
+LOJITA_RESULT_END

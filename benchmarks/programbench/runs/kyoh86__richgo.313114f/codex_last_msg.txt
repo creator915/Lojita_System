@@ -1,5 +1,22 @@
-**Incomplete.** I verified the Lean POSIX driver and sealed an early ELF at `.node/testbed/executable`. It matched the oracle for uncolored `testfilter`, `test ./...`, `--help`, and `version` in the no-Go environment.
+Implemented and verified `Rich.Main.app` in pure Lean 4. The sealed static ELF is staged at `.node/testbed/executable`.
 
-That ELF does **not** include the colored formatter, YAML parser, or regex removals. The root `lojita_sys` MCP server stopped responding during a checkpoint call; subsequent directory reads and worker waits also stalled. I couldn’t verify or integrate the worker outputs, so I can’t issue a success receipt.
+Differential tests matched the oracle on real `go test` runs, Go command forwarding, piped and TTY output, configuration precedence, Unicode removals, and binary input. Invalid removal regexes match the oracle’s diagnostic and exit status but omit the Go runtime stack trace.
 
-To resume, restart the root MCP server while preserving `src/` and `nodes/`.
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Rich/Main.lean
+WITNESS=
+DEP=src/Rich/Types.lean
+DEP=src/Rich/Text.lean
+DEP=src/Rich/Context.lean
+DEP=src/Rich/Stream.lean
+DEP=src/Rich/Spans.lean
+DEP=src/Rich/Summary.lean
+DEP=src/Rich/Lines.lean
+DEP=src/Rich/UnicodeSets.lean
+DEP=src/Rich/Removal.lean
+DEP=src/Rich/Prefs.lean
+DEP=src/Rich/Driver.lean
+LOJITA_RESULT_END

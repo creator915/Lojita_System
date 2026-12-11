@@ -1,0 +1,13 @@
+Implemented and verified `Rich.Prefs.parse` in `src/Rich/Prefs.lean`. It matched all five supplied examples, including the exact `coverThreshold` error and SGR attribute order. Additional tests checked nested YAML, flow syntax, and merging onto a nondefault config.
+
+The ModSeal and exact source were sent in checkpoints `SOURCE1`–`SOURCE12`.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Rich/Prefs.lean
+WITNESS=
+LOJITA_RESULT_END
+```

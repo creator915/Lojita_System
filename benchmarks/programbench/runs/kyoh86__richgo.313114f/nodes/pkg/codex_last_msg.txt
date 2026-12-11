@@ -1,0 +1,9 @@
+Implemented and kernel-verified `Rich.Summary.summary`. All 83 replay cases matched exactly, including whitespace and embedded newlines. Sent the ModSeal and complete source via checkpoint.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Rich/Summary.lean
+WITNESS=
+LOJITA_RESULT_END
