@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 13 files:   0%|          | 0/13 [00:00<?, ?it/s][AFetching 13 files: 100%|██████████| 13/13 [00:00<00:00, 2764.73it/s]
+Evaluating: 100%|████████████████████████████████████████████████████| 1/1 [02:45<00:00, 165.72s/it]                                                                                                    
+              Evaluation Summary               
+ Instance                   Score  Comment     
+ dandavison__delta.acd758f     78  949 tests   
+ Average                       78  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

@@ -1,0 +1,26 @@
+Implemented and kernel-verified the pure Lean 4 CLI. The sealed static executable is staged at `.node/testbed/executable`.
+
+**Differential tests: 343/347 matched exactly.** The four discrepancies involved CLI suggestions and bright-color alias spelling. Full parity across all syntax grammars and regex patterns remains unverified.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Delta/Main.lean
+WITNESS=
+DEP=src/Delta/Types.lean
+DEP=src/Delta/Manual.lean
+DEP=src/Delta/Style.lean
+DEP=src/Delta/Config.lean
+DEP=src/Delta/Swatches.lean
+DEP=src/Delta/Syntax.lean
+DEP=src/Delta/Edits.lean
+DEP=src/Delta/Body.lean
+DEP=src/Delta/Header.lean
+DEP=src/Delta/Metadata.lean
+DEP=src/Delta/Render.lean
+DEP=src/Delta/Cli.lean
+DEP=src/Delta/Runtime.lean
+DEP=src/Delta/Completion.lean
+DEP=src/Delta/Preview.lean
+LOJITA_RESULT_END

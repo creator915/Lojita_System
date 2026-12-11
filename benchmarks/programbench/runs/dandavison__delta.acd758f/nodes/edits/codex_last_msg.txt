@@ -1,0 +1,11 @@
+Implemented and verified `Delta.Edits.align`. All 1,344 invariant checks passed. The verified source was sent through checkpoints.
+
+Reference parity remains unconfirmed because no oracle was mounted. Common word-diff regex forms are supported.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Delta/Edits.lean
+WITNESS=Delta.Edits.align
+LOJITA_RESULT_END

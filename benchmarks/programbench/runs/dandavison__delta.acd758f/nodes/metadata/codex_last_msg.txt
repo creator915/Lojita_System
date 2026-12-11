@@ -1,0 +1,9 @@
+Implemented and verified `Delta.Metadata.renderMeta`. Closed evaluations matched the supplied blame and ripgrep examples with mock styling callbacks. Plain grep returns `none`. Relative timestamps use 2026 as the reference year.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Delta/Metadata.lean
+WITNESS=Delta.Metadata.renderMeta
+LOJITA_RESULT_END
