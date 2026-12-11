@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **90**
+- Completed records: **91**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -94,3 +94,4 @@
 | `tukaani-project__xz.1007bf0` | T3 | DONE | 99.1% (2019/2036) | 2797s / 83s |  |
 | `stranger6667__jsonschema.d52e881` | T3 | DONE | 63.1% (1897/3006) | 0s / 50s |  |
 | `esubaalew__run.0fb9dec` | T1 | DONE | 85.6% (1291/1507) | 0s / 462s |  |
+| `git-bahn__git-graph.87b4473` | T2 | DONE | 89.9% (659/733) | 2025s / 61s |  |

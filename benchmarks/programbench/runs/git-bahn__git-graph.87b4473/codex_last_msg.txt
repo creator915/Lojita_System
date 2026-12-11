@@ -1,0 +1,21 @@
+Implemented and verified the Lean 4 git-graph executable, staged at `.node/testbed/executable` with its seal. All 97 final differential tests passed after normalizing runtime-dependent timings and process IDs.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Bahn/Main.lean
+WITNESS=Bahn.Main.app
+DEP=src/Bahn/Types.lean
+DEP=src/Bahn/Strings.lean
+DEP=src/Bahn/Cli.lean
+DEP=src/Bahn/Models.lean
+DEP=src/Bahn/WrapText.lean
+DEP=src/Bahn/Host.lean
+DEP=src/Bahn/Setup.lean
+DEP=src/Bahn/Repo.lean
+DEP=src/Bahn/Graph.lean
+DEP=src/Bahn/Format.lean
+DEP=src/Bahn/Svg.lean
+DEP=src/Bahn/Diagram.lean
+LOJITA_RESULT_END

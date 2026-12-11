@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 12 files:   0%|          | 0/12 [00:00<?, ?it/s][AFetching 12 files: 100%|██████████| 12/12 [00:00<00:00, 2271.18it/s]
+Evaluating: 100%|█████████████████████████████████████████████████████| 1/1 [01:00<00:00, 60.65s/it]                                                                                                    
+               Evaluation Summary                
+ Instance                     Score  Comment     
+ git-bahn__git-graph.87b4473     97  568 tests   
+ Average                         97  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

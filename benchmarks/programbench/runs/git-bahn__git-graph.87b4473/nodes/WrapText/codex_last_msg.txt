@@ -1,0 +1,9 @@
+Implemented and verified `Bahn.WrapText.wrap`. All 11 successful oracle examples matched. Empty input returns `[""]` safely. Verified source transmitted to the parent in two checkpoint messages.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Bahn/WrapText.lean
+WITNESS=
+LOJITA_RESULT_END
