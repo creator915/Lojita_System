@@ -1,0 +1,20 @@
+Implemented and kernel-verified `Ag.Matcher.find` and `Ag.Matcher.kinds`. Both return hits in preorder with UTF-8 byte spans. The matcher supports repeated metavariables, anonymous wildcards, punctuation-preserving multi-captures, selectors, and strictness modes.
+
+Differential checks against the cleanroom oracle covered JS/TS/TSX, Python, Rust, Java, Go, C/C++, and several data formats. The parser is an approximation; uncommon syntax and malformed-input recovery can differ from ast-grep.
+
+Keep the parent’s `Ag.Types` and load the dependencies below in order.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Ag/Matcher.lean
+DEP=src/Ag/Syntax.lean
+DEP=src/Ag/Markup.lean
+DEP=src/Ag/Grammar.lean
+DEP=src/Ag/Formats.lean
+DEP=src/Ag/Parse.lean
+WITNESS=
+LOJITA_RESULT_END
+```

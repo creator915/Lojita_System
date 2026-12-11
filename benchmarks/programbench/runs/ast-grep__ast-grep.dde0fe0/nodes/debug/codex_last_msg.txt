@@ -1,0 +1,17 @@
+Implemented and kernel-verified `Ag.Debug`. It supports the four debug formats, selector validation, multi-node and empty-pattern errors, and no-match warnings. The parser covers common JS, TS, TSX, Python, and several other language constructs; it is not a complete tree-sitter replacement.
+
+Debug output goes to **stderr** and does not stop the search. For an explicit language, append the debug output before checking `validate`. A validation error stops the run with code `8`. Otherwise, continue searching normally; if there are no hits and `warning` is nonempty, append it to stderr and return `0`. The parent received the integration details.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Ag/Debug.lean
+DEP=src/Ag/DebugTree.lean
+DEP=src/Ag/DebugExpr.lean
+DEP=src/Ag/DebugStmt.lean
+DEP=src/Ag/DebugData.lean
+WITNESS=
+LOJITA_RESULT_END
+```

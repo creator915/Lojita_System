@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 3 files:   0%|          | 0/3 [00:00<?, ?it/s][AFetching 3 files: 100%|██████████| 3/3 [00:00<00:00, 1889.33it/s]
+Evaluating: 100%|████████████████████████████████████████████████████| 1/1 [02:32<00:00, 152.02s/it]                                                                                                    
+               Evaluation Summary               
+ Instance                    Score  Comment     
+ ast-grep__ast-grep.dde0fe0     86  877 tests   
+ Average                        86  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

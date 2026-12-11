@@ -1,0 +1,15 @@
+`Ag.LspStream.session` is verified and ready to import from `src/Ag/LspStream.lean`. It replies without waiting for EOF, preserves queued initialization cancellation, and reports malformed frames on FD1. It uses only frozen read, write, and poll operations.
+
+All 17 simulated client traces passed. Document notifications are supported, but diagnostics are empty; the session does not run configured rules.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.witness
+DEP=src/Ag/Types.lean
+DEP=src/Ag/OtherYaml.lean
+DEP=src/Ag/OtherLsp.lean
+DEP=src/Ag/LspStream.lean
+LOJITA_RESULT_END

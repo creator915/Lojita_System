@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **85**
+- Completed records: **86**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -89,3 +89,4 @@
 | `stranger6667__jsonschema.d52e881` | T3 | DONE | 63.0% (1895/3006) | 3801s / 55s |  |
 | `tukaani-project__xz.1007bf0` | T3 | FAILED | 0.0% (0/0) | 2797s / 1651s | EVAL_NO_JSON_RC_124 |
 | `mikefarah__yq.602586d` | T3 | DONE | 85.3% (1747/2046) | 4280s / 224s |  |
+| `ast-grep__ast-grep.dde0fe0` | T3 | DONE | 86.2% (772/895) | 3243s / 153s |  |

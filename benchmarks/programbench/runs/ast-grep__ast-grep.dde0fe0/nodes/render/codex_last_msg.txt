@@ -1,0 +1,17 @@
+Implemented and kernel-verified `Ag.Render.render` and `Ag.Render.subst` against the shared `Ag.Types`. Differential tests covered run and scan output, JSON, diagnostics, diffs, substitution, and file/stdin updates.
+
+One known discrepancy remains: diffs involving repeated blank lines can report a different hunk start from the oracle while producing the same edits.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Ag/Render.lean
+DEP=src/Ag/RenderBase.lean
+DEP=src/Ag/RenderJson.lean
+DEP=src/Ag/RenderDiff.lean
+DEP=src/Ag/RenderDiag.lean
+WITNESS=
+LOJITA_RESULT_END
+```

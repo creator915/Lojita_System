@@ -1,0 +1,19 @@
+Implemented and kernel-verified `Ag.Cli.parse`. It uses the oracle’s exact help and version text and leaves language validation to the parent. `Ag.Cli.parseWithLang` accepts a parent-supplied predicate when validation order matters.
+
+With that predicate, 1,085 of 1,086 differential cases matched. The remaining mismatch was an unknown Unicode property in `--filter`: the parser checks regex syntax but does not validate Unicode property names.
+
+Use the parent’s existing `Ag.Types` before the dependencies below.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Ag/Cli.lean
+DEP=src/Ag/CliSpec.lean
+DEP=src/Ag/CliRegex.lean
+DEP=src/Ag/CliErrors.lean
+DEP=src/Ag/CliHelp.lean
+WITNESS=
+LOJITA_RESULT_END
+```

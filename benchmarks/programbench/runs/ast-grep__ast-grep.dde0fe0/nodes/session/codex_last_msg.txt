@@ -1,0 +1,14 @@
+Implemented and verified `Ag.Session.session` in `src/Ag/Session.lean`. Its only local dependency is `Ag.Types`.
+
+PTY tests confirmed terminal restoration and that `q` preserves previously accepted edits. Unattached input returns exit code 101 without waiting for keys. `e` reports that no editor is available; no external process is launched.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.witness
+DEP=src/Ag/Session.lean
+LOJITA_RESULT_END
+```

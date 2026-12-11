@@ -1,0 +1,19 @@
+Implemented and kernel-verified `Ag.Rules.scan` and `Ag.Rules.configDirs`. Closed tests covered multi-document rules, constraints, relational captures, transformations, severity overrides, file filters, and validation errors.
+
+Use the parent’s existing `Ag.Types`. YAML and regex support are subsets; relational matching infers ancestry and fields from callback spans rather than a full AST.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Ag/Rules.lean
+DEP=src/Ag/Yaml.lean
+DEP=src/Ag/RuleRegex.lean
+DEP=src/Ag/RuleSchema.lean
+DEP=src/Ag/RuleCheck.lean
+DEP=src/Ag/RuleMatch.lean
+DEP=src/Ag/RuleEdit.lean
+WITNESS=
+LOJITA_RESULT_END
+```

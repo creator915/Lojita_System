@@ -1,0 +1,22 @@
+Implemented and kernel-verified `Ag.Other.other`. It handles project scaffolding, rule tests and snapshots, all five completion scripts, and common framed LSP startup messages.
+
+`Ag.Other.otherWith` accepts a grammar-aware matcher for full rule matching; `other` uses a lightweight fallback. Across 62 cleanroom cases, exit codes, stdout, stderr, and captured file contents matched the reference.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Ag/Other.lean
+WITNESS=
+DEP=src/Ag/Complete.lean
+DEP=src/Ag/OtherYaml.lean
+DEP=src/Ag/OtherBase.lean
+DEP=src/Ag/OtherNew.lean
+DEP=src/Ag/OtherLsp.lean
+DEP=src/Ag/OtherSnapshot.lean
+DEP=src/Ag/OtherMatch.lean
+DEP=src/Ag/OtherCases.lean
+DEP=src/Ag/OtherTest.lean
+LOJITA_RESULT_END
+```
