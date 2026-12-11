@@ -72,3 +72,4 @@
 {"iid":"sharkdp__fd.40d8eb3","tier":2,"status":"DONE","score_pct":"97.4","passed":1369,"total":1405,"solve_sec":2704,"eval_sec":67,"error_code":"","note":"main=FdFind.Main mods=36"}
 {"iid":"ggreer__the_silver_searcher.a61f178","tier":2,"status":"DONE","score_pct":"97.0","passed":1157,"total":1192,"solve_sec":2790,"eval_sec":57,"error_code":"","note":"main=Ag.Main mods=22"}
 {"iid":"rcoh__angle-grinder.9c2fc88","tier":3,"status":"DONE","score_pct":"94.6","passed":1082,"total":1143,"solve_sec":3789,"eval_sec":109,"error_code":"","note":"main=Ag.Main mods=36"}
+{"iid":"alexpovel__srgn.89f943b","tier":2,"status":"DONE","score_pct":"97.6","passed":2028,"total":2076,"solve_sec":3751,"eval_sec":82,"error_code":"","note":"main=Srgn.Main mods=33"}

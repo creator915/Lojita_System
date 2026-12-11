@@ -1,0 +1,13 @@
+Implemented and kernel-verified `Srgn.GtRefine.refine`. All eight recorded oracle comparisons and 20 additional span checks passed. `refine_other` proves that every language ID other than `go` and `typescript` returns the input nodes unchanged.
+
+`src/Srgn/Types.lean` is already supplied through `LOJITA_DEPS`.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Srgn/GtRefine.lean
+WITNESS=Srgn.GtRefine.refine
+DEP=src/Srgn/LangLex.lean
+DEP=src/Srgn/LangModel.lean
+LOJITA_RESULT_END

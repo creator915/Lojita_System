@@ -1,0 +1,13 @@
+Implemented and verified `Srgn.Render.render` in `src/Srgn/Render.lean`. Its only dependency is `src/Srgn/Types.lean`, already supplied via `LOJITA_DEPS`.
+
+`src/Srgn/RenderChecks.lean` found no mismatches across all 13 supplied stdin probe pairs and both tty file search/dry-run examples. No live oracle was mounted. For the unprobed pipe-file case, the renderer adds one LF if the final record lacks one.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Srgn/Render.lean
+WITNESS=Srgn.Render.render
+LOJITA_RESULT_END
+```

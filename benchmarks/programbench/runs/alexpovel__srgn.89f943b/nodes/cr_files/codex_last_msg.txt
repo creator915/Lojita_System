@@ -1,0 +1,17 @@
+Implemented and verified `Srgn.Files.discover` and `Srgn.Files.checkGlob` in `src/Srgn/Files.lean`. Discovery uses read-only frozen POSIX operations, returns cwd-relative paths, and skips symlinks by default.
+
+All 50 closed checks in `src/Srgn/FilesTests.lean` passed, including the supplied path-selection cases and byte-exact invalid-glob diagnostics. Verification used the supplied `src/Srgn/Types.lean` interface plus the dependencies below.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Srgn/Files.lean
+DEP=src/Srgn/FilePattern.lean
+DEP=src/Srgn/FileIgnore.lean
+DEP=src/Srgn/FileLanguage.lean
+DEP=src/Srgn/FileReads.lean
+WITNESS=Srgn.Files.discover
+LOJITA_RESULT_END
+```

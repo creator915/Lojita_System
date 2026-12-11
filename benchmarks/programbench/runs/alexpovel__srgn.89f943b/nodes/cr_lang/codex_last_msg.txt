@@ -1,0 +1,22 @@
+Implemented and verified `Srgn.Language.ranges` for all seven languages. It returns sorted, unioned, half-open **character offsets**. The matcher callback receives the pattern first and the subject second.
+
+All 42 supplied oracle cases and 35 additional regression cases passed. Custom queries support common Tree-sitter patterns, fields, captures, alternatives, and predicates—not the full grammar. Query errors are ready to forward as stderr; the supplied `FooBar` diagnostic matches exactly.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Srgn/Language.lean
+DEP=src/Srgn/LangLex.lean
+DEP=src/Srgn/LangModel.lean
+DEP=src/Srgn/LangPy.lean
+DEP=src/Srgn/LangRust.lean
+DEP=src/Srgn/LangGo.lean
+DEP=src/Srgn/LangC.lean
+DEP=src/Srgn/LangCs.lean
+DEP=src/Srgn/LangTs.lean
+DEP=src/Srgn/LangHcl.lean
+DEP=src/Srgn/LangPattern.lean
+DEP=src/Srgn/LangQuery.lean
+WITNESS=Srgn.Language.ranges
+LOJITA_RESULT_END

@@ -1,0 +1,14 @@
+Implemented and verified `Srgn.Cli.parse` in `src/Srgn/Cli.lean`. All 18 supplied parser errors matched byte-for-byte; the other five probes produced the expected configurations.
+
+Link the supplied `Srgn.Types` and the parent’s `Srgn.Help`, not the leaf help stand-in. The exact version was not supplied: `-V` uses `Srgn.Help.versionText` if provided, otherwise `"srgn\n"`.
+
+Query-file values remain paths. `Srgn.Cli.ParseHooks.checkLanguageValue` allows file resolution and full query or regex validation before argument conflicts are checked. The default parser handles structural prepared-pattern errors, including the supplied `func~(` case.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Srgn/Cli.lean
+WITNESS=Srgn.Cli.parse
+DEP=src/Srgn/Help.lean
+LOJITA_RESULT_END

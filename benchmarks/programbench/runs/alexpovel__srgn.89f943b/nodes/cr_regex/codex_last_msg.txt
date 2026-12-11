@@ -1,0 +1,14 @@
+Implemented and verified `Srgn.Regex.compile` and `Srgn.Regex.findAll` in `src/Srgn/Regex.lean`. Matches use character offsets, omit zero-length hits and missing captures, and provide no capture context in literal mode.
+
+`Srgn.RegexChecks.allPassed` evaluated to `true`, including the supplied stderr cases and differential matcher tests. Unicode properties and case folding use local tables; coverage is not exhaustive.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Srgn/Regex.lean
+DEP=src/Srgn/Types.lean
+WITNESS=Srgn.Regex.findAll
+LOJITA_RESULT_END
+```

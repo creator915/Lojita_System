@@ -1,0 +1,13 @@
+Implemented and kernel-verified `Srgn.CRefine.refine`. All 11 supplied Rust, C, and C# output comparisons matched in closed evaluation. Other language IDs return the input nodes unchanged.
+
+Verification used `src/Srgn/Types.lean` from the supplied interface; the additional dependencies are listed below.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Srgn/CRefine.lean
+WITNESS=Srgn.CRefine.refine
+DEP=src/Srgn/LangLex.lean
+DEP=src/Srgn/LangModel.lean
+LOJITA_RESULT_END

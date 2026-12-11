@@ -1,0 +1,12 @@
+Implemented `Srgn.Titlecase.convert` in `src/Srgn/Titlecase.lean`. The module verified, and closed evaluation matched all 21 supplied probes exactly. No additional oracle was mounted.
+
+Verification used the supplied `src/Srgn/Types.lean` interface and a local stand-in for `src/Srgn/ActionData.lean`. Use the existing `Srgn.ActionData` module for integration.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Srgn/Titlecase.lean
+WITNESS=Srgn.Titlecase.convert
+DEP=src/Srgn/ActionData.lean
+LOJITA_RESULT_END

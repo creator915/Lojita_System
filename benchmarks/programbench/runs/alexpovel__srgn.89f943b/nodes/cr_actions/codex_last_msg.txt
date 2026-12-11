@@ -1,0 +1,16 @@
+Implemented and kernel-verified `Srgn.Actions.transform` and `Srgn.Actions.validate`. Call `validate cfg` before searching so invalid replacement escapes fail even with zero hits. Errors include the trailing newline; squeeze remains with the caller.
+
+Closed Lean tests reproduced all nine supplied observations. No live oracle was mounted, so exact undefined-group wording, smart German vocabulary beyond the examples, and the choice of mark-stripped NFKD normalization remain unconfirmed.
+
+`Srgn.Types` is the provided dependency; `Srgn.ActionData` is the only additional dependency.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Srgn/Actions.lean
+WITNESS=Srgn.Actions.transform
+DEP=src/Srgn/ActionData.lean
+LOJITA_RESULT_END
+```

@@ -1,0 +1,163 @@
+# ProgramBench Cleanroom Task: `alexpovel__srgn.89f943b`
+
+Build a complete, from-scratch cleanroom implementation of `alexpovel__srgn.89f943b` in **pure Lean 4 `Ownership` / `LojitaCtx.Posix.PolyOp`** (`PosixMachine CoreCaps _ UInt32`), verified via `lojita_verify_mod` and compiled into a standalone static Linux ELF via `lojita_seal_deliverable` (staged at `.node/testbed/executable` with its `.seal`).
+
+## Cleanroom Reference Material (Read-Only)
+- `spec/docs/README.md`
+- `spec/docs/LICENSE`
+- **Execute-only black-box oracle (`lojita_probe_ref_oracle`) & Cleanroom Testbed (`lojita_test_sealed_exe`)**: Both run inside the task's exact isolated cleanroom container (`--network=none`, `--read-only`, `--cap-drop=ALL`, zero shell) with all task shared libraries, external runtimes (`go`/`git`/`python3`/`i3`/etc.), and container `$PATH`. Both support UTF-8/Base64 binary stdin & stdout (with SHA-256), rich FS fixtures (`inputFiles` with `kind`, `modeOctal`, `symlinkTarget`, `mtimeSec`), safe `env` overrides, interactive PTY/TUI scripting (`pty`, `ptyRows`/`ptyCols`, `ptyScript`), declarative `gitOps`, loopback-only `mockHttpRoutes`/`loopbackProbes`, and concurrent `timedFsEvents`. Probe liberally to match exact behavior.
+
+## Reference CLI `--help` Snapshot (from black-box oracle)
+```text
+A grep-like tool which understands source code syntax and allows for manipulation in
+addition to search
+
+Usage: executable [OPTIONS] [SCOPE] [-- <REPLACEMENT>]
+
+Arguments:
+  [SCOPE]
+          Scope to apply to, as a regular expression pattern.
+          
+          If string literal mode is requested, will be interpreted as a literal
+          string.
+          
+          Actions will apply their transformations within this scope only.
+          
+          The default is the global scope, matching the entire input. Where that
+          default is meaningless or dangerous (e.g., deletion), this argument is
+          required.
+          
+          [default: .*]
+
+Options:
+      --completions <SHELL>
+          Print shell completions for the given shell.
+          
+          [possible values: bash, elvish, fish, powershell, zsh]
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+  -V, --version
+          Print version
+
+Composable Actions:
+  -u, --upper
+          Uppercase anything in scope.
+          
+          [env: UPPER=]
+
+  -l, --lower
+          Lowercase anything in scope.
+          
+          [env: LOWER=]
+
+  -t, --titlecase
+          Titlecase anything in scope.
+          
+          [env: TITLECASE=]
+
+  -n, --normalize
+          Normalize (Normalization Form D) anything in scope, and throw away marks.
+          
+          [env: NORMALIZE=]
+
+  -g, --german
+          Perform substitutions on German words, such as 'Abenteuergruesse' to
+          'Abenteuergrüße', for anything in scope.
+          
+          ASCII spellings for Umlauts (ae, oe, ue) and Eszett (ss) are replaced by
+          their respective native Unicode (ä, ö, ü, ß).
+          
+          Arbitrary compound words are supported.
+          
+          Words legally containing alternative spellings are not modified.
+          
+          Words require correct spelling to be detected.
+
+  -S, --symbols
+          Perform substitutions on symbols, such as '!=' to '≠', '->' to '→', on
+          anything in scope.
+          
+          Helps translate 'ASCII art' into native Unicode representations.
+
+  [REPLACEMENT]
+          Replace anything in scope with this value.
+          
+          Variables are supported: if a regex pattern was used for scoping and
+          captured content in named or numbered capture groups, access these in the
+          replacement value using `$1` etc. for numbered, `$NAME` etc. for named
+          capture groups.
+          
+          This action is specially treated as a positional argument for ergonomics and
+          compatibility with `tr`.
+          
+          If given, will run before any other action.
+          
+          [env: REPLACE=]
+
+Standalone Actions (only usable alone):
+  -d, --delete
+          Delete anything in scope.
+          
+          Cannot be used with any other action: there is no point in deleting and
+          performing any other processing. Sibling actions would either receive empty
+          input or have their work wiped.
+
+  -s, --squeeze
+          Squeeze consecutive occurrences of scope into one.
+          
+          [env: SQUEEZE=]
+          [aliases: squeeze-repeats]
+
+Options (global):
+  -G, --glob <GLOB>
+          Glob of files to work on (instead of reading stdin).
+          
+          If actions are applied, they overwrite files in-place.
+          
+          For supported glob syntax, see:
+          <https://docs.rs/glob/0.3.1/glob/struct.Pattern.html>
+          
+          Names of processed files are written to stdout.
+
+      --fail-no-files
+          Fail if working on files (e.g. globbing is requested) but none are found.
+          
+          Processing no files is not an error condition in itself, but might be an
+          unexpected outcome in some contexts. This flag makes the condition explicit.
+
+      --dry-run
+          Do not destructively overwrite files, instead print rich diff only.
+          
+          The diff details the names of files which would be modified, alongside a
+```
+
+## Engineering & Architectural Requirements
+1. **100% Pure Lean 4 `Ownership` / Frozen POSIX IO** (zero `sorry`, zero `partial`, zero `unsafe`, zero `IO.*`, zero shell):
+   - Inspect `LojitaCtx/Posix/PolyOp.lean`, `LojitaCtx/Io/Buf.lean`, `LojitaCtx/Io/FsLib.lean`, and `Ownership/PosixFunctor.lean` via `lojita_read_file` as needed.
+   - **Important `lojita-kerneld` Lean 4 tip**: On nested/mutually recursive AST inductive types, attach `deriving Inhabited` and do NOT attach `deriving BEq` (Lean's auto-derived `BEq` on nested inductives emits `._unsafe_rec`, which `lojita-kerneld` rejects as `UNSAFE_VIOLATION`). Write explicit structural equality functions instead.
+   - Keep all deliverable modules under `src/` free of `Mathlib.*` so `lojita_seal_deliverable` links a slim (`~7-9 MB`) static Linux ELF quickly.
+   - Put all modules in a clean namespace under `src/<Pkg>/...` (for example `src/App/Types.lean`, ..., `src/App/Main.lean` exporting `def app := ... : PosixMachine CoreCaps _ UInt32`).
+   - **Do NOT create `src/Main.lean`**: the submission packager generates `src/Main.lean` wrapping your `<Pkg>.Main.app` automatically.
+
+2. **Parallel Fractal Decomposition & Milestone Checkpoints**:
+   - Once shared core types verify, use `lojita_node_spawn` + `lojita_node_wait` / `lojita_node_poll` to fan out independent modules concurrently across `nodes/<submod>` (`leaf_closed` or `leaf_workbench`).
+   - Push periodic progress milestones via `lojita_report_checkpoint` whenever a major module verifies or a differential test milestone passes.
+
+3. **Build Early, Seal, & Differentially Verify**:
+   - Build and seal `.node/testbed/executable` via `lojita_seal_deliverable(mainFile="src/<Pkg>/Main.lean", entry="<Pkg>.Main.app", outRel="executable", deps=[...])`.
+   - Run thorough differential tests comparing `lojita_test_sealed_exe` against `lojita_probe_ref_oracle` on normal, boundary, error, and flag-combination cases until stdout, stderr, and exit codes match faithfully.
+
+4. **Mandatory Final Output Receipt**:
+   - List every local `src/...` dependency module in topological order as `DEP=...`, and set `FILE=src/<Pkg>/Main.lean`:
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/<Pkg>/Main.lean
+WITNESS=
+DEP=src/<Pkg>/Types.lean
+LOJITA_RESULT_END
+```

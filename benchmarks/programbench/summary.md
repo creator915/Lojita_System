@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **74**
+- Completed records: **75**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -78,3 +78,4 @@
 | `sharkdp__fd.40d8eb3` | T2 | DONE | 97.4% (1369/1405) | 2704s / 67s |  |
 | `ggreer__the_silver_searcher.a61f178` | T2 | DONE | 97.0% (1157/1192) | 2790s / 57s |  |
 | `rcoh__angle-grinder.9c2fc88` | T3 | DONE | 94.6% (1082/1143) | 3789s / 109s |  |
+| `alexpovel__srgn.89f943b` | T2 | DONE | 97.6% (2028/2076) | 3751s / 82s |  |
