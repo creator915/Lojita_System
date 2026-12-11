@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 15 files:   0%|          | 0/15 [00:00<?, ?it/s][AFetching 15 files: 100%|██████████| 15/15 [00:00<00:00, 2528.01it/s]
+Evaluating: 100%|█████████████████████████████████████████████████████| 1/1 [01:10<00:00, 70.59s/it]                                                                                                    
+               Evaluation Summary                
+ Instance                     Score  Comment     
+ burntsushi__ripgrep.3b7fd44     99  1992 tests  
+ Average                         99  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

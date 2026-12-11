@@ -1,0 +1,11 @@
+Implemented and verified `Rg.Log.start`. Its output matched the startup portion of all 14 supplied observations.
+
+For validated type filters, use `Rg.Log.startThrough .matcher`; `start` stops before assuming type lookup succeeded. Walk and reader diagnostics are available separately through `Rg.Log.event`. Unobserved configuration and complex-regex messages are omitted rather than guessed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Rg/Log.lean
+WITNESS=Rg.Log.start
+LOJITA_RESULT_END

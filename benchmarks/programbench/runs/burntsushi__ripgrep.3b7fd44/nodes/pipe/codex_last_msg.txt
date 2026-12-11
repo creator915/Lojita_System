@@ -1,0 +1,11 @@
+Implemented and verified `Rg.Pipe.eligible` and `Rg.Pipe.run`. All 14 closed mock POSIX probe groups passed, including `-q` and `-m` termination without EOF, fragmented records, partial writes, and polling.
+
+The renderer is called as `render opts finder "<stdin>" showPath true bytes`. Ordinary input streams record by record; binary reporting and BOM-sensitive `-b` output can retain a longer prefix.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Rg/Pipe.lean
+WITNESS=Rg.Pipe.run
+LOJITA_RESULT_END

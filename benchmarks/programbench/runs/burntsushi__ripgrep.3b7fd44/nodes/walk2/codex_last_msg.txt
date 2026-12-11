@@ -1,0 +1,15 @@
+Implemented and kernel-verified `Rg.Walk.collect`, `Rg.Walk.typeList`, and `Rg.Walk.validate`. All cleanroom checks passed, including the supplied diagnostics, all 207 type-table rows, and simulated recursive walks.
+
+One limitation: `--sort created` uses status-change time because the frozen POSIX interface does not expose birth time.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Rg/Walk.lean
+WITNESS=Rg.Walk.collect
+DEP=src/Rg/WalkCatalog.lean
+DEP=src/Rg/WalkGlob.lean
+DEP=src/Rg/WalkFilters.lean
+DEP=src/Rg/WalkIgnore.lean
+LOJITA_RESULT_END

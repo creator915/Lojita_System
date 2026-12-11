@@ -1,0 +1,9 @@
+Implemented and kernel-verified `Rg.Cli.parse` in `src/Rg/Cli.lean`. It matched all 21 supplied diagnostics byte-for-byte and passed tests for all 104 flags in the pinned help, plus 14 mixed-argument cases. Its only local dependency is `Rg.Types`.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Rg/Cli.lean
+WITNESS=Rg.Cli.parse
+LOJITA_RESULT_END

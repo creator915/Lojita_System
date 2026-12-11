@@ -1,0 +1,20 @@
+Implemented and kernel-verified `Rg.Regex.compile`. It returns leftmost non-overlapping matches with half-open byte offsets and numbered and named captures.
+
+All supplied diagnostics matched exactly. The matcher passed 1,778 differential cases and long-line tests up to 64,001 bytes. Unicode support covers common properties, scripts, and simple case folds; it is not exhaustive. PCRE2 remains with the parent.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Rg/Regex.lean
+WITNESS=Rg.Regex.compile
+DEP=src/Rg/RegexChar.lean
+DEP=src/Rg/RegexAst.lean
+DEP=src/Rg/RegexLex.lean
+DEP=src/Rg/RegexClass.lean
+DEP=src/Rg/RegexParser.lean
+DEP=src/Rg/RegexCode.lean
+DEP=src/Rg/RegexInput.lean
+DEP=src/Rg/RegexVM.lean
+DEP=src/Rg/RegexLiteral.lean
+LOJITA_RESULT_END

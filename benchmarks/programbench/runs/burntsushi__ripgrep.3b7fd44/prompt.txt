@@ -1,0 +1,145 @@
+# ProgramBench Cleanroom Task: `burntsushi__ripgrep.3b7fd44`
+
+Build a complete, from-scratch cleanroom implementation of `burntsushi__ripgrep.3b7fd44` in **pure Lean 4 `Ownership` / `LojitaCtx.Posix.PolyOp`** (`PosixMachine CoreCaps _ UInt32`), verified via `lojita_verify_mod` and compiled into a standalone static Linux ELF via `lojita_seal_deliverable` (staged at `.node/testbed/executable` with its `.seal`).
+
+## Cleanroom Reference Material (Read-Only)
+- `spec/docs/README.md`
+- `spec/docs/LICENSE-MIT`
+- `spec/docs/COPYING`
+- `spec/docs/FAQ.md`
+- `spec/docs/GUIDE.md`
+- `spec/docs/UNLICENSE`
+- **Execute-only black-box oracle (`lojita_probe_ref_oracle`) & Cleanroom Testbed (`lojita_test_sealed_exe`)**: Both run inside the task's exact isolated cleanroom container (`--network=none`, `--read-only`, `--cap-drop=ALL`, zero shell) with all task shared libraries, external runtimes (`go`/`git`/`python3`/`i3`/etc.), and container `$PATH`. Both support UTF-8/Base64 binary stdin & stdout (with SHA-256), rich FS fixtures (`inputFiles` with `kind`, `modeOctal`, `symlinkTarget`, `mtimeSec`), safe `env` overrides, interactive PTY/TUI scripting (`pty`, `ptyRows`/`ptyCols`, `ptyScript`), declarative `gitOps`, loopback-only `mockHttpRoutes`/`loopbackProbes`, and concurrent `timedFsEvents`. Probe liberally to match exact behavior.
+
+## Reference CLI `--help` Snapshot (from black-box oracle)
+```text
+ripgrep 14.1.1 (rev 41bff5fc54)
+Andrew Gallant <jamslam@gmail.com>
+
+ripgrep (rg) recursively searches the current directory for lines matching
+a regex pattern. By default, ripgrep will respect gitignore rules and
+automatically skip hidden files/directories and binary files.
+
+Use -h for short descriptions and --help for more details.
+
+Project home page: https://github.com/BurntSushi/ripgrep
+
+USAGE:
+    rg [OPTIONS] PATTERN [PATH ...]
+    rg [OPTIONS] -e PATTERN ... [PATH ...]
+    rg [OPTIONS] -f PATTERNFILE ... [PATH ...]
+    rg [OPTIONS] --files [PATH ...]
+    rg [OPTIONS] --type-list
+    command | rg [OPTIONS] PATTERN
+    rg [OPTIONS] --help
+    rg [OPTIONS] --version
+
+POSITIONAL ARGUMENTS:
+    <PATTERN>
+        A regular expression used for searching. To match a pattern beginning
+        with a dash, use the -e/--regexp flag.
+
+        For example, to search for the literal '-foo', you can use this flag:
+
+            rg -e -foo
+
+        You can also use the special '--' delimiter to indicate that no more
+        flags will be provided. Namely, the following is equivalent to the
+        above:
+
+            rg -- -foo
+
+    <PATH>...
+        A file or directory to search. Directories are searched recursively.
+        File paths specified on the command line override glob and ignore
+        rules.
+
+INPUT OPTIONS:
+    -e PATTERN, --regexp=PATTERN
+        A pattern to search for. This option can be provided multiple times,
+        where all patterns given are searched, in addition to any patterns
+        provided by -f/--file. Lines matching at least one of the provided
+        patterns are printed. This flag can also be used when searching for
+        patterns that start with a dash.
+
+        For example, to search for the literal -foo:
+
+            rg -e -foo
+
+        You can also use the special -- delimiter to indicate that no more
+        flags will be provided. Namely, the following is equivalent to the
+        above:
+
+            rg -- -foo
+
+        When -f/--file or -e/--regexp is used, then ripgrep treats all
+        positional arguments as files or directories to search.
+
+    -f PATTERNFILE, --file=PATTERNFILE
+        Search for patterns from the given file, with one pattern per line.
+        When this flag is used multiple times or in combination with the
+        -e/--regexp flag, then all patterns provided are searched. Empty
+        pattern lines will match all input lines, and the newline is not
+        counted as part of the pattern.
+
+        A line is printed if and only if it matches at least one of the
+        patterns.
+
+        When PATTERNFILE is -, then stdin will be read for the patterns.
+
+        When -f/--file or -e/--regexp is used, then ripgrep treats all
+        positional arguments as files or directories to search.
+
+    --pre=COMMAND
+        For each input PATH, this flag causes ripgrep to search the standard
+        output of COMMAND PATH instead of the contents of PATH. This option
+        expects the COMMAND program to either be a path or to be available in
+        your PATH. Either an empty string COMMAND or the --no-pre flag will
+        disable this behavior.
+
+        WARNING: When this flag is set, ripgrep will unconditionally spawn a
+        process for every file that is searched. Therefore, this can incur an
+        unnecessarily large performance penalty if you don't otherwise need the
+        flexibility offered by this flag. One possible mitigation to this is to
+        use the --pre-glob flag to limit which files a preprocessor is run
+        with.
+
+        A preprocessor is not run when ripgrep is searching stdin.
+
+        When searching over sets of files that may require one of several
+        preprocessors, COMMAND should be a wrapper program which first
+        classifies PATH based on magic numbers/content or based on the PATH
+        name and then dispatches to an appropriate preprocessor. Each COMMAND
+        also has its standard input connected to PATH for convenience.
+
+        F
+```
+
+## Engineering & Architectural Requirements
+1. **100% Pure Lean 4 `Ownership` / Frozen POSIX IO** (zero `sorry`, zero `partial`, zero `unsafe`, zero `IO.*`, zero shell):
+   - Inspect `LojitaCtx/Posix/PolyOp.lean`, `LojitaCtx/Io/Buf.lean`, `LojitaCtx/Io/FsLib.lean`, and `Ownership/PosixFunctor.lean` via `lojita_read_file` as needed.
+   - **Important `lojita-kerneld` Lean 4 tip**: On nested/mutually recursive AST inductive types, attach `deriving Inhabited` and do NOT attach `deriving BEq` (Lean's auto-derived `BEq` on nested inductives emits `._unsafe_rec`, which `lojita-kerneld` rejects as `UNSAFE_VIOLATION`). Write explicit structural equality functions instead.
+   - Keep all deliverable modules under `src/` free of `Mathlib.*` so `lojita_seal_deliverable` links a slim (`~7-9 MB`) static Linux ELF quickly.
+   - Put all modules in a clean namespace under `src/<Pkg>/...` (for example `src/App/Types.lean`, ..., `src/App/Main.lean` exporting `def app := ... : PosixMachine CoreCaps _ UInt32`).
+   - **Do NOT create `src/Main.lean`**: the submission packager generates `src/Main.lean` wrapping your `<Pkg>.Main.app` automatically.
+
+2. **Parallel Fractal Decomposition & Milestone Checkpoints**:
+   - Once shared core types verify, use `lojita_node_spawn` + `lojita_node_wait` / `lojita_node_poll` to fan out independent modules concurrently across `nodes/<submod>` (`leaf_closed` or `leaf_workbench`).
+   - Push periodic progress milestones via `lojita_report_checkpoint` whenever a major module verifies or a differential test milestone passes.
+
+3. **Build Early, Seal, & Differentially Verify**:
+   - Build and seal `.node/testbed/executable` via `lojita_seal_deliverable(mainFile="src/<Pkg>/Main.lean", entry="<Pkg>.Main.app", outRel="executable", deps=[...])`.
+   - Run thorough differential tests comparing `lojita_test_sealed_exe` against `lojita_probe_ref_oracle` on normal, boundary, error, and flag-combination cases until stdout, stderr, and exit codes match faithfully.
+
+4. **Mandatory Final Output Receipt**:
+   - List every local `src/...` dependency module in topological order as `DEP=...`, and set `FILE=src/<Pkg>/Main.lean`:
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/<Pkg>/Main.lean
+WITNESS=
+DEP=src/<Pkg>/Types.lean
+LOJITA_RESULT_END
+```

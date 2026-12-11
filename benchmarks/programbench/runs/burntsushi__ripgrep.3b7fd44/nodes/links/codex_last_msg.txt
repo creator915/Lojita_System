@@ -1,0 +1,9 @@
+Implemented and verified `Rg.Links.validate`, `Rg.Links.span`, and `Rg.Links.hasLine` in `src/Rg/Links.lean`. All 31 closed checks passed, including the supplied diagnostics and OSC 8 examples. The implementation treats `default` as `file` on POSIX and an empty format as `none`.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Rg/Links.lean
+WITNESS=Rg.Links.span
+LOJITA_RESULT_END

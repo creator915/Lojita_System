@@ -1,0 +1,11 @@
+Implemented and kernel-verified `Rg.Json.search`, `Rg.Json.summary`, and `Rg.Json.bytesPrinted` in `src/Rg/Json.lean`.
+
+`Rg.Json.bytesPrinted result.out` excludes the `end` record and reproduced the supplied counts of 675 and 293 bytes. Per-file elapsed time is zero; summary times use the caller’s samples. Binary detection is heuristic.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Rg/Json.lean
+WITNESS=Rg.Json.search
+LOJITA_RESULT_END

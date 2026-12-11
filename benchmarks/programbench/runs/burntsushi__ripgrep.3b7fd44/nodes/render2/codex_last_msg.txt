@@ -1,0 +1,11 @@
+Implemented and kernel-verified `Rg.Render.search`. All supplied fixture outputs matched byte-for-byte in closed tests. Additional checks passed for multiline captures, binary and NUL-delimited input, context limits, and result counters.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Rg/Render.lean
+WITNESS=Rg.Render.search
+DEP=src/Rg/RenderLines.lean
+DEP=src/Rg/RenderFmt.lean
+LOJITA_RESULT_END

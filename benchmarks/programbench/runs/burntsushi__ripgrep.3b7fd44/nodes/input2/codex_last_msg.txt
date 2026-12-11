@@ -1,0 +1,16 @@
+Implemented and verified `Rg.Input.decode`, `validate`, and `read`. File and stdin reads preserve raw bytes by default, detect UTF BOMs, and support explicit UTF and common single-byte encodings. `--pre`, `--pre-glob`, and `-z` use direct execution without a shell, with separate stdout/stderr capture and child cleanup.
+
+All 74 closed checks passed, including the supplied diagnostics. Subprocess behavior was tested with simulated syscall traces, not live commands. Legacy multibyte encodings such as Shift_JIS and Big5 remain unsupported.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Rg/Input.lean
+WITNESS=Rg.Input.read
+DEP=src/Rg/InputCodec.lean
+DEP=src/Rg/InputRules.lean
+DEP=src/Rg/InputProcess.lean
+LOJITA_RESULT_END
+```
