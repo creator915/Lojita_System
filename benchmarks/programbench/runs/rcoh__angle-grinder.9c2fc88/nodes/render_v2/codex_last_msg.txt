@@ -1,0 +1,16 @@
+Verified all 32 refinement checks, including sparse logfmt tables, leading-empty legacy cells, duration rendering, and template errors. Public interfaces and `Ag.Types` are unchanged.
+
+Row JSON now emits UTC dates with `+00:00`. Table JSON retains `Z`; the supplied samples cover table durations but not table dates.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Ag/Render.lean
+WITNESS=Ag.Render.render
+DEP=src/Ag/RenderNum.lean
+DEP=src/Ag/RenderValue.lean
+DEP=src/Ag/RenderFormat.lean
+LOJITA_RESULT_END
+```

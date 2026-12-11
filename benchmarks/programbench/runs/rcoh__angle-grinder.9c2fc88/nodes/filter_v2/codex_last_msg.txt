@@ -1,0 +1,15 @@
+Updated and verified `Ag.Filter` and `Ag.Alias` without changing their interfaces or `Ag.Types`. All 17 successful filter samples and four error diagnostics matched. Bare `@` and `+` are now accepted literally; `=` and brackets remain invalid.
+
+For rendering, `a || b` gets one `expecting an expression` diagnostic at the **first** bar (column 3). Locate it relative to the filter stage, not an earlier quoted bar. For `("a"`, repeat the labeled diagnostic four times, then print the final error once.
+
+The existing `apache` template matched both rows, including the full trailing `contentlength` capture. The revised `nginx` template rejects all supplied rows; its inferred third quoted field still needs a positive oracle sample for confirmation. No missing built-in was demonstrated: `k8s`, `combined`, and `common` remain unknown operators.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Ag/Filter.lean
+WITNESS=Ag.Filter.compile
+DEP=src/Ag/AliasText.lean
+DEP=src/Ag/Alias.lean
+LOJITA_RESULT_END

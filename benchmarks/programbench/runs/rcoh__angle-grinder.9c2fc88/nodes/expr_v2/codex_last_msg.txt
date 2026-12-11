@@ -1,0 +1,17 @@
+Verified the expression refinements. All **226 closed checks passed**, including 151 new checks covering the supplied samples. `Ag.Expr.compile` and `Ag.Expr.compileAt` retain their signatures; `Ag.Types` was not modified.
+
+For integration, recopy `ExprDate.lean`, `ExprOps.lean`, `ExprFns.lean`, and `Expr.lean`. `ExprLex.lean` is unchanged. The regression checks are in `src/Ag/ExprChecks.lean`.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Ag/Expr.lean
+WITNESS=Ag.Expr.compile
+DEP=src/Ag/ExprDate.lean
+DEP=src/Ag/ExprOps.lean
+DEP=src/Ag/ExprFns.lean
+DEP=src/Ag/ExprLex.lean
+LOJITA_RESULT_END
+```

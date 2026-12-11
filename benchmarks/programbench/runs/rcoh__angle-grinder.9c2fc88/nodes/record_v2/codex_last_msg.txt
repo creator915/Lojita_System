@@ -1,0 +1,14 @@
+Updated `Ag.Record` and `Ag.RecordText` without changing the public interface or `Ag.Types`. The module verified, and all 34 closed checks passed, including blank logfmt rows, quote boundaries, bare-stage identity, and diagnostic spans.
+
+`fields a+b` selects root `a`; the supplied sample confirms acceptance but not the runtime projection.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Ag/Record.lean
+DEP=src/Ag/RecordJson.lean
+DEP=src/Ag/RecordText.lean
+DEP=src/Ag/RecordSyntax.lean
+WITNESS=Ag.Record.compile
+LOJITA_RESULT_END

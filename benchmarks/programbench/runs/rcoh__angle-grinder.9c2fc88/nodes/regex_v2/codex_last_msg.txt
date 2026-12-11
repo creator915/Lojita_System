@@ -1,0 +1,17 @@
+Only `src/Ag/Regex.lean` needs reintegration. `from` now distinguishes null, missing fields, and other non-string values; invalid or out-of-order modifiers identify the offending token.
+
+The module is kernel-verified, and all 12 new oracle cases passed closed evaluation, including regex diagnostic spans. `Ag.Regex.compile` and `Ag.Types` are unchanged in interface.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Ag/Regex.lean
+WITNESS=Ag.Regex.compile
+DEP=src/Ag/RegexBase.lean
+DEP=src/Ag/RegexLex.lean
+DEP=src/Ag/RegexParse.lean
+DEP=src/Ag/RegexMachine.lean
+LOJITA_RESULT_END
+```

@@ -1,0 +1,15 @@
+Updated and kernel-verified `Ag.Aggregate` and `Ag.AggData` without changing the public interface or `Ag.Types`. Closed checks matched all five sparse-sort examples, dense sort ties, percentiles, timeslices, and the default limit of 10.
+
+One rendering detail remains with the parent: `count by a,` returns the correct diagnostic, but the oracle prints it twice and `Diag` represents only one block.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Ag/Aggregate.lean
+WITNESS=Ag.Aggregate.compile
+DEP=src/Ag/AggSyntax.lean
+DEP=src/Ag/AggDate.lean
+DEP=src/Ag/AggOrder.lean
+DEP=src/Ag/AggData.lean
+LOJITA_RESULT_END
