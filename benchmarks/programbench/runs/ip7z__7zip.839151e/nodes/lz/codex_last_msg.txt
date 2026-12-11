@@ -1,0 +1,17 @@
+Verified `Seven.Filters.convert (id : Nat) (props data : Bytes) (encode : Bool) : Except String Bytes` with no local dependencies.
+
+Supports Delta, x86 BCJ, ARM, ARMThumb, ARM64, PPC, SPARC, and IA64 using 7z or XZ IDs. Optional RISC-V returns an unsupported-filter error.
+
+All 21 known-answer vectors passed in both directions. Stream tests also passed for LZMA86 and an LZMA2 stream split inside an x86 call operand. Apply the filter to the whole stream, not separately to each chunk.
+
+ModSeal: `aa09548f88a6fcf12d2ae44562acc0789a44179e6d70b123382808ea035e9180`
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Seven/Filters.lean
+WITNESS=Seven.Filters.convert
+LOJITA_RESULT_END
+```

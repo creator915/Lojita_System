@@ -1,0 +1,16 @@
+Implemented and verified `Seven.Crypt` with 7zAES, [traditional ZIP encryption](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT), and [WinZip AES](https://www.winzip.com/en/support/aes-encryption/). All four supplied archives passed, including the encrypted 7z header and its CRC. Tests also confirmed that WinZip decryption rejects an altered authentication tag.
+
+For each encryption, supply **32 fresh random bytes** to `sevenEncrypt`, **11** to `zipEncrypt`, or **8/12/16** to `winZipEncrypt` for AES-128/192/256. For 7zAES and legacy ZIP, validate the archive CRC after decompression; successful decryption alone does not establish integrity.
+
+Shared dependency: `src/Seven/Types.lean`. Additional dependencies are listed below.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Seven/Crypt.lean
+WITNESS=Seven.Crypt.sevenEncrypt
+DEP=src/Seven/HashCore.lean
+DEP=src/Seven/Aes.lean
+DEP=src/Seven/SevenKdf.lean
+LOJITA_RESULT_END

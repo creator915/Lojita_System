@@ -1,0 +1,17 @@
+Implemented and kernel-verified `Seven.SevenZ.encodeSecure`, preserving the existing `encode` and `decode` APIs. `requiredEntropy` reports the exact budget: 32 bytes per encrypted data block and another 32 for an encrypted header. Short supplies fail before compression or encryption starts.
+
+Listing decrypts only the header when necessary, never the file payloads. Password failures are reported without returning failed plaintext.
+
+Known-answer tests reproduced both supplied archives byte-for-byte at the `Seven.Crypt` boundary. The compressed-and-encrypted header test and all seven nonencrypted regressions also passed. Final checkpoint submitted.
+
+Integrate `SevenZ.lean` with the shared `Seven.Types` and **real** `Seven.Lz` and `Seven.Crypt`, not the leaf stubs. The optional `SevenZSecureChecks.linkedPlain` and `linkedMhe` checks are ready for real-codec verification.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Seven/SevenZ.lean
+WITNESS=Seven.SevenZ.encodeSecure
+DEP=src/Seven/Lz.lean
+DEP=src/Seven/Crypt.lean
+LOJITA_RESULT_END

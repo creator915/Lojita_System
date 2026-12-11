@@ -1,0 +1,19 @@
+Implemented and kernel-verified `src/Seven/UpdatePolicy.lean`. **Copy only this file to the parent**; the dependencies listed below are local verification copies of the supplied ABI.
+
+- `parseOutputs (o : Options) : Except String (List Output)` returns `{ path, primary, actionSpec }` per destination. `-u-` suppresses the primary. Malformed selectors, impossible source actions, and conflicting destinations return errors.
+- `plan o fmt old disk actionSpec : Except String Plan` uses the [documented `a`, `u`, and `d` defaults](https://documentation.help/7-Zip-18.0/update1.htm). Pass each output’s bare `actionSpec` against the **same original inventories**. Write `keep ++ add`; `removed` counts explicit omissions, not replacements. Timestamps are compared at the supplied `mtimeNs` precision.
+- `planWithAnti` has the same signature. Use it only with a 7z writer that encodes `("Anti", "+")` as a real anti-item. Ordinary `plan` rejects anti-items.
+
+`Seven.UpdatePolicyTests.allPassed` evaluated to `true`, including all 28 state/action combinations and independent multi-output planning.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Seven/UpdatePolicy.lean
+WITNESS=Seven.UpdatePolicy.plan
+DEP=src/Seven/Types.lean
+DEP=src/Seven/Match.lean
+LOJITA_RESULT_END
+```

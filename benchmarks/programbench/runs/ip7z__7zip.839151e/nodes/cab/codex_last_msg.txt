@@ -1,0 +1,16 @@
+Implemented and kernel-verified `Seven.Cab.decode`. It reads CAB metadata, extracts stored and LZX folders, and uses the shared inflater for MSZIP. Quantum entries and files requiring another cabinet remain listable, with per-entry extraction errors.
+
+Closed tests passed for the [published CAB example](https://download.microsoft.com/download/4/D/A/4DA14F27-B4EF-4170-A6E6-5B1EF85B1BAA/%5BMS-CAB%5D.pdf#page=12), checksum failures, truncated folders, and cross-frame LZX decoding. The MSZIP dictionary handoff was tested separately; `VerifyOnly/Inflate.lean` is for verification only. Link the real `Seven.Inflate` in production.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Seven/Cab.lean
+WITNESS=Seven.Cab.decode
+DEP=src/Seven/VerifyOnly/Inflate.lean
+DEP=src/Seven/CabMeta.lean
+DEP=src/Seven/CabBlocks.lean
+DEP=src/Seven/CabLzxCodes.lean
+DEP=src/Seven/CabLzx.lean
+LOJITA_RESULT_END

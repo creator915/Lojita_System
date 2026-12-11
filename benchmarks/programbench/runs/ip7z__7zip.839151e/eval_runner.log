@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 4 files:   0%|          | 0/4 [00:00<?, ?it/s][AFetching 4 files: 100%|██████████| 4/4 [00:00<00:00, 2217.45it/s]
+Evaluating: 100%|████████████████████████████████████████████████████| 1/1 [04:01<00:00, 241.52s/it]                                                                                                    
+           Evaluation Summary           
+ Instance            Score  Comment     
+ ip7z__7zip.839151e     89  1043 tests  
+ Average                89  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

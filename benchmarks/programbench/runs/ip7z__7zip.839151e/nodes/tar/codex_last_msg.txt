@@ -1,0 +1,17 @@
+`src/Seven/Xz.lean` is verified and ready to copy. Unfiltered creation still uses `Seven.Stream.xzEncode`, preserving default archive bytes.
+
+Closed tests matched the concatenation reference exactly: **112 packed bytes, 6 unpacked bytes, 2 streams, 2 blocks, cluster size 3**. Tests also passed for legal padding, truncated-footer reporting, filter order, CRC failures, and size mismatches.
+
+**Copy only `src/Seven/Xz.lean`.** The `DEP` paths below are for reproducing the leaf verification; the parent should use its real modules instead of the mocks.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Seven/Xz.lean
+WITNESS=Seven.Xz.decode
+DEP=src/Seven/Types.lean
+DEP=src/XzMockLz.lean
+DEP=src/XzMockFilters.lean
+DEP=src/XzMockStream.lean
+LOJITA_RESULT_END

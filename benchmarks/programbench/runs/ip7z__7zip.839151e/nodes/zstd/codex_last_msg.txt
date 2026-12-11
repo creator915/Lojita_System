@@ -1,0 +1,14 @@
+Implemented and verified `Seven.Zstd.decode` in pure Lean 4 from [RFC 8878](https://www.rfc-editor.org/rfc/rfc8878.html). It decodes raw, RLE, and FSE/Huffman-compressed blocks, handles concatenated and skippable frames, and validates content sizes and checksums.
+
+`Seven.ZstdChecks.allChecks` passed, including cross-block table reuse, overlapping matches, truncation rejection, and the 128 KiB block boundary. No external codec was used. External dictionaries are unsupported, and `decode` limits total output to 64 MiB.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Seven/Zstd.lean
+WITNESS=Seven.Zstd.decode
+DEP=src/Seven/ZstdEntropy.lean
+DEP=src/Seven/ZstdLiterals.lean
+DEP=src/Seven/ZstdBlocks.lean
+LOJITA_RESULT_END

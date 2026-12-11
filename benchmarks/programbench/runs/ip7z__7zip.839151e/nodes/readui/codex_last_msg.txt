@@ -1,0 +1,11 @@
+Implemented and verified `Seven.ReadUI.render`. All 28 exact-output checks passed. The renderer returns log text without the banner or extracted payload; `Seven.ReadUI.diagnostics` returns error text separately.
+
+Only local dependency: `src/Seven/Types.lean`, already in `LOJITA_DEPS`.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Seven/ReadUI.lean
+WITNESS=Seven.ReadUI.render
+LOJITA_RESULT_END

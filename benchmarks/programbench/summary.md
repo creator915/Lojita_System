@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **77**
+- Completed records: **78**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -81,3 +81,4 @@
 | `alexpovel__srgn.89f943b` | T2 | DONE | 97.6% (2028/2076) | 3751s / 82s |  |
 | `lua__lua.c6b4848` | T3 | DONE | 96.6% (1338/1384) | 4170s / 851s |  |
 | `burntsushi__ripgrep.3b7fd44` | T2 | DONE | 99.1% (2516/2538) | 4239s / 72s |  |
+| `ip7z__7zip.839151e` | T4 | DONE | 87.3% (948/1085) | 4193s / 242s |  |
