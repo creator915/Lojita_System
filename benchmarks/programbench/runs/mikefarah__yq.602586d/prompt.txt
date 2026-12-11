@@ -1,0 +1,101 @@
+# ProgramBench Cleanroom Task: `mikefarah__yq.602586d`
+
+Build a complete, from-scratch cleanroom implementation of `mikefarah__yq.602586d` in **pure Lean 4 `Ownership` / `LojitaCtx.Posix.PolyOp`** (`PosixMachine CoreCaps _ UInt32`), verified via `lojita_verify_mod` and compiled into a standalone static Linux ELF via `lojita_seal_deliverable` (staged at `.node/testbed/executable` with its `.seal`).
+
+## Cleanroom Reference Material (Read-Only)
+- `spec/docs/README.md`
+- `spec/docs/LICENSE`
+- **Execute-only black-box oracle (`lojita_probe_ref_oracle`) & Cleanroom Testbed (`lojita_test_sealed_exe`)**: Both run inside the task's exact isolated cleanroom container (`--network=none`, `--read-only`, `--cap-drop=ALL`, zero shell) with all task shared libraries, external runtimes (`go`/`git`/`python3`/`i3`/etc.), and container `$PATH`. Both support UTF-8/Base64 binary stdin & stdout (with SHA-256), rich FS fixtures (`inputFiles` with `kind`, `modeOctal`, `symlinkTarget`, `mtimeSec`), safe `env` overrides, interactive PTY/TUI scripting (`pty`, `ptyRows`/`ptyCols`, `ptyScript`), declarative `gitOps`, loopback-only `mockHttpRoutes`/`loopbackProbes`, and concurrent `timedFsEvents`. Probe liberally to match exact behavior.
+
+## Reference CLI `--help` Snapshot (from black-box oracle)
+```text
+yq is a portable command-line data file processor (https://github.com/mikefarah/yq/) 
+See https://mikefarah.gitbook.io/yq/ for detailed documentation and examples.
+
+Usage:
+  yq [flags]
+  yq [command]
+
+Examples:
+
+# yq tries to auto-detect the file format based off the extension, and defaults to YAML if it's unknown (or piping through STDIN)
+# Use the '-p/--input-format' flag to specify a format type.
+cat file.xml | yq -p xml
+
+# read the "stuff" node from "myfile.yml"
+yq '.stuff' < myfile.yml
+
+# update myfile.yml in place
+yq -i '.stuff = "foo"' myfile.yml
+
+# print contents of sample.json as idiomatic YAML
+yq -P -oy sample.json
+
+
+Available Commands:
+  completion  Generate the autocompletion script for the specified shell
+  eval        (default) Apply the expression to each document in each yaml file in sequence
+  eval-all    Loads _all_ yaml documents of _all_ yaml files and runs expression once
+  help        Help about any command
+
+Flags:
+  -C, --colors                            force print with colors
+      --csv-auto-parse                    parse CSV YAML/JSON values (default true)
+      --csv-separator char                CSV Separator character (default ,)
+      --debug-node-info                   debug node info
+  -e, --exit-status                       set exit status if there are no matches or null or false is returned
+      --expression string                 forcibly set the expression argument. Useful when yq argument detection thinks your expression is a file.
+      --from-file string                  Load expression from specified file.
+  -f, --front-matter string               (extract|process) first input as yaml front-matter. Extract will pull out the yaml content, process will run the expression against the yaml content, leaving the remaining data intact
+      --header-preprocess                 Slurp any header comments and separators before processing expression. (default true)
+  -h, --help                              help for yq
+  -I, --indent int                        sets indent level for output (default 2)
+  -i, --inplace                           update the file in place of first file given.
+  -p, --input-format string               [auto|a|yaml|y|kyaml|ky|json|j|props|p|csv|c|tsv|t|xml|x|base64|uri|toml|hcl|h|lua|l|ini|i] parse format for input. (default "auto")
+      --lua-globals                       output keys as top-level global variables
+      --lua-prefix string                 prefix (default "return ")
+      --lua-suffix string                 suffix (default ";\n")
+      --lua-unquoted                      output unquoted string keys (e.g. {foo="bar"})
+  -M, --no-colors                         force print with no colors
+  -N, --no-doc                            Don't print document separators (---)
+  -0, --nul-output                        Use NUL char to separate values. If unwrap scalar is also set, fail if unwrapped scalar contains NUL char.
+  -n, --null-input                        Don't read input, simply evaluate the expression given. Useful for creating docs from scratch.
+  -o, --output-format string              [auto|a|yaml|y|kyaml|ky|json|j|props|p|csv|c|tsv|t|xml|x|base64|uri|toml|hcl|h|shell|s|lua|l|ini|i] output format type. (default "auto")
+  -P, --prettyPrint                       pretty print, shorthand for '... style = ""'
+      --properties-array-brackets         use [x] in array paths (e.g. for SpringBoot)
+      --properties-separator string       separator to use between keys and values (default " = ")
+      --security-disable-env-ops          Disable env related operations.
+      --security-disable-file-ops         Disable file related operations (e.g. load)
+      --security-enable-system-operator   Enable system operator to allow execution of external commands.
+      --shell-key-separator string        separator for shell variable key paths (default "_")
+  -s, --split-exp string                  print each result (or doc) into a file named (exp). [exp] argument must re
+```
+
+## Engineering & Architectural Requirements
+1. **100% Pure Lean 4 `Ownership` / Frozen POSIX IO** (zero `sorry`, zero `partial`, zero `unsafe`, zero `IO.*`, zero shell):
+   - Inspect `LojitaCtx/Posix/PolyOp.lean`, `LojitaCtx/Io/Buf.lean`, `LojitaCtx/Io/FsLib.lean`, and `Ownership/PosixFunctor.lean` via `lojita_read_file` as needed.
+   - **Important `lojita-kerneld` Lean 4 tip**: On nested/mutually recursive AST inductive types, attach `deriving Inhabited` and do NOT attach `deriving BEq` (Lean's auto-derived `BEq` on nested inductives emits `._unsafe_rec`, which `lojita-kerneld` rejects as `UNSAFE_VIOLATION`). Write explicit structural equality functions instead.
+   - Keep all deliverable modules under `src/` free of `Mathlib.*` so `lojita_seal_deliverable` links a slim (`~7-9 MB`) static Linux ELF quickly.
+   - Put all modules in a clean namespace under `src/<Pkg>/...` (for example `src/App/Types.lean`, ..., `src/App/Main.lean` exporting `def app := ... : PosixMachine CoreCaps _ UInt32`).
+   - **Do NOT create `src/Main.lean`**: the submission packager generates `src/Main.lean` wrapping your `<Pkg>.Main.app` automatically.
+
+2. **Parallel Fractal Decomposition & Milestone Checkpoints**:
+   - Once shared core types verify, use `lojita_node_spawn` + `lojita_node_wait` / `lojita_node_poll` to fan out independent modules concurrently across `nodes/<submod>` (`leaf_closed` or `leaf_workbench`).
+   - Push periodic progress milestones via `lojita_report_checkpoint` whenever a major module verifies or a differential test milestone passes.
+
+3. **Build Early, Seal, & Differentially Verify**:
+   - Build and seal `.node/testbed/executable` via `lojita_seal_deliverable(mainFile="src/<Pkg>/Main.lean", entry="<Pkg>.Main.app", outRel="executable", deps=[...])`.
+   - Run thorough differential tests comparing `lojita_test_sealed_exe` against `lojita_probe_ref_oracle` on normal, boundary, error, and flag-combination cases until stdout, stderr, and exit codes match faithfully.
+
+4. **Mandatory Final Output Receipt**:
+   - List every local `src/...` dependency module in topological order as `DEP=...`, and set `FILE=src/<Pkg>/Main.lean`:
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/<Pkg>/Main.lean
+WITNESS=
+DEP=src/<Pkg>/Types.lean
+LOJITA_RESULT_END
+```

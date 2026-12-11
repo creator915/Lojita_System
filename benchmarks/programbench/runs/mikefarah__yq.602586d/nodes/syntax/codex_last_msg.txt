@@ -1,0 +1,11 @@
+Updated and kernel-verified `Yq.Syntax.parse` and `Yq.Syntax.parseWith`. All supplied parser diagnostics matched exactly. Tests also confirmed that disabling interpolation preserves literal `\(...)` text and that unknown operator names remain valid as fields, variables, and environment keys. Reported the verified module to the parent.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Yq/Syntax.lean
+WITNESS=Yq.Syntax.parse
+LOJITA_RESULT_END
+```

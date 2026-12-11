@@ -1,0 +1,13 @@
+Updated and kernel-verified `src/Yq/Eval.lean`. It exports `runWith` and `expandAliases` and preserves the existing `run` API. Alias traversal leaves `.` unchanged; `explode(selector)` expands only selected nodes, with cycle detection and a shared expansion budget.
+
+All 65 closed evaluator checks passed, including the two-file reductions and bindings, root comma deduplication, index diagnostics, and collection styles.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Yq/Eval.lean
+WITNESS=Yq.Eval.runWith
+LOJITA_RESULT_END
+```

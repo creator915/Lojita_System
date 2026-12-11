@@ -1,0 +1,13 @@
+Implemented `Yq.TextFmt.parse` and `Yq.TextFmt.render` in `src/Yq/TextFmt.lean`. CSV, TSV, properties, INI, and TOML support parsing and rendering. Shell renders assignments; shell input returns an unsupported-format error.
+
+The module verified against the supplied `Yq.Types`, and `TextFmtChecks.allChecks` evaluated to `true`, including the exact CSV map-error check.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Yq/TextFmt.lean
+WITNESS=Yq.TextFmt.parse
+LOJITA_RESULT_END
+```

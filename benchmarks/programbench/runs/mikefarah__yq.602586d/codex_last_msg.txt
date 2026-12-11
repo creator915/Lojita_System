@@ -1,0 +1,31 @@
+Built and verified `Yq.Main.app` in pure Lean 4, and staged the static ELF and its seal at `.node/testbed/executable` and `.node/testbed/executable.seal`.
+
+The final build matched the reference on all **272 differential checks**, including format conversions, multi-document queries, in-place edits, split-file output, and terminal behavior. This is not full upstream parity: external command execution is disabled, and the Lua reader supports data literals rather than arbitrary Lua programs.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Yq/Main.lean
+WITNESS=Yq.Main.app
+DEP=src/Yq/Types.lean
+DEP=src/Yq/Display.lean
+DEP=src/Yq/Expr.lean
+DEP=src/Yq/Yaml.lean
+DEP=src/Yq/Binary64.lean
+DEP=src/Yq/Json.lean
+DEP=src/Yq/TextFmt.lean
+DEP=src/Yq/OtherFmt.lean
+DEP=src/Yq/Shell.lean
+DEP=src/Yq/Codec.lean
+DEP=src/Yq/Driver.lean
+DEP=src/Yq/Syntax.lean
+DEP=src/Yq/Eval.lean
+DEP=src/Yq/Builtins.lean
+DEP=src/Yq/Context.lean
+DEP=src/Yq/Help.lean
+DEP=src/Yq/Cli.lean
+DEP=src/Yq/Pipeline.lean
+DEP=src/Yq/Completion.lean
+DEP=src/Yq/Launch.lean
+LOJITA_RESULT_END

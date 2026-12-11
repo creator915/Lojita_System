@@ -1,0 +1,13 @@
+`src/Yq/OtherFmt.lean` is verified and ready to recopy. The Lua decoder parses literal tables, scalar returns, and global bindings without executing Lua. XML now handles empty elements, mixed-content runs, comments, and out-of-node text as shown in the transcripts.
+
+All 17 supplied cases passed decoder-level checks. Parse errors leave the `bad file` wrapper to the parent, and `render` adds no final newline. The module is 1,092 lines; a numbered copy needs both ranges `1–800` and `801–1092`.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Yq/OtherFmt.lean
+WITNESS=Yq.OtherFmt.parse
+LOJITA_RESULT_END
+```

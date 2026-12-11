@@ -1,0 +1,13 @@
+Updated and verified `src/Yq/Yaml.lean`. All 20 supplied oracle cases match in module-level tests, including exact diagnostics, header-relative coordinates, indentation, and comment text. The Types mirror was unchanged.
+
+`parseStream` returns completed documents in order plus the first error, if any. `parse` retains its all-or-error behavior. Prefix-preservation and prior regression checks passed.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Yq/Yaml.lean
+WITNESS=Yq.Yaml.parseStream
+LOJITA_RESULT_END
+```

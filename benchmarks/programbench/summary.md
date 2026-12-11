@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **84**
+- Completed records: **85**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -88,3 +88,4 @@
 | `facebook__zstd.1168da0` | T3 | DONE | 92.1% (2183/2369) | 3175s / 695s |  |
 | `stranger6667__jsonschema.d52e881` | T3 | DONE | 63.0% (1895/3006) | 3801s / 55s |  |
 | `tukaani-project__xz.1007bf0` | T3 | FAILED | 0.0% (0/0) | 2797s / 1651s | EVAL_NO_JSON_RC_124 |
+| `mikefarah__yq.602586d` | T3 | DONE | 85.3% (1747/2046) | 4280s / 224s |  |

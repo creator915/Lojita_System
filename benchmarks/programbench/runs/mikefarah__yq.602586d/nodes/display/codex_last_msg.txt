@@ -1,0 +1,9 @@
+Implemented `Yq.Display.colorize` and `Yq.Display.debugNode` in `src/Yq/Display.lean`. Verification passed, and all 15 supplied oracle outputs matched byte-for-byte, including ANSI resets and final newlines. Additional edge cases and 36 spelling-preservation checks also passed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Yq/Display.lean
+WITNESS=Yq.Display.colorize
+LOJITA_RESULT_END

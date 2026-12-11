@@ -1,0 +1,13 @@
+Updated and verified `src/Yq/Builtins.lean` without changing the API. The supplied Builtins cases now match, including `0.1 + 0.2`, division by zero, mixed string addition, map sorting by value, and exact error messages.
+
+Added Unix time conversion, Go-layout date formatting, and timestamp arithmetic. `tostring` and `to_string` now fall through to Context; `with_entries` was left unchanged.
+
+Both the transcript checks and the regression suite passed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Yq/Builtins.lean
+WITNESS=Yq.Builtins.hooks
+LOJITA_RESULT_END

@@ -82,3 +82,4 @@
 {"iid":"facebook__zstd.1168da0","tier":3,"status":"DONE","score_pct":"92.1","passed":2183,"total":2369,"solve_sec":3175,"eval_sec":695,"error_code":"","note":"main=Ztool.Main mods=34"}
 {"iid":"stranger6667__jsonschema.d52e881","tier":3,"status":"DONE","score_pct":"63.0","passed":1895,"total":3006,"solve_sec":3801,"eval_sec":55,"error_code":"","note":"main=JsV.Main mods=19"}
 {"iid":"tukaani-project__xz.1007bf0","tier":3,"status":"FAILED","score_pct":"0.0","passed":0,"total":0,"solve_sec":2797,"eval_sec":1651,"error_code":"EVAL_NO_JSON_RC_124","note":"main=Xz.Main mods=13"}
+{"iid":"mikefarah__yq.602586d","tier":3,"status":"DONE","score_pct":"85.3","passed":1747,"total":2046,"solve_sec":4280,"eval_sec":224,"error_code":"","note":"main=Yq.Main mods=21"}
