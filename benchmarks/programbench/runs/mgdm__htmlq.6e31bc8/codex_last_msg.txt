@@ -1,0 +1,29 @@
+Implemented `htmlq` in pure Lean 4, verified `Htmlq.Main.app`, and sealed the static ELF at `.node/testbed/executable`.
+
+All **694 differential cases** matched the reference, including exit codes, output, and file effects. Known limits are full Unicode hostname validation and native stack frames under `RUST_BACKTRACE=full`.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Htmlq/Main.lean
+WITNESS=
+DEP=src/Htmlq/Types.lean
+DEP=src/Htmlq/Entities.lean
+DEP=src/Htmlq/Tokenizer.lean
+DEP=src/Htmlq/TreeBuilder.lean
+DEP=src/Htmlq/Formatting.lean
+DEP=src/Htmlq/Body.lean
+DEP=src/Htmlq/Context.lean
+DEP=src/Htmlq/Parser.lean
+DEP=src/Htmlq/CssLex.lean
+DEP=src/Htmlq/CssParse.lean
+DEP=src/Htmlq/Css.lean
+DEP=src/Htmlq/Cli.lean
+DEP=src/Htmlq/Url.lean
+DEP=src/Htmlq/Render.lean
+DEP=src/Htmlq/Runtime.lean
+DEP=src/Htmlq/Traverse.lean
+LOJITA_RESULT_END
+```

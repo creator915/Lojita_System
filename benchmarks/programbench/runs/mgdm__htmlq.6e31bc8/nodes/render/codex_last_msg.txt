@@ -1,0 +1,9 @@
+Implemented and kernel-verified `Htmlq.Render.html` and `Htmlq.Render.text` in `src/Htmlq/Render.lean`. Both leave the final record newline to the caller. All 18 supplied output traces matched byte-for-byte on DOM fixtures.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Htmlq/Render.lean
+WITNESS=Htmlq.Render.html
+LOJITA_RESULT_END

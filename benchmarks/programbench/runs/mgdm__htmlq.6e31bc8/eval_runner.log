@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 12 files:   0%|          | 0/12 [00:00<?, ?it/s][AFetching 12 files: 100%|██████████| 12/12 [00:00<00:00, 2777.07it/s]
+Evaluating: 100%|█████████████████████████████████████████████████████| 1/1 [00:49<00:00, 49.48s/it]                                                                                                    
+           Evaluation Summary            
+ Instance             Score  Comment     
+ mgdm__htmlq.6e31bc8     97  1455 tests  
+ Average                 97  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

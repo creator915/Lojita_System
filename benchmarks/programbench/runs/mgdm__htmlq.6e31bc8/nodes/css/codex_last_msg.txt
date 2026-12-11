@@ -1,0 +1,16 @@
+Implemented and kernel-verified `Htmlq.Css.query`. All supplied selector traces passed in closed Lean tests. The compiled API also passed tests for detached subtrees and reuse after attribute updates:
+
+```lean
+Htmlq.Css.parseSelectors? : String → Option Htmlq.Css.Selectors
+Htmlq.Css.matches : Htmlq.Types.Doc → Htmlq.Css.Selectors → Nat → Bool
+```
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Htmlq/Css.lean
+WITNESS=Htmlq.Css.query
+DEP=src/Htmlq/CssLex.lean
+DEP=src/Htmlq/CssParse.lean
+LOJITA_RESULT_END

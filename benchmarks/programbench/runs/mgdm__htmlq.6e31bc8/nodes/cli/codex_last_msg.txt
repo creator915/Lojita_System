@@ -1,0 +1,11 @@
+Implemented and verified `Htmlq.Cli.parse`. All 27 parser checks passed, including the supplied diagnostics and the one-expression-per-`-r` behavior.
+
+Use `cfg.attribute` to read the attribute. Record literals use `attr` because the verifier reserves `attribute`.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Htmlq/Cli.lean
+WITNESS=Htmlq.Cli.parse
+LOJITA_RESULT_END

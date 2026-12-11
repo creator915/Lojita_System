@@ -1,0 +1,23 @@
+Verified `src/Htmlq/Url.lean`. The regression checks passed with no failures.
+
+```lean
+Htmlq.Url.effectiveBase? (d : Htmlq.Types.Doc) (detectBase : Bool)
+    (explicit : Option String) : Option Htmlq.Url.Base
+
+Htmlq.Url.attribute? (base : Option Htmlq.Url.Base)
+    (n : Htmlq.Types.Node) (key : String) : Option String
+```
+
+Detection tries only the first `<base>` element, then falls back to the explicit base. Only `href` on `a`, `link`, and `area` is resolved. A failed join returns the normalized base unchanged. Neither function emits warnings or modifies the document.
+
+Unicode host handling supports Punycode but not full [IDNA processing](https://url.spec.whatwg.org/#idna).
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Htmlq/Url.lean
+WITNESS=Htmlq.Url.attributeRecord
+LOJITA_RESULT_END
+```

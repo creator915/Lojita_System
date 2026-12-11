@@ -1,0 +1,21 @@
+Implemented and kernel-verified `Htmlq.Parser.parse (html : String) : Htmlq.Types.Doc`, with document root ID `0`. It handles implied elements, optional end tags, raw text, malformed tables and formatting, SVG/MathML integration, and the full [WHATWG named character-reference table](https://html.spec.whatwg.org/entities.json).
+
+All modules verified. `src/Htmlq/ParserProbes.lean` passed 20 targeted checks, tree-integrity checks on 192 malformed inputs, and a 1,500-level nesting probe. These checks are not a full HTML5 conformance suite.
+
+For integration, use the supplied `src/Htmlq/Types.lean` first, then the dependencies below in order. The probes are test-only.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Htmlq/Parser.lean
+WITNESS=Htmlq.Parser.parse
+DEP=src/Htmlq/Entities.lean
+DEP=src/Htmlq/Tokenizer.lean
+DEP=src/Htmlq/TreeBuilder.lean
+DEP=src/Htmlq/Formatting.lean
+DEP=src/Htmlq/Body.lean
+DEP=src/Htmlq/Context.lean
+LOJITA_RESULT_END
+```
