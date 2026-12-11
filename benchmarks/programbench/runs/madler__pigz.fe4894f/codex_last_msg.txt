@@ -1,0 +1,31 @@
+Verified `Pig.Main.app` and sealed the standalone static ELF at `.node/testbed/executable`.
+
+SHA-256: `1cc3667c6a70217bfa1223751259acd0f0cb7c95a371a43f17d3695f88ed60aa`
+
+Differential tests matched the reference on gzip, zlib, ZIP, and `.Z` decoding; parallel and independent compression; level-11 block splitting; file restoration; and corrupt-stream diagnostics.
+
+One known compatibility difference remains: `-11 -I0` performs one optimization pass and preserves the input data rather than emitting the reference’s empty DEFLATE payload.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Pig/Main.lean
+WITNESS=
+DEP=src/Pig/Types.lean
+DEP=src/Pig/Platform.lean
+DEP=src/Pig/Zone.lean
+DEP=src/Pig/Pipe.lean
+DEP=src/Pig/Files.lean
+DEP=src/Pig/Cli.lean
+DEP=src/Pig/Match.lean
+DEP=src/Pig/Stored.lean
+DEP=src/Pig/Trees.lean
+DEP=src/Pig/Zopf.lean
+DEP=src/Pig/Encoder.lean
+DEP=src/Pig/Wrap.lean
+DEP=src/Pig/Inflate.lean
+DEP=src/Pig/Reader.lean
+LOJITA_RESULT_END
+```

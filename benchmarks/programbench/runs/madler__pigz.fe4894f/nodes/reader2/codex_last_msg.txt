@@ -1,0 +1,13 @@
+Implemented and verified `Pig.Reader.read` in `src/Pig/Reader.lean`, covering multi-member gzip, zlib, ZIP/ZIP64, and Unix `.Z`. All 132 reader regression cases matched the reference using a fixture inflater.
+
+For date-sensitive listings, `Pig.Reader.readAt` accepts the current epoch time separately from the file timestamp.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.reader
+DEP=src/Pig/Types.lean
+DEP=src/Pig/Reader.lean
+LOJITA_RESULT_END

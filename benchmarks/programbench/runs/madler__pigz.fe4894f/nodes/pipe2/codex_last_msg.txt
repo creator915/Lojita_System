@@ -1,0 +1,12 @@
+Implemented and verified `Pig.Pipe.init` and `Pig.Pipe.step` in `src/Pig/Pipe.lean`. Closed tests passed for empty and exact-boundary inputs, fragmented reads and writes, EINTR retries, and zero-byte write errors. The tests checked buffer bounds at every simulated step. Checkpoint reported.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Solution.compressor
+DEP=src/Pig/Types.lean
+DEP=src/Pig/Platform.lean
+DEP=src/Pig/Pipe.lean
+LOJITA_RESULT_END

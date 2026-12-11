@@ -1,0 +1,13 @@
+Implemented and verified `emit`, `emitStored`, and `align` in `src/Pig/Trees.lean`. All 14 focused bit tests passed, covering block selection, Huffman tie-breaking and overflow, copy extra bits, and stored-block splitting.
+
+Call `align` before extracting final bytes: `emit` leaves fixed and dynamic blocks unpadded.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Pig.Trees.emit
+DEP=src/Pig/Types.lean
+DEP=src/Pig/Trees.lean
+LOJITA_RESULT_END

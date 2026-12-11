@@ -1,0 +1,16 @@
+Implemented and verified `src/Pig/Inflate.lean` with no local dependencies.
+
+- `Pig.Inflate.inflate data start` decodes stored, fixed, and dynamic DEFLATE blocks, returns the first untouched byte offset, and preserves partial output on error.
+- `Pig.Inflate.unlzw data start` decodes UNIX compress `.Z` streams starting at the magic bytes.
+
+`Pig.InflateChecks.allPassed` evaluated to `true`. Final checkpoint reported.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Pig/Inflate.lean
+WITNESS=Pig.Inflate.inflate
+LOJITA_RESULT_END
+```

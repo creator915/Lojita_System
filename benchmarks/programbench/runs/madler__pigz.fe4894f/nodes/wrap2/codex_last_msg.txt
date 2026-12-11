@@ -1,0 +1,14 @@
+Implemented and verified `Pig.Wrap.encode`, `crc32`, and `adler32`. All 26 gzip, zlib, and ZIP framing tests matched the reference byte for byte. ZIP64 overflow boundaries were checked without allocating multi-gigabyte inputs.
+
+`encode` uses UTC for DOS timestamps. `encodeWithDosTime` supports callers that need another timezone.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Pig/Wrap.lean
+WITNESS=Pig.Wrap.encode
+DEP=src/Pig/Types.lean
+LOJITA_RESULT_END
+```

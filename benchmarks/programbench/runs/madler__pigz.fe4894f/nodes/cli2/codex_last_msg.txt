@@ -1,0 +1,12 @@
+Implemented and verified `Pig.Cli.parse`. Regression checks passed for environment precedence, clustered flags, numeric errors, suffix overrides, and operand handling. Help and license output matched the oracle byte-for-byte.
+
+Use `Pig.Cli.stopStderrBytes` when writing diagnostics to preserve the exact byte reported for an invalid non-ASCII short option.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Pig/Cli.lean
+WITNESS=Pig.Cli.parse
+DEP=src/Pig/Types.lean
+LOJITA_RESULT_END
