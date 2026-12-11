@@ -1,0 +1,9 @@
+Implemented and kernel-verified `Lz.Frame.encode` for modern and legacy frames. All six closed regression groups passed, covering the supplied block-size probes, raw fallback, checksums, content-size flags, and dictionary selection for linked and independent blocks.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Lz/Frame.lean
+WITNESS=Lz.Frame.encode
+LOJITA_RESULT_END

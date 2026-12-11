@@ -1,0 +1,22 @@
+Built and kernel-verified the pure Lean 4 implementation. The sealed static ELF is staged at `.node/testbed/executable`.
+
+In the final 47-case comparison, 46 cases matched the reference exactly. The remaining case returned the same decoded bytes and exit code; only the order of two stderr messages differed. The implementation buffers whole input files, and byte-identical compression is not guaranteed for every input.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Lz/Main.lean
+WITNESS=Lz.Main.app
+DEP=src/Lz/Types.lean
+DEP=src/Lz/Block.lean
+DEP=src/Lz/Frame.lean
+DEP=src/Lz/Decode.lean
+DEP=src/Lz/Args.lean
+DEP=src/Lz/Listing.lean
+DEP=src/Lz/Platform.lean
+DEP=src/Lz/Pool.lean
+DEP=src/Lz/Bench.lean
+DEP=src/Lz/Files.lean
+DEP=src/Lz/Driver.lean
+LOJITA_RESULT_END

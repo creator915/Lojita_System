@@ -1,0 +1,11 @@
+Refined and verified `Lz.Listing.run`. Summaries use physical file bytes; verbose sizes and ratios use the seek position, even past EOF. Listing now treats `-` as a literal filename and leaves all startup diagnostics to the parent.
+
+All supplied probes and prior regression tests passed, including the exact error messages and verbose offsets.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Lz/Listing.lean
+WITNESS=Lz.Listing.run
+LOJITA_RESULT_END

@@ -1,0 +1,13 @@
+Verified `Lz.Decode.decode`. All supplied decoder fixtures and all three closed regression suites passed. Each successful modern block has a checked proof that its output growth stays within the frame’s block-size limit.
+
+`bytes` retains published output on failure and in test mode. Emit `err` when decoding returns, before any success summary; omit the summary on failure. The supplied stdin probes need **no progress prefix**, even when `abc` precedes error 26. `displayLevel = 0` suppresses diagnostics without changing bytes or status.
+
+For skippable areas, pass the current input as the head of `cfg.inputs` so the decoder can distinguish a regular file from stdin.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Lz/Decode.lean
+WITNESS=Lz.Decode.decode
+LOJITA_RESULT_END

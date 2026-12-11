@@ -1,0 +1,15 @@
+`Lz.Args` and `Lz.ArgsChecks` both verified. Closed evaluation returned `failures = []`. The help text, `Lz.Args.parse` signature, and `Lz.Types` are unchanged.
+
+The parser now preserves literal `-` after `--`, uses `stdin`/`stdout` for stream selection, and discards the prior single input when entering multi mode. The flag, numeric suffix, and diagnostic-note changes are included.
+
+For `-p`, Driver should call `Lz.Args.parseWithTrailer argv` and emit the returned trailer to stderr after execution. Early `.done` results already include the prompt.
+
+Bare `--threads` exits 1. Its exact stderr wasn’t supplied; the current wording is `error: command must be followed by an argument \n`.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Lz/Args.lean
+WITNESS=Lz.Args.parse
+LOJITA_RESULT_END

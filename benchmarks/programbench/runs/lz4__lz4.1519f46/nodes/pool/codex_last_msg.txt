@@ -1,0 +1,13 @@
+Implemented and verified `src/Lz/Pool.lean`. It dispatches independent block groups to up to four copies of `/proc/self/exe`, preserves source order, and returns `none` for serial fallback without exposing partial output.
+
+Closed tests passed for multi-batch ordering, dictionary transfer, and cleanup after spawn, I/O, and worker failures. Binary integration remains for the parent.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Lz/Pool.lean
+WITNESS=Lz.Pool.encode
+LOJITA_RESULT_END
+```

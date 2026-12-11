@@ -1,0 +1,11 @@
+Level 2 now matches all 22 supplied reference blocks byte-for-byte. The module verified, and the existing golden, linked-block, and mixed-pattern checks passed.
+
+Splice only `private structure Mid` through `compressMid` from `src/Lz/Block.lean`. No other encoder section changed, and there are no new dependencies. The temporary fixture module was removed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Lz/Block.lean
+WITNESS=Lz.Block.compress
+LOJITA_RESULT_END

@@ -1,0 +1,11 @@
+Implemented and verified `Lz.Bench.runTimed` in `src/Lz/Bench.lean`. It reports the best measured monotonic-clock latency for encoding and decoding separately. `-i0` runs one pass per direction; positive durations use bounded batches over shared input blocks. Decoded bytes are checked against the originals before a rate is reported.
+
+Scripted clock tests passed for duration handling, signed level ranges, partial blocks, and corrupt decoder output.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Lz/Bench.lean
+WITNESS=Lz.Bench.runTimed
+LOJITA_RESULT_END
