@@ -1,0 +1,10 @@
+Implemented and verified `Q.Cli.parse : List String → Except Output Options` in `src/Q/Cli.lean`. Closed tests passed for the supplied diagnostics, option combinations, and SI byte parsing. Checkpoint reported.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Q/Cli.lean
+WITNESS=Q.Cli.parse
+DEP=src/Q/Core.lean
+LOJITA_RESULT_END

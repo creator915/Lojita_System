@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 3 files:   0%|          | 0/3 [00:00<?, ?it/s][AFetching 3 files: 100%|██████████| 3/3 [00:00<00:00, 2229.83it/s]
+Evaluating: 100%|████████████████████████████████████████████████████| 1/1 [11:07<00:00, 667.14s/it]                                                                                                    
+              Evaluation Summary              
+ Instance                  Score  Comment     
+ bellard__quickjs.d7ae12a     64  3034 tests  
+ Average                      64  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

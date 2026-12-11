@@ -1,0 +1,11 @@
+Implemented `Q.Json.run` in `src/Q/Json.lean` and verified it against the local dependency stubs. All four requested parser error cases passed. Full callback and stringify integration remains dependent on the parent’s `Q.Value` implementation.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Q/Json.lean
+WITNESS=Q.Json.run
+DEP=src/Q/Core.lean
+DEP=src/Q/Value.lean
+LOJITA_RESULT_END

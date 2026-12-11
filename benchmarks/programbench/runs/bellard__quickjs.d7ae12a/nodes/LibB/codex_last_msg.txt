@@ -1,0 +1,11 @@
+Implemented and verified `src/Q/Lib.lean` against the supplied stubs. The stdin replay and timer cancellation probes passed. Checkpoint reported. Process execution and unsupported filesystem operations remain limited.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Q/Lib.lean
+WITNESS=Q.Lib.libCall
+DEP=src/Q/Core.lean
+DEP=src/Q/Value.lean
+LOJITA_RESULT_END

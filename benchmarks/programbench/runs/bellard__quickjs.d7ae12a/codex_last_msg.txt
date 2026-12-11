@@ -1,0 +1,37 @@
+Implemented and verified a pure Lean 4 QuickJS-compatible interpreter. The static ELF is sealed at `.node/testbed/executable`.
+
+**Validation:** 236/236 sampled differential tests matched the reference, including CLI behavior, JavaScript execution, modules, filesystem operations, and interactive REPL cases.
+
+Full ECMAScript conformance remains unverified. Known limitations include process APIs, asynchronous scheduling, and exact memory tracing.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Q/Main.lean
+WITNESS=
+DEP=src/Q/Core.lean
+DEP=src/Q/Numbers.lean
+DEP=src/Q/Value.lean
+DEP=src/Q/Scope.lean
+DEP=src/Q/Regex.lean
+DEP=src/Q/Strings.lean
+DEP=src/Q/Arrays.lean
+DEP=src/Q/Typed.lean
+DEP=src/Q/Lib.lean
+DEP=src/Q/DateMath.lean
+DEP=src/Q/Ops.lean
+DEP=src/Q/Modern.lean
+DEP=src/Q/Access.lean
+DEP=src/Q/Json.lean
+DEP=src/Q/Objects.lean
+DEP=src/Q/Async.lean
+DEP=src/Q/Native.lean
+DEP=src/Q/Binding.lean
+DEP=src/Q/Lex.lean
+DEP=src/Q/Parse.lean
+DEP=src/Q/Engine.lean
+DEP=src/Q/Repl.lean
+DEP=src/Q/Cli.lean
+DEP=src/Q/Host.lean
+LOJITA_RESULT_END

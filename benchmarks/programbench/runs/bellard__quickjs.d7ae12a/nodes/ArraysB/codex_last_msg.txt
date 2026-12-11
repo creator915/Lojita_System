@@ -1,0 +1,11 @@
+Implemented and verified `src/Q/Arrays.lean` against the supplied stubs. Reported the verified module and collection `forEach` dispatch requirement to the parent.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Q/Arrays.lean
+WITNESS=Q.Arrays.run
+DEP=src/Q/Core.lean
+DEP=src/Q/Value.lean
+LOJITA_RESULT_END

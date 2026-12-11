@@ -1,0 +1,11 @@
+Implemented and verified `src/Q/Ops.lean` against the supplied stubs. URI round-trip, signed bitwise, and hexadecimal parsing probes passed. Checkpoint reported.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Q/Ops.lean
+WITNESS=Q.Ops.binary
+DEP=src/Q/Core.lean
+DEP=src/Q/Value.lean
+LOJITA_RESULT_END

@@ -1,0 +1,11 @@
+Implemented and verified `src/Q/Regex.lean` using the permitted `Std` fallback. Both requested functions are available. Closed evaluations passed for captures, backreferences, lookarounds, quantifiers, and global matching.
+
+Unicode properties and case folding are approximate; `v`-flag set algebra is not implemented.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Q/Regex.lean
+WITNESS=Q.Regex.matches
+LOJITA_RESULT_END

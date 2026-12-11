@@ -1,0 +1,9 @@
+Implemented all six number utilities in `src/Q/Numbers.lean`. Kernel verification passed, and differential round-trip tests found no mismatches. Used the permitted `Std` fallback because `Q.Core` was unavailable.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Q/Numbers.lean
+WITNESS=Q.Numbers.showNum
+LOJITA_RESULT_END

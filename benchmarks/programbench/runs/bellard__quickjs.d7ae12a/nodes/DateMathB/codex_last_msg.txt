@@ -1,0 +1,11 @@
+Implemented and verified `src/Q/DateMath.lean` against the supplied stubs. All six requested exports are present. Date boundary and timezone-offset tests passed. Checkpoint reported.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Q/DateMath.lean
+WITNESS=Q.DateMath.date
+DEP=src/Q/Core.lean
+DEP=src/Q/Value.lean
+LOJITA_RESULT_END

@@ -1,0 +1,11 @@
+Implemented `src/Q/Objects.lean` and verified it with `lojita_verify_mod` against the supplied stubs. Checkpoint reported. Runtime behavior with the parent’s `Q.Value` remains untested.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Q/Objects.lean
+WITNESS=Q.Objects.run
+DEP=src/Q/Core.lean
+DEP=src/Q/Value.lean
+LOJITA_RESULT_END

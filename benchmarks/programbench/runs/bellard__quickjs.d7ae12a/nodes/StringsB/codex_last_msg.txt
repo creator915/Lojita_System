@@ -1,0 +1,12 @@
+Implemented and verified `src/Q/Strings.lean` against the supplied interfaces. UTF-16 and replacement probes passed. Unicode normalization and capture indices remain approximate. Checkpoint reported.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Q/Strings.lean
+WITNESS=Q.Strings.run
+DEP=src/Q/Core.lean
+DEP=src/Q/Value.lean
+DEP=src/Q/Regex.lean
+LOJITA_RESULT_END

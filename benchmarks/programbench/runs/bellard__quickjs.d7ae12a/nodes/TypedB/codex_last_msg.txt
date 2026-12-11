@@ -1,0 +1,11 @@
+Implemented and verified `src/Q/Typed.lean` against the supplied stubs. Shared backing memory and overlapping writes passed a closed-evaluation test. Checkpoint reported.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Q/Typed.lean
+WITNESS=Q.Typed.make
+DEP=src/Q/Core.lean
+DEP=src/Q/Value.lean
+LOJITA_RESULT_END
