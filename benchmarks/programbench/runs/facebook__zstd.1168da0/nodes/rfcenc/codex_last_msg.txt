@@ -1,0 +1,14 @@
+Implemented and kernel-verified `Ztool.Encode.encode` from [RFC 8878](https://www.rfc-editor.org/rfc/rfc8878), without consulting third-party codec implementations.
+
+**All 77 supplied frames match byte-for-byte.** Additional round-trip checks passed for multi-block frames, raw and RLE blocks, and raw and formatted dictionaries. Outside the supplied vectors, different match choices can produce different compressed bytes.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Ztool/Encode.lean
+WITNESS=Ztool.Encode.encode
+DEP=src/Ztool/EncBits.lean
+LOJITA_RESULT_END
+```

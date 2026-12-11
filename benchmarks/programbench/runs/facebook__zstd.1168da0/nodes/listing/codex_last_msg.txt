@@ -1,0 +1,11 @@
+Implemented and kernel-verified `Ztool.Listing.run`. It lists frame metadata without decompressing payloads and leaves the banner to the parent.
+
+All 17 supplied cases matched the expected exit code, stdout, and stderr byte-for-byte with the parent banner excluded. Two additional dictionary/RLE and concatenated-frame tests also passed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Ztool/Listing.lean
+WITNESS=Ztool.Listing.run
+LOJITA_RESULT_END

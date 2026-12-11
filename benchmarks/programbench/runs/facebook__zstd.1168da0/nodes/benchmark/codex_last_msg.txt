@@ -1,0 +1,15 @@
+Implemented `Ztool.Bench.run` in `src/Ztool/Bench.lean`. It times the supplied codecs with the monotonic POSIX clock, checks round-trip integrity, and runs exactly one pass per timed direction for `-i0`.
+
+Kernel verification and closed trace tests passed. The prototype dependencies below are for verification only; the parent build should use its real `Ztool.Fs` and `Ztool.Display`.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Ztool/Bench.lean
+WITNESS=Ztool.Bench.run
+DEP=src/Prototype/Fs.lean
+DEP=src/Prototype/Display.lean
+LOJITA_RESULT_END
+```

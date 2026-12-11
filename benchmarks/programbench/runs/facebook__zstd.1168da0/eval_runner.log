@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 16 files:   0%|          | 0/16 [00:00<?, ?it/s][AFetching 16 files: 100%|██████████| 16/16 [00:00<00:00, 2423.40it/s]
+Evaluating: 100%|████████████████████████████████████████████████████| 1/1 [11:34<00:00, 694.19s/it]                                                                                                    
+             Evaluation Summary             
+ Instance                Score  Comment     
+ facebook__zstd.1168da0     92  2038 tests  
+ Average                    92  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

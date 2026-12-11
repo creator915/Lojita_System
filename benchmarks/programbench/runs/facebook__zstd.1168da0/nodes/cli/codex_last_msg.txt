@@ -1,0 +1,11 @@
+Implemented and kernel-verified `Ztool.Cli.parse`. All 52 focused checks and 1,728 grouped-option comparisons passed.
+
+Copy only `src/Ztool/Cli.lean`; retain the parent’s `Ztool.Help`. On successful parses, use `Ztool.Cli.processingPreamble o env` **instead of** printing the banner separately, so environment warnings precede it and level warnings follow it. `--long=4` parses successfully and leaves bounds checking to the codec.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Ztool/Cli.lean
+WITNESS=Ztool.Cli.parse
+LOJITA_RESULT_END

@@ -1,0 +1,19 @@
+Implemented `Ztool.Lzma.encode` and `Ztool.Lzma.decode` in pure Lean, with no external codec or process calls. All five production modules verified against the supplied `Ztool.Types` interface, and their paths were reported to the parent.
+
+Preset 3 reproduced all 1,022 compressed payload bytes for a 1,921-byte [CPython test fixture](https://github.com/python/cpython/blob/3.13/Lib/test/test_lzma.py). Decoding tests passed for LZMA-Alone, multi-block and concatenated XZ streams, and all four LZMA2 reset modes. Corruption tests also passed.
+
+Byte identity is not guaranteed for every input or preset. The RISC-V BCJ prefilter is unsupported.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Ztool/Lzma.lean
+WITNESS=Ztool.Lzma.encode
+DEP=src/Ztool/LzRange.lean
+DEP=src/Ztool/LzPayload.lean
+DEP=src/Ztool/LzCheck.lean
+DEP=src/Ztool/LzFilters.lean
+LOJITA_RESULT_END
+```

@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **81**
+- Completed records: **82**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -85,3 +85,4 @@
 | `arq5x__bedtools2.dd57059` | T4 | DONE | 91.7% (1003/1093) | 4406s / 100s |  |
 | `oppiliappan__statix.e9df54c` | T3 | DONE | 99.1% (964/972) | 2071s / 37s |  |
 | `mibk__dupl.1bf052b` | T3 | DONE | 99.5% (448/450) | 2431s / 33s |  |
+| `facebook__zstd.1168da0` | T3 | DONE | 92.1% (2183/2369) | 3175s / 695s |  |

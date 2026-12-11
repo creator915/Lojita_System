@@ -1,0 +1,13 @@
+Implemented and kernel-verified `Ztool.Gzip.encode` and `Ztool.Gzip.decode` in `src/Ztool/Gzip.lean`. The codec handles stored, fixed, and dynamic DEFLATE blocks, concatenated gzip members, optional headers, CRC32, and size validation without external runtime dependencies.
+
+Encoding matched fixed reference streams and the [Gettysburg dynamic DEFLATE payload](https://github.com/golang/go/blob/master/src/compress/gzip/gunzip_test.go) byte-for-byte at level 6. Tests also covered maximum-distance copies, truncated streams, and corrupt checksums.
+
+The exact verified source is available in checkpoint parts 1–8.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Ztool/Gzip.lean
+WITNESS=Ztool.Gzip.encode
+LOJITA_RESULT_END

@@ -1,0 +1,15 @@
+Implemented and kernel-verified `Ztool.Train.run`. It supports default, fastCover, COVER, and legacy training, per-file `--split` segmentation, explicit dictionary IDs, size limits, and verbosity-sensitive diagnostics.
+
+All five CLI regressions passed. An independent reader validated the entropy tables, repeat offsets, and size bounds of five generated dictionaries against [RFC 8878](https://www.rfc-editor.org/rfc/rfc8878.html#section-5). An external libzstd round trip was not run.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Ztool/Train.lean
+WITNESS=Ztool.Train.run
+DEP=src/Ztool/TrainCorpus.lean
+DEP=src/Ztool/TrainCover.lean
+DEP=src/Ztool/TrainEntropy.lean
+DEP=src/Ztool/TrainBuilder.lean
+LOJITA_RESULT_END

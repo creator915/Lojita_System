@@ -1,0 +1,17 @@
+Implemented `Ztool.HuffEnc.sectionBytes` in `src/Ztool/HuffEnc.lean`. It emits complete one- or four-stream literal sections with canonical codes bounded to 11 bits, choosing the shorter valid direct or FSE weight description under [RFC 8878](https://www.rfc-editor.org/rfc/rfc8878).
+
+The kernel verified that every successful section is smaller than its input. Independent pure readback passed all 180 FSE cases and section tests through the 128 KiB block limit. A generated 16,384-byte printable-ASCII sample compressed to 13,611 bytes.
+
+**Integration vector:** 32 alternating bytes `00 01` produce section `02 c2 01 80 10 55 55 55 55 01`. When inserting a section, ensure no later treeless block still depends on the Huffman tree it replaces.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Solution.lean
+WITNESS=Solution.witness
+DEP=src/Ztool/HuffBits.lean
+DEP=src/Ztool/HuffTree.lean
+DEP=src/Ztool/HuffFse.lean
+DEP=src/Ztool/HuffEnc.lean
+LOJITA_RESULT_END
