@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **57**
+- Completed records: **58**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -61,3 +61,4 @@
 | `ajeetdsouza__zoxide.67ca1bc` | T2 | DONE | 97.7% (564/577) | 2008s / 39s |  |
 | `burntsushi__xsv.f430466` | T2 | DONE | 99.9% (1316/1317) | 2747s / 41s |  |
 | `ismaelgv__rnr.fc0733b` | T2 | DONE | 100.0% (740/740) | 2857s / 33s |  |
+| `blake3-team__blake3.15e83a5` | T3 | DONE | 99.2% (682/687) | 2037s / 29s |  |

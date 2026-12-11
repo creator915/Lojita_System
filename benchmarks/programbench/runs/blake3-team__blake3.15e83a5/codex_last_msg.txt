@@ -1,0 +1,23 @@
+Implemented and kernel-verified `B3sum.Main.app`. The static ELF and its seal are staged at `.node/testbed/executable` and `.node/testbed/executable.seal`.
+
+All 173 final differential tests matched the reference on stdout, stderr, and exit status. Separate simulations passed for interrupted reads, short writes, descriptor cleanup, and fragmented parallel hashing.
+
+Two implementation differences: file input uses bounded reads rather than memory mapping, and when a checksum manifest on stdin names stdin itself, this build reads the remaining bytes rather than reproducing the reference timeout.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/B3sum/Main.lean
+WITNESS=
+DEP=src/B3sum/Types.lean
+DEP=src/B3sum/Platform.lean
+DEP=src/B3sum/Parallel.lean
+DEP=src/B3sum/Digest.lean
+DEP=src/B3sum/CheckLine.lean
+DEP=src/B3sum/Driver.lean
+DEP=src/B3sum/Cli.lean
+DEP=src/B3sum/Render.lean
+LOJITA_RESULT_END
+```

@@ -1,0 +1,9 @@
+Implemented and verified `B3sum.Render.stdout` and `B3sum.Render.stderr`. Closed evaluation matched all supplied help, width, and ANSI error transcripts, and confirmed that ordinary runtime messages pass through unchanged. Checkpoint reported.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/B3sum/Render.lean
+WITNESS=B3sum.Render.stdout
+LOJITA_RESULT_END

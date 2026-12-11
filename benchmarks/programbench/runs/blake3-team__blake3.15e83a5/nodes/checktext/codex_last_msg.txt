@@ -1,0 +1,9 @@
+Implemented and kernel-verified `B3sum.CheckLine.parse`. All 103 pure regression cases passed, including UTF-8 errors, delimiter precedence, and escaped path display. The parent was notified.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/B3sum/CheckLine.lean
+WITNESS=B3sum.CheckLine.parse
+LOJITA_RESULT_END

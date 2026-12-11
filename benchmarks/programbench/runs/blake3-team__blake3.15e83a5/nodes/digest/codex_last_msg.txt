@@ -1,0 +1,11 @@
+Implemented and kernel-verified the pure BLAKE3 core in `src/B3sum/Digest.lean`. It has no local dependencies or I/O and supports unkeyed, 32-byte keyed, and derive-key hashing, incremental updates, and seekable XOF output.
+
+`B3sum.DigestChecks.allPassed` evaluated to `true` for empty input, `abc`, [published BLAKE3 vectors](https://github.com/BLAKE3-team/BLAKE3/blob/master/test_vectors/test_vectors.json), all 1,026 two-piece splits of a 1,025-byte input, and 64-bit seek checks. The kernel also proved that `xof` returns exactly the requested length for every offset. The test module is optional; checkpoints were sent.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/B3sum/Digest.lean
+WITNESS=B3sum.Digest.xof_length
+LOJITA_RESULT_END

@@ -1,0 +1,108 @@
+# ProgramBench Cleanroom Task: `blake3-team__blake3.15e83a5`
+
+Build a complete, from-scratch cleanroom implementation of `blake3-team__blake3.15e83a5` in **pure Lean 4 `Ownership` / `LojitaCtx.Posix.PolyOp`** (`PosixMachine CoreCaps _ UInt32`), verified via `lojita_verify_mod` and compiled into a standalone static Linux ELF via `lojita_seal_deliverable` (staged at `.node/testbed/executable` with its `.seal`).
+
+## Cleanroom Reference Material (Read-Only)
+- `spec/docs/README.md`
+- `spec/docs/b3sum/`
+- `spec/docs/LICENSE_CC0`
+- `spec/docs/LICENSE_A2`
+- `spec/docs/media/`
+- `spec/docs/LICENSE_A2LLVM`
+- **Execute-only black-box oracle (`lojita_probe_ref_oracle`) & Cleanroom Testbed (`lojita_test_sealed_exe`)**: Both run inside the task's exact isolated cleanroom container (`--network=none`, `--read-only`, `--cap-drop=ALL`, zero shell) with all task shared libraries, external runtimes (`go`/`git`/`python3`/`i3`/etc.), and container `$PATH`. Both support UTF-8/Base64 binary stdin & stdout (with SHA-256), rich FS fixtures (`inputFiles` with `kind`, `modeOctal`, `symlinkTarget`, `mtimeSec`), safe `env` overrides, interactive PTY/TUI scripting (`pty`, `ptyRows`/`ptyCols`, `ptyScript`), declarative `gitOps`, loopback-only `mockHttpRoutes`/`loopbackProbes`, and concurrent `timedFsEvents`. Probe liberally to match exact behavior.
+
+## Reference CLI `--help` Snapshot (from black-box oracle)
+```text
+Usage: executable [OPTIONS] [FILE]...
+
+Arguments:
+  [FILE]...
+          Files to hash, or checkfiles to check
+          
+          When no file is given, or when - is given, read standard input.
+
+Options:
+      --keyed
+          Use the keyed mode, reading the 32-byte key from stdin
+
+      --derive-key <CONTEXT>
+          Use the key derivation mode, with the given context string
+          
+          Cannot be used with --keyed.
+
+  -l, --length <LEN>
+          The number of output bytes, before hex encoding
+          
+          [default: 32]
+
+      --seek <SEEK>
+          The starting output byte offset, before hex encoding
+          
+          [default: 0]
+
+      --num-threads <NUM>
+          The maximum number of threads to use
+          
+          By default, this is the number of logical cores. If this flag is omitted, or if its value
+          is 0, RAYON_NUM_THREADS is also respected.
+
+      --no-mmap
+          Disable memory mapping
+          
+          Currently this also disables multithreading.
+
+      --no-names
+          Omit filenames in the output
+
+      --raw
+          Write raw output bytes to stdout, rather than hex
+          
+          --no-names is implied. In this case, only a single input is allowed.
+
+      --tag
+          Output BSD-style checksums: BLAKE3 ([FILE]) = [HASH]
+
+  -c, --check
+          Read BLAKE3 sums from the [FILE]s and check them
+
+      --quiet
+          Skip printing OK for each checked file
+          
+          Must be used with --check.
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+  -V, --version
+          Print version
+
+```
+
+## Engineering & Architectural Requirements
+1. **100% Pure Lean 4 `Ownership` / Frozen POSIX IO** (zero `sorry`, zero `partial`, zero `unsafe`, zero `IO.*`, zero shell):
+   - Inspect `LojitaCtx/Posix/PolyOp.lean`, `LojitaCtx/Io/Buf.lean`, `LojitaCtx/Io/FsLib.lean`, and `Ownership/PosixFunctor.lean` via `lojita_read_file` as needed.
+   - **Important `lojita-kerneld` Lean 4 tip**: On nested/mutually recursive AST inductive types, attach `deriving Inhabited` and do NOT attach `deriving BEq` (Lean's auto-derived `BEq` on nested inductives emits `._unsafe_rec`, which `lojita-kerneld` rejects as `UNSAFE_VIOLATION`). Write explicit structural equality functions instead.
+   - Keep all deliverable modules under `src/` free of `Mathlib.*` so `lojita_seal_deliverable` links a slim (`~7-9 MB`) static Linux ELF quickly.
+   - Put all modules in a clean namespace under `src/<Pkg>/...` (for example `src/App/Types.lean`, ..., `src/App/Main.lean` exporting `def app := ... : PosixMachine CoreCaps _ UInt32`).
+   - **Do NOT create `src/Main.lean`**: the submission packager generates `src/Main.lean` wrapping your `<Pkg>.Main.app` automatically.
+
+2. **Parallel Fractal Decomposition & Milestone Checkpoints**:
+   - Once shared core types verify, use `lojita_node_spawn` + `lojita_node_wait` / `lojita_node_poll` to fan out independent modules concurrently across `nodes/<submod>` (`leaf_closed` or `leaf_workbench`).
+   - Push periodic progress milestones via `lojita_report_checkpoint` whenever a major module verifies or a differential test milestone passes.
+
+3. **Build Early, Seal, & Differentially Verify**:
+   - Build and seal `.node/testbed/executable` via `lojita_seal_deliverable(mainFile="src/<Pkg>/Main.lean", entry="<Pkg>.Main.app", outRel="executable", deps=[...])`.
+   - Run thorough differential tests comparing `lojita_test_sealed_exe` against `lojita_probe_ref_oracle` on normal, boundary, error, and flag-combination cases until stdout, stderr, and exit codes match faithfully.
+
+4. **Mandatory Final Output Receipt**:
+   - List every local `src/...` dependency module in topological order as `DEP=...`, and set `FILE=src/<Pkg>/Main.lean`:
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/<Pkg>/Main.lean
+WITNESS=
+DEP=src/<Pkg>/Types.lean
+LOJITA_RESULT_END
+```

@@ -1,0 +1,9 @@
+Implemented and kernel-verified `B3sum.Cli.parse` in `src/B3sum/Cli.lean`. All 54 supplied transcript cases passed at the parser level, plus 22 additional boundary tests. These include the `--quiet` suppression cases and the code-1 error for `--raw` with multiple files.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/B3sum/Cli.lean
+WITNESS=B3sum.Cli.parse
+LOJITA_RESULT_END
