@@ -1,0 +1,23 @@
+Implemented and verified `LuaVM.StringLib.run`, including Lua patterns, callback and table replacements, heap-backed iterators, formatting, UTF-8, and binary pack/unpack. All 57 closed regression checks passed.
+
+For integration, register `LuaVM.StringLib.charpattern` as the `utf8.charpattern` string value. `string.dump` produces VM-specific chunks readable by `LuaVM.StringLib.loadDump?`, not PUC Lua bytecode. Use the parent’s `Types` and `Number` modules; the local `Number` is a verification stub.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/LuaVM/StringLib.lean
+WITNESS=LuaVM.StringLib.run
+DEP=src/LuaVM/Types.lean
+DEP=src/LuaVM/Number.lean
+DEP=src/LuaVM/StrBase.lean
+DEP=src/LuaVM/StrPattern.lean
+DEP=src/LuaVM/StrMatch.lean
+DEP=src/LuaVM/StrFloatFmt.lean
+DEP=src/LuaVM/StrFormat.lean
+DEP=src/LuaVM/StrPack.lean
+DEP=src/LuaVM/StrDump.lean
+DEP=src/LuaVM/Utf8Lib.lean
+LOJITA_RESULT_END
+```

@@ -1,0 +1,22 @@
+`LuaVM.Dump.run` is verified and ready to integrate. It compiles closures to Lua 5.5 instructions in `Chunk.Proto` and calls `Chunk.write` for both stripped and debug output. Use the parent’s `LuaVM.Chunk`; `DumpChunkFixture.lean` is only for local verification.
+
+All **25 closed checks passed**, including the exact 73-byte stripped `function(x) return x*x end` chunk, its debug layout, nested captures, and control-flow execution.
+
+Native differential testing remains outstanding, especially for varargs, methods, table constructors, and generic `for`. The closure AST does not retain every original line or enclosing upvalue slot, so byte identity is not guaranteed beyond checked cases. Unsupported VM-only `!pack` and `!setlist` operations return a Lua error.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/LuaVM/Dump.lean
+WITNESS=LuaVM.Dump.run
+DEP=src/LuaVM/Types.lean
+DEP=src/LuaVM/Number.lean
+DEP=src/LuaVM/DumpChunkFixture.lean
+DEP=src/LuaVM/DumpBase.lean
+DEP=src/LuaVM/DumpOps.lean
+DEP=src/LuaVM/DumpExpr.lean
+DEP=src/LuaVM/DumpStmt.lean
+LOJITA_RESULT_END
+```

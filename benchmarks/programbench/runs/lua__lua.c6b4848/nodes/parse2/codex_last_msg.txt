@@ -1,0 +1,18 @@
+Updated and kernel-verified `LuaVM.Parser.parse`. Unary expressions now continue into infix parsing. Global declarations enforce lexical scope after their initializers, with undeclared-variable errors reported at the reference line.
+
+Only `<close>` local bindings receive the `!close:` marker. Named varargs now use the hidden pack/unpack table: the source alias is const, and shadowing it does not change which table `...` reads.
+
+All 92 registered tests passed, including all 84 unary/binary operator combinations. Tests verified the emitted AST; the parent evaluator was not exercised.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/LuaVM/Parser.lean
+WITNESS=LuaVM.Parser.parse
+DEP=src/LuaVM/Types.lean
+DEP=src/LuaVM/Lexer.lean
+DEP=src/LuaVM/ParseCore.lean
+DEP=src/LuaVM/ParseExpr.lean
+DEP=src/LuaVM/ParseStmt.lean
+LOJITA_RESULT_END

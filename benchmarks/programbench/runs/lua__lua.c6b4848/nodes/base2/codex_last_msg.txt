@@ -1,0 +1,17 @@
+Implemented and verified `LuaVM.Gc.collect` and `LuaVM.Gc.shutdown`. `BasePrims` now runs collection on explicit `collect` and completed `step` calls. All 40 closed checks passed, including ephemeron cycles, weak-value cleanup after scope exit, resurrection, finalizer warnings, and exactly-once shutdown in reverse registration order.
+
+**Parent integration:** add `heldCells : List Nat := []`, `heldVals : List Val := []`, and `finalized : List Nat := []` to `VM`. Call `Gc.shutdown invoke` on normal program exit. `BaseCore.putMeta` handles registration; metatable installations that bypass it must call `Gc.register`.
+
+The collector preserves heap IDs rather than reclaiming array slots. Saved caller cells and live temporaries must be held across calls that can collect. Where those roots cannot be enumerated, use `Gc.withOpaqueRoots` and `Gc.poll` at the next safe point.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/LuaVM/Gc.lean
+WITNESS=LuaVM.Gc.collect
+DEP=src/LuaVM/Types.lean
+DEP=src/LuaVM/Number.lean
+DEP=src/LuaVM/BaseCore.lean
+DEP=src/LuaVM/GcMark.lean
+LOJITA_RESULT_END

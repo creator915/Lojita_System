@@ -1,0 +1,22 @@
+Implemented and kernel-verified `<close>` locals. Closers run in reverse declaration order on scope exit, including `break`, `goto`, and Lua errors. Return expressions finish before closing; if a closer raises, older closers receive the replacement error.
+
+All 15 new tests and 17 evaluator regressions passed. Callback-stack tests used mock `pcall` and `xpcall` natives; callee scopes are closed before `Invoke` returns a fault to the native caller.
+
+**Integration:** Add `tbc : List (String × Nat) := []` to the parent’s existing `VM`. Copy `EvalBase`, `EvalExpr`, `EvalStmt`, `Eval`, and the new `EvalClose` module. Keep the parent’s `Types` and `Number`. Native dispatch must provide `file.__close`, `(chunk.pack)`, and `(chunk.unpackVar)`.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/LuaVM/Eval.lean
+WITNESS=LuaVM.Eval.run
+DEP=src/LuaVM/Types.lean
+DEP=src/LuaVM/Number.lean
+DEP=src/LuaVM/EvalBase.lean
+DEP=src/LuaVM/EvalClose.lean
+DEP=src/LuaVM/EvalOps.lean
+DEP=src/LuaVM/EvalExpr.lean
+DEP=src/LuaVM/EvalStmt.lean
+LOJITA_RESULT_END
+```

@@ -1,0 +1,22 @@
+Implemented and kernel-verified `LuaVM.ProcHost.app` with state type `LuaVM.ProcHost.Phase`, and `LuaVM.ProcLib.run`. Neither uses a shell.
+
+Route `os.execute`, `io.popen`, `io.close`, `file.close`, `file.seek`, `file.__close`, and `file.__gc` through `ProcLib.run`. `FileLib` and `FileStore` are unchanged. Read pipes return the child’s status on close; write pipes submit their buffered input at close.
+
+The host supports quoted argv and ordered redirections for allowlisted utilities in `/bin` and `/usr/bin`. Stdin defaults to `/dev/null`. Input and each captured stream are limited to 8 MiB, with an approximately 10-second wait budget. The parent should refresh cached files named by `ProcCmd.writtenPaths`.
+
+All three closed test suites passed, including replay, partial I/O, redirection order, and descriptor cleanup. No live child was executed in the workbench.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/LuaVM/ProcHost.lean
+WITNESS=LuaVM.ProcHost.app
+DEP=src/LuaVM/Types.lean
+DEP=src/LuaVM/Number.lean
+DEP=src/LuaVM/FileArgs.lean
+DEP=src/LuaVM/FileStore.lean
+DEP=src/LuaVM/ProcCmd.lean
+DEP=src/LuaVM/ProcLib.lean
+DEP=src/LuaVM/ProcFds.lean
+LOJITA_RESULT_END
