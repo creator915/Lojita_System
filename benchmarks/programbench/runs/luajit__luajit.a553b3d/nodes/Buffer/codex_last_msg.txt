@@ -1,0 +1,16 @@
+Verified `src/LJ/Buffer.lean` with all seven provisional dependencies (`OK_MOD`). Implements `LJ.Buffer.lib`, buffer methods, and serialization. FFI pointer methods remain unsupported; serialization beyond the supplied probes is unconfirmed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/LJ/Buffer.lean
+WITNESS=
+DEP=src/LJ/Types.lean
+DEP=src/LJ/Options.lean
+DEP=src/LJ/Numeric.lean
+DEP=src/LJ/Parse.lean
+DEP=src/LJ/Foreign.lean
+DEP=src/LJ/Strings.lean
+DEP=src/LJ/Core.lean
+LOJITA_RESULT_END

@@ -1,0 +1,18 @@
+Implemented and verified `src/LJ/Dump.lean` with both requested APIs. All 20 supplied dump probes matched. The reader accepted 13 examples in both modes and rejected truncated or trailing data.
+
+Unsupported functions require the parent's `VM.dumps` cache.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/LJ/Dump.lean
+WITNESS=
+DEP=src/LJ/Types.lean
+DEP=src/LJ/Options.lean
+DEP=src/LJ/Numeric.lean
+DEP=src/LJ/Parse.lean
+DEP=src/LJ/Foreign.lean
+DEP=src/LJ/Strings.lean
+DEP=src/LJ/Core.lean
+LOJITA_RESULT_END

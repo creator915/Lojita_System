@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 10 files:   0%|          | 0/10 [00:00<?, ?it/s][AFetching 10 files: 100%|██████████| 10/10 [00:00<00:00, 2322.56it/s]
+Evaluating: 100%|████████████████████████████████████████████████████| 1/1 [02:10<00:00, 130.72s/it]                                                                                                    
+             Evaluation Summary             
+ Instance                Score  Comment     
+ luajit__luajit.a553b3d     95  2967 tests  
+ Average                    95  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

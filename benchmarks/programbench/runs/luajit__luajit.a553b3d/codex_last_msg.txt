@@ -1,0 +1,32 @@
+Built and kernel-verified a pure Lean 4 Lua interpreter, sealed at `.node/testbed/executable`.
+
+**Differential tests:** 254 of 268 matched exactly. The remaining 14 differed only in runtime pointer addresses.
+
+**Limitations:** This is not a complete LuaJIT replacement. Native JIT compilation, unrestricted FFI, and full bytecode compatibility remain incomplete.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/LJ/Main.lean
+WITNESS=
+DEP=src/LJ/Types.lean
+DEP=src/LJ/Options.lean
+DEP=src/LJ/Numeric.lean
+DEP=src/LJ/Parse.lean
+DEP=src/LJ/Foreign.lean
+DEP=src/LJ/Strings.lean
+DEP=src/LJ/Core.lean
+DEP=src/LJ/Ops.lean
+DEP=src/LJ/Eval.lean
+DEP=src/LJ/SystemIO.lean
+DEP=src/LJ/Tables.lean
+DEP=src/LJ/Runner.lean
+DEP=src/LJ/Dump.lean
+DEP=src/LJ/Inspect.lean
+DEP=src/LJ/Env.lean
+DEP=src/LJ/Setup.lean
+DEP=src/LJ/Buffer.lean
+DEP=src/LJ/Load.lean
+DEP=src/LJ/Library.lean
+LOJITA_RESULT_END

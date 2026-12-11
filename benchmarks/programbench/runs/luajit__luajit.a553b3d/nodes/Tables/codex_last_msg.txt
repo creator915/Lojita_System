@@ -1,0 +1,16 @@
+Implemented `LJ.Tables.lib` and verified it against all seven provisional dependencies (`OK_MOD`). Runtime behavior was not independently tested.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/LJ/Tables.lean
+WITNESS=
+DEP=src/LJ/Types.lean
+DEP=src/LJ/Options.lean
+DEP=src/LJ/Numeric.lean
+DEP=src/LJ/Parse.lean
+DEP=src/LJ/Foreign.lean
+DEP=src/LJ/Strings.lean
+DEP=src/LJ/Core.lean
+LOJITA_RESULT_END

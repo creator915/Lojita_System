@@ -1,0 +1,9 @@
+Implemented and verified `src/LJ/Strings.lean`. Pattern matching, byte strings, formatting, and string-replacement `gsub` passed closed evaluation tests. The module also provides `gmatches` for the parent’s iterator implementation.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/LJ/Strings.lean
+WITNESS=
+LOJITA_RESULT_END

@@ -1,0 +1,11 @@
+Implemented and verified `src/LJ/Parse.lean` with the requested API. Closed tests passed for lexer behavior, operator precedence, tables, functions, loops, labels, and syntax errors.
+
+Known limitation: jumps into local-variable scopes are not statically rejected.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/LJ/Parse.lean
+WITNESS=
+LOJITA_RESULT_END

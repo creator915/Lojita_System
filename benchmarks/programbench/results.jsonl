@@ -102,3 +102,4 @@
 {"iid":"eliukblau__pixterm.1a93fd5","tier":3,"status":"DONE","score_pct":"98.4","passed":451,"total":458,"solve_sec":1943,"eval_sec":42,"error_code":"","note":"main=Pix.Main mods=14"}
 {"iid":"hooklift__gowsdl.2a06cec","tier":3,"status":"DONE","score_pct":"96.8","passed":406,"total":419,"solve_sec":1983,"eval_sec":33,"error_code":"","note":"main=Ws.Main mods=15"}
 {"iid":"thezoraiz__ascii-image-converter.d05a757","tier":3,"status":"DONE","score_pct":"98.3","passed":480,"total":488,"solve_sec":2095,"eval_sec":132,"error_code":"","note":"main=Art.Main mods=14"}
+{"iid":"luajit__luajit.a553b3d","tier":4,"status":"DONE","score_pct":"94.9","passed":3023,"total":3183,"solve_sec":2485,"eval_sec":132,"error_code":"","note":"main=LJ.Main mods=20"}

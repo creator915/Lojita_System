@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **104**
+- Completed records: **105**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -108,3 +108,4 @@
 | `eliukblau__pixterm.1a93fd5` | T3 | DONE | 98.4% (451/458) | 1943s / 42s |  |
 | `hooklift__gowsdl.2a06cec` | T3 | DONE | 96.8% (406/419) | 1983s / 33s |  |
 | `thezoraiz__ascii-image-converter.d05a757` | T3 | DONE | 98.3% (480/488) | 2095s / 132s |  |
+| `luajit__luajit.a553b3d` | T4 | DONE | 94.9% (3023/3183) | 2485s / 132s |  |

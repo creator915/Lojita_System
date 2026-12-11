@@ -1,0 +1,11 @@
+Implemented and kernel-verified `src/LJ/Foreign.lean`. Closed evaluation passed for struct initialization, offsets, shared pointer views, string copying, `strlen`, and integer casts.
+
+The implementation is a pure simulation, with no native FFI calls. `ffi.gc` and `ffi.metatype` are stubs.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/LJ/Foreign.lean
+WITNESS=
+LOJITA_RESULT_END

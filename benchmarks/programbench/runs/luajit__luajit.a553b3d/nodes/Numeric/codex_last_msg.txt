@@ -1,0 +1,9 @@
+Implemented and verified `src/LJ/Numeric.lean` with all five requested APIs, 26 math functions, and 12 bit functions. Closed evaluation tests passed for numeric edge cases, formatting, and library dispatch.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/LJ/Numeric.lean
+WITNESS=
+LOJITA_RESULT_END

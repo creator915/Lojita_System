@@ -1,0 +1,18 @@
+Verified `src/LJ/SystemIO.lean` with all seven provisional dependencies. The requested API is available: `readFile`, `readStdin`, `lineStdin`, `writeStr`, and `lib`.
+
+Buffered mixed-format read test passed. Writes are unbuffered; `file.setvbuf` is a compatibility no-op. Checkpoints reported.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/LJ/SystemIO.lean
+WITNESS=
+DEP=src/LJ/Types.lean
+DEP=src/LJ/Options.lean
+DEP=src/LJ/Numeric.lean
+DEP=src/LJ/Parse.lean
+DEP=src/LJ/Foreign.lean
+DEP=src/LJ/Strings.lean
+DEP=src/LJ/Core.lean
+LOJITA_RESULT_END

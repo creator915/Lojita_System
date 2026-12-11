@@ -1,0 +1,9 @@
+Implemented and verified `src/LJ/Options.lean`. Closed tests passed for option parsing, action ordering, and JIT configuration. The reference executable was inaccessible, so the exact version banner, CPU flags, and diagnostic wording remain unconfirmed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/LJ/Options.lean
+WITNESS=
+LOJITA_RESULT_END
