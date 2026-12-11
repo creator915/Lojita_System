@@ -1,0 +1,9 @@
+Implemented and verified `src/Ws/Cli.lean`. All four source chunks were transferred successfully.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Ws/Cli.lean
+WITNESS=
+LOJITA_RESULT_END

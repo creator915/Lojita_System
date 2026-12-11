@@ -100,3 +100,4 @@
 {"iid":"rvben__rumdl.2d75c4d","tier":3,"status":"DONE","score_pct":"59.5","passed":2783,"total":4672,"solve_sec":2939,"eval_sec":945,"error_code":"","note":"main=Rum.Main mods=20"}
 {"iid":"tarka__xcp.5e5b448","tier":2,"status":"DONE","score_pct":"94.3","passed":1166,"total":1236,"solve_sec":2038,"eval_sec":67,"error_code":"","note":"main=Xcp.Main mods=12"}
 {"iid":"eliukblau__pixterm.1a93fd5","tier":3,"status":"DONE","score_pct":"98.4","passed":451,"total":458,"solve_sec":1943,"eval_sec":42,"error_code":"","note":"main=Pix.Main mods=14"}
+{"iid":"hooklift__gowsdl.2a06cec","tier":3,"status":"DONE","score_pct":"96.8","passed":406,"total":419,"solve_sec":1983,"eval_sec":33,"error_code":"","note":"main=Ws.Main mods=15"}

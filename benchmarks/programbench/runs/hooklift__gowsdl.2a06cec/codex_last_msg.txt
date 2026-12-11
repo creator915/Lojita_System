@@ -1,0 +1,25 @@
+Implemented and sealed the Lean 4 executable at `.node/testbed/executable`.
+
+All 286 differential cases matched the reference’s exit codes, stdout, stderr, and generated files. Real-world TLS interoperability remains unverified beyond the isolated testbed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Ws/Main.lean
+WITNESS=
+DEP=src/Ws/Core.lean
+DEP=src/Ws/Cli.lean
+DEP=src/Ws/Xml.lean
+DEP=src/Ws/Names.lean
+DEP=src/Ws/Schema.lean
+DEP=src/Ws/Ports.lean
+DEP=src/Ws/Server.lean
+DEP=src/Ws/Raw.lean
+DEP=src/Ws/Client.lean
+DEP=src/Ws/SystemAccess.lean
+DEP=src/Ws/Location.lean
+DEP=src/Ws/Transport.lean
+DEP=src/Ws/Http.lean
+DEP=src/Ws/Load.lean
+LOJITA_RESULT_END

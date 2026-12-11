@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **102**
+- Completed records: **103**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -106,3 +106,4 @@
 | `rvben__rumdl.2d75c4d` | T3 | DONE | 59.5% (2783/4672) | 2939s / 945s |  |
 | `tarka__xcp.5e5b448` | T2 | DONE | 94.3% (1166/1236) | 2038s / 67s |  |
 | `eliukblau__pixterm.1a93fd5` | T3 | DONE | 98.4% (451/458) | 1943s / 42s |  |
+| `hooklift__gowsdl.2a06cec` | T3 | DONE | 96.8% (406/419) | 1983s / 33s |  |
