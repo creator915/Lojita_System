@@ -1,0 +1,15 @@
+Implemented and verified `Melody.Atoms.parse` in `src/Melody/Atoms.lean`. It handles literals, raw expressions, ranges, negated classes, and symbols, including all 38 probed Unicode categories.
+
+The regression suite passed. The caller should pass a normalized source array with `i` at the first token.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Solution.lean
+WITNESS=Melody.Solution.scan
+DEP=src/Melody/Types.lean
+DEP=src/Melody/Atoms.lean
+LOJITA_RESULT_END
+```

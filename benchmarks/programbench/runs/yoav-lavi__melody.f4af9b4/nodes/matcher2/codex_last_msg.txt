@@ -1,0 +1,11 @@
+Implemented and kernel-verified `Melody.Matcher.test` with no local dependencies. Closed Lean evaluation passed the supplied regex-level cases and 3,180 differential comparisons, including capture resets and reverse lookbehind.
+
+No CLI oracle was mounted. Unprobed escapes use unflagged ECMAScript semantics, and non-ASCII capture names are checked against common identifier ranges rather than a complete Unicode table.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Melody/Matcher.lean
+WITNESS=Melody.Matcher.test
+LOJITA_RESULT_END

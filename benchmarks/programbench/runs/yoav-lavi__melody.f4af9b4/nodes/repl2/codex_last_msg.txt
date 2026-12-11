@@ -1,0 +1,11 @@
+Implemented and verified `Melody.Repl.app` in `src/Melody/Repl.lean`, with no local dependencies. Call it only for explicit `-r`.
+
+PTY tests matched the reference for prompts, colors, history commands, and Ctrl-D. Invalid source preserves redo history. Piped input or output selects the exit-64 diagnostic.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Melody/Repl.lean
+WITNESS=Melody.Repl.app
+LOJITA_RESULT_END

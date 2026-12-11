@@ -1,0 +1,10 @@
+Implemented and verified `Melody.Quant.parse` and `Melody.Quant.applyQ`. All 95 differential and boundary checks passed. A parse hit stops before the target; a quantifier fault still permits an unquantified range alternative.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Melody/Quant.lean
+WITNESS=Melody.Quant.parse
+DEP=src/Melody/Types.lean
+LOJITA_RESULT_END

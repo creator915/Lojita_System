@@ -1,0 +1,10 @@
+Implemented and verified `Melody.Action.run` and `Melody.Action.reply`. With injected compiler and matcher fixtures, the action matched the oracle on all 49 I/O cases. Separate checks confirmed exact UTF-8 input preservation and stdout-before-stderr ordering across interrupted and short writes.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Melody/Action.lean
+WITNESS=Melody.Action.run
+DEP=src/Melody/Types.lean
+LOJITA_RESULT_END

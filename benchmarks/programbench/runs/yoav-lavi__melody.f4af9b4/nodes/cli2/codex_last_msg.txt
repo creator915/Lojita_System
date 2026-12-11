@@ -1,0 +1,10 @@
+Implemented and verified `Melody.Cli.parse`. It passed all 24 supplied transcript cases and 32 additional parser checks. No executable oracle was available, so unlisted combinations were inferred rather than independently confirmed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Melody/Cli.lean
+WITNESS=Melody.Cli.parse
+DEP=src/Melody/Types.lean
+LOJITA_RESULT_END
