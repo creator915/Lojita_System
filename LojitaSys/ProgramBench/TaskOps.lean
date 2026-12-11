@@ -445,7 +445,7 @@ private def generateCompileSh (orderedMods : List Bytes) : Bytes :=
       let oleanRel := (m.map fun c => if c == 46 then 47 else c) ++ b ".olean"
       let stem := modNameToCStem m
       acc ++
-      b "\"$TC/bin/lean\" -R src -o \"$B/lean/" ++ oleanRel ++
+      b "\"$TC/bin/lean\" -DmaxRecDepth=4096 -DmaxHeartbeats=800000 -R src -o \"$B/lean/" ++ oleanRel ++
       b "\" -c \"$B/c/" ++ stem ++ b ".c\" \"src/" ++ rel ++ b "\"\n" ++
       b "\"$TC/bin/leanc\" -O2 -c \"$B/c/" ++ stem ++ b ".c\" -o \"$B/o/" ++ stem ++ b ".o\"\n"
     ) []
@@ -462,7 +462,7 @@ private def generateCompileSh (orderedMods : List Bytes) : Bytes :=
   mkdirLeanDirs ++
   b "export LEAN_PATH=\"$B/lean:$SDK/lib/lean:$TC/lib/lean\"\n" ++
   compileLoop ++
-  b "\"$TC/bin/lean\" -R src -o \"$B/lean/Main.olean\" -c \"$B/c/Main.c\" \"src/Main.lean\"\n" ++
+  b "\"$TC/bin/lean\" -DmaxRecDepth=4096 -DmaxHeartbeats=800000 -R src -o \"$B/lean/Main.olean\" -c \"$B/c/Main.c\" \"src/Main.lean\"\n" ++
   b "\"$TC/bin/leanc\" -O2 -c \"$B/c/Main.c\" -o \"$B/o/Main.o\"\n" ++
   b "cc -O2 -static -Wl,--wrap=main \\\n" ++
   objArgs ++
