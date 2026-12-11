@@ -1,0 +1,20 @@
+Implemented and verified `Rnr.Regex.prepare` without an external runtime. Differential tests covered named and numbered captures, replacement limits, empty matches, Unicode transformations, and error formatting.
+
+Known limits: some Unicode properties, including `Age`, are unsupported, and compiled-size checks approximate Rust’s cutoff.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Rnr/Regex.lean
+WITNESS=
+DEP=src/Rnr/RxUnicode.lean
+DEP=src/Rnr/RxCase.lean
+DEP=src/Rnr/RxBase.lean
+DEP=src/Rnr/RxEscape.lean
+DEP=src/Rnr/RxClass.lean
+DEP=src/Rnr/RxParse.lean
+DEP=src/Rnr/RxMachine.lean
+LOJITA_RESULT_END
+```

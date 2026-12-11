@@ -1,0 +1,12 @@
+Implemented and verified `Rnr.Walk.gather`. Eight simulated traversals matched the reference’s source paths, including hidden roots, symlinks, depth limits, literal globs, and duplicate spellings. Equal-depth output order varied across reference runs; sorting remains with the parent.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Rnr/Walk.lean
+WITNESS=
+DEP=/root/Documents/Codex/handoffs/CodeTransport-730010e3/lojita-slim-exp/.lojita/pb-full-run/runs/ismaelgv__rnr.fc0733b/node/src/Rnr/Types.lean
+LOJITA_RESULT_END
+```

@@ -1,0 +1,32 @@
+Implemented `regex`, `from-file`, and `to-ascii` in pure Lean 4. `Rnr.Main.app` passed kernel verification, and the sealed static executable is staged at `.node/testbed/executable`.
+
+All 106 final differential tests matched the reference after timestamp normalization. Two known limits remain: independent renames at the same depth use a deterministic order where the reference can vary, and the compiled-size cutoff for unusually large regexes is approximate.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Rnr/Main.lean
+WITNESS=
+DEP=src/Rnr/Types.lean
+DEP=src/Rnr/Util.lean
+DEP=src/Rnr/Plan.lean
+DEP=src/Rnr/Ops.lean
+DEP=src/Rnr/Walk.lean
+DEP=src/Rnr/Display.lean
+DEP=src/Rnr/Dump.lean
+DEP=src/Rnr/CliStyle.lean
+DEP=src/Rnr/Driver.lean
+DEP=src/Rnr/Ascii.lean
+DEP=src/Rnr/Cli.lean
+DEP=src/Rnr/RxExtra.lean
+DEP=src/Rnr/RxUnicode.lean
+DEP=src/Rnr/RxCase.lean
+DEP=src/Rnr/RxResolve.lean
+DEP=src/Rnr/RxBase.lean
+DEP=src/Rnr/RxEscape.lean
+DEP=src/Rnr/RxClass.lean
+DEP=src/Rnr/RxParse.lean
+DEP=src/Rnr/RxMachine.lean
+DEP=src/Rnr/Regex.lean
+LOJITA_RESULT_END

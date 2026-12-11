@@ -1,0 +1,11 @@
+Verified `src/Rnr/RxExtra.lean`. Its standalone `Rnr.RxExtra.find?` covers 170 scripts and script extensions, scalar general categories, 64 binary properties, cumulative ages 1.1–16.0, and the supported GCB, SB, and WB values and aliases.
+
+All 37 decoding and lookup checks passed. Two pinned boundary cases: U+30FC matches `scx=Kana` but not `sc=Kana`; U+10FFFF matches `age=16.0` but not `Assigned`. The module returns `none` for unsupported queries such as `sc=Unknown`, `gc=Cs`, `gcb=Other`, and `age=17.0`.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Rnr/RxExtra.lean
+WITNESS=
+LOJITA_RESULT_END
