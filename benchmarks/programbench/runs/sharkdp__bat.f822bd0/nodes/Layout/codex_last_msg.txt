@@ -1,0 +1,9 @@
+Implemented and kernel-verified `Bat.Layout.render`. Six local edge-case checks passed. No black-box oracle was available, so exact formatting parity remains unconfirmed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Bat/Layout.lean
+WITNESS=Bat.Layout.render
+LOJITA_RESULT_END

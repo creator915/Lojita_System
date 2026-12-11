@@ -1,0 +1,10 @@
+Implemented and verified `Bat.Content.decode`, `process`, and `ansiSpans`. Oracle probes and closed evaluations covered binary detection, UTF-16, malformed UTF-8, ANSI handling, and `-A` coloring. ANSI replay is line-local.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Bat/Content.lean
+WITNESS=Bat.Content.process
+DEP=src/Bat/Types.lean
+LOJITA_RESULT_END

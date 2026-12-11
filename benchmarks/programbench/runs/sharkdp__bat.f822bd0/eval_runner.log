@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 4 files:   0%|          | 0/4 [00:00<?, ?it/s][AFetching 4 files: 100%|██████████| 4/4 [00:00<00:00, 2138.04it/s]
+Evaluating: 100%|█████████████████████████████████████████████████████| 1/1 [01:02<00:00, 62.50s/it]                                                                                                    
+            Evaluation Summary            
+ Instance              Score  Comment     
+ sharkdp__bat.f822bd0     92  799 tests   
+ Average                  92  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

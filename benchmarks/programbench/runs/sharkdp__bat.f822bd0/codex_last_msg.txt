@@ -1,0 +1,25 @@
+Implemented and verified the pure Lean 4 executable, staged at `.node/testbed/executable` with its seal.
+
+**All 189 final differential tests passed.** Full upstream equivalence remains unverified; syntax highlighting uses approximate grammars, and custom cache serialization differs from the reference.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Bat/Main.lean
+WITNESS=Bat.Main.app
+DEP=src/Bat/Types.lean
+DEP=src/Bat/Catalog.lean
+DEP=src/Bat/Cli.lean
+DEP=src/Bat/Select.lean
+DEP=src/Bat/Content.lean
+DEP=src/Bat/Palette.lean
+DEP=src/Bat/Layout.lean
+DEP=src/Bat/Engine.lean
+DEP=src/Bat/Preview.lean
+DEP=src/Bat/Notices.lean
+DEP=src/Bat/Cache.lean
+DEP=src/Bat/Driver.lean
+DEP=src/Bat/Git.lean
+DEP=src/Bat/Pager.lean
+LOJITA_RESULT_END

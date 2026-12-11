@@ -1,0 +1,9 @@
+Implemented and verified `Bat.Syntax.highlight`. All 70 text-preservation checks passed. Exact bat color and token-boundary parity remains unconfirmed because no oracle was mounted.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Bat/Syntax.lean
+WITNESS=Bat.Syntax.highlight
+LOJITA_RESULT_END
