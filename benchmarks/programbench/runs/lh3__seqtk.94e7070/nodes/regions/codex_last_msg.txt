@@ -1,0 +1,22 @@
+Implemented `Stk.Regions.run` in `src/Stk/Regions.lean`. The module verified successfully, and all 44 differential tests matched the reference’s stdout, stderr, and exit code.
+
+| Command | Flags | Flags taking arguments |
+|---|---|---|
+| `subseq` | `-s`, `-t` | `-l INT` |
+| `mutfa` | None; arguments are treated literally | None |
+| `famask` | None; unknown flags produce getopt diagnostics | None |
+| `mergefa` | `-i`, `-m`, `-r`, `-h` | `-q INT` |
+
+All four commands require two positional paths and ignore extras. Either path may be `-` for stdin; two `-` operands share one stream. `subseq` opens the region list first. `mergefa` rejects `-i` with `-m` before checking paths.
+
+Dependencies: parent `src/Stk/Types.lean` and ambient `Std.Data.HashMap.Basic`.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Stk/Regions.lean
+WITNESS=Stk.Regions.run
+LOJITA_RESULT_END
+```

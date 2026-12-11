@@ -1,0 +1,13 @@
+Implemented and verified `Stk.Gzip.decode` in `src/Stk/Gzip.lean`. It passes non-gzip bytes through unchanged and decodes stored, fixed, and dynamic DEFLATE blocks across concatenated gzip members. Malformed gzip returns `[]`; `decode?` distinguishes it from a valid empty payload.
+
+All 19 closed tests passed, including the “hello” fixture, checksum failures, and a 32 KiB backreference.
+
+Seal: `2e15fe34c4110ffe671d4062bc4ea7d9785ff19329cffd0f01f4ad8862df2a7f`
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Stk/Gzip.lean
+WITNESS=Stk.Gzip.decode
+LOJITA_RESULT_END

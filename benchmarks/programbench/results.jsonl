@@ -48,3 +48,4 @@
 {"iid":"nikoladucak__caps-log.2cf2d1e","tier":1,"status":"FAILED","score_pct":"0.0","passed":0,"total":0,"solve_sec":2576,"eval_sec":1651,"error_code":"EVAL_NO_JSON_RC_124","note":"main=Caps.Main mods=18"}
 {"iid":"yaa110__nomino.f892499","tier":2,"status":"DONE","score_pct":"99.1","passed":335,"total":338,"solve_sec":3067,"eval_sec":30,"error_code":"","note":"main=Nom.Main mods=19"}
 {"iid":"pls-rs__pls.4e1ae50","tier":2,"status":"DONE","score_pct":"89.8","passed":318,"total":354,"solve_sec":2454,"eval_sec":48,"error_code":"","note":"main=Pls.Main mods=15"}
+{"iid":"lh3__seqtk.94e7070","tier":2,"status":"DONE","score_pct":"100.0","passed":440,"total":440,"solve_sec":2038,"eval_sec":25,"error_code":"","note":"main=Stk.Main mods=11"}

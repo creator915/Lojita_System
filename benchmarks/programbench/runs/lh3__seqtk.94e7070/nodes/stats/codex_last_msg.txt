@@ -1,0 +1,19 @@
+Implemented `Stk.Stats.run` in `src/Stk/Stats.lean`. The module kernel-verified, and 20 additional differential tests matched the oracle. Its only dependency is the parent’s `Stk.Types`.
+
+| Command | Flags | Input behavior |
+|---|---|---|
+| `comp` | `-u`; `-r BED` | Defaults to piped stdin. A missing BED is ignored; `-r -` reads BED from stdin. |
+| `fqchk` | `-q INT` | Requires a path or explicit `-`. A nonpositive threshold prints the quality distribution. |
+| `hety` | `-m`; `-w INT`; `-t INT` | Requires a path or explicit `-`. No arguments prints usage; options without a path return status 139. |
+
+All three ignore positional arguments after the first path.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Stk/Stats.lean
+WITNESS=Stk.Stats.run
+LOJITA_RESULT_END
+```

@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **50**
+- Completed records: **51**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -54,3 +54,4 @@
 | `nikoladucak__caps-log.2cf2d1e` | T1 | FAILED | 0.0% (0/0) | 2576s / 1651s | EVAL_NO_JSON_RC_124 |
 | `yaa110__nomino.f892499` | T2 | DONE | 99.1% (335/338) | 3067s / 30s |  |
 | `pls-rs__pls.4e1ae50` | T2 | DONE | 89.8% (318/354) | 2454s / 48s |  |
+| `lh3__seqtk.94e7070` | T2 | DONE | 100.0% (440/440) | 2038s / 25s |  |

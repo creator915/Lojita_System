@@ -1,0 +1,22 @@
+Implemented and kernel-verified `Stk.Transform.run` in `src/Stk/Transform.lean`. Differential tests matched the oracle on 86 combined `seq` and `sample` cases.
+
+| Command | Flags without arguments | Flags taking arguments |
+|---|---|---|
+| `seq` | `a c r R A C N 1 2 V U x S` | `q X n l Q s f M L F` |
+| `sample` | `2` | `s` |
+
+`seq` reads the first positional path and ignores extras. With no path, it reads nonterminal stdin or prints usage on a terminal. `-M -` consumes stdin as the mask; a missing mask file is silently ignored.
+
+`sample` requires a path and a fraction or count, and ignores extras. Fixed-count `-2` rejects stdin and emits records in input order rather than reservoir-slot order. Fractional `-2` is ignored with a warning.
+
+The only local dependency is `src/Stk/Types.lean`; `Std.Data.HashMap.Basic` is ambient.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Stk/Transform.lean
+WITNESS=Stk.Transform.run
+LOJITA_RESULT_END
+```

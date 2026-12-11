@@ -1,0 +1,20 @@
+Implemented and kernel-verified `Stk.Signals.run` in `src/Stk/Signals.lean`. Oracle comparisons passed, including GC score ties, `cutN` FASTQ formatting, and directional `telo` traces.
+
+| Command | Flags without arguments | Flags taking arguments |
+|---|---|---|
+| `gc` | `-w` | `-f FLOAT`, `-l INT`, `-x FLOAT` |
+| `telo` | `-P` | `-m STR`, `-p INT`, `-d INT`, `-s INT` |
+| `cutN` | `-g` | `-n INT`, `-p INT` |
+| `gap` | none | `-l INT` |
+
+All four use only the first positional path; `-` selects stdin. Without a path, only `telo` reads piped stdin. Bare `gap` prints usage, but options-only `gap` returns 139. The parent must inspect raw argv to distinguish `gap --` from bare `gap`. `cutN` stops at its first option error.
+
+The only local dependency is the parent’s `Stk.Types`; `Std.Data.HashMap.Basic` is ambient. The source path and verification seal were sent to the parent.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Stk/Signals.lean
+WITNESS=Stk.Signals.run
+LOJITA_RESULT_END

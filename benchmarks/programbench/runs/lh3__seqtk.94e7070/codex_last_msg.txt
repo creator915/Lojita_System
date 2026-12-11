@@ -1,0 +1,25 @@
+Implemented the cleanroom CLI in pure Lean 4, verified `Stk.Main.app`, and sealed the static ELF at `.node/testbed/executable`.
+
+**195 of 196 main differential tests matched.** The exception was `comp` on a BED interval extending past the sequence: this implementation counts out-of-range positions as unknown. All 50 additional randomized cases passed, along with gzip and terminal checks.
+
+The implementation buffers inputs, so memory use can be higher than the reference on large files.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Stk/Main.lean
+WITNESS=
+DEP=src/Stk/Types.lean
+DEP=src/Stk/Gzip.lean
+DEP=src/Stk/Cli.lean
+DEP=src/Stk/Runtime.lean
+DEP=src/Stk/Misc.lean
+DEP=src/Stk/Stats.lean
+DEP=src/Stk/Transform.lean
+DEP=src/Stk/Regions.lean
+DEP=src/Stk/Reads.lean
+DEP=src/Stk/Signals.lean
+LOJITA_RESULT_END
+```

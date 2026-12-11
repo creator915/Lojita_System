@@ -1,0 +1,19 @@
+Implemented and verified `Stk.Reads.run` in `src/Stk/Reads.lean`. Its only dependency is the parent’s `Stk.Types`. Oracle comparisons passed for trimming, pairing, split-file contents, and empty FASTQ records. The final checkpoint was sent.
+
+| Command | Recognized flags | Operands |
+|---|---|---|
+| `trimfq` | `-q`, `-l`, `-b`, `-e`, `-L`, all valued. `-Q` is rejected despite the usage text. | Requires an explicit input path; `-` reads stdin. |
+| `split` | `-n`, `-l`, both valued | Prefix, then input path. A prefix alone with piped stdin returned status 139. |
+| `mergepe` | No option parsing | Requires two paths. Unequal record counts produce a warning but exit 0. |
+| `rename` | No option parsing | Input path, then optional literal prefix. |
+| `dropse`, `hpc`, `size` | No option parsing | Optional input path. |
+
+`rename`, `dropse`, `hpc`, and `size` read stdin when no path is supplied, unless stdin is a terminal, in which case they print usage. All seven commands ignore extra positional operands.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Stk/Reads.lean
+WITNESS=Stk.Reads.run
+LOJITA_RESULT_END
