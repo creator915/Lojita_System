@@ -1,0 +1,10 @@
+Implemented and verified `src/Jq/Strings.lean` with all requested builtins, formats, and UTC date functions. Closed evaluation passed Unicode, encoding, quoting, and calendar round-trip tests. Exact jq error-message parity was not independently checked.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Jq/Strings.lean
+WITNESS=
+DEP=src/Jq/Types.lean
+LOJITA_RESULT_END

@@ -1,0 +1,10 @@
+Implemented all six requested APIs in `src/Jq/Json.lean`. Kernel verification passed, along with 106 round-trip and streaming comparisons, large-input tests, and depth-limit checks. Exact diagnostic parity with jq remains unverified.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Jq/Json.lean
+WITNESS=
+DEP=src/Jq/Types.lean
+LOJITA_RESULT_END

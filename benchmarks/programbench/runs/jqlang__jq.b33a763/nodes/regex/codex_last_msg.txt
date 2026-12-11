@@ -1,0 +1,10 @@
+Implemented and verified `src/Jq/Regex.lean` with both requested APIs. Closed evaluation passed tests for captures, backtracking, Unicode offsets, flags, splitting, and substitution. Unicode properties and case folding are approximate rather than fully Oniguruma-compatible.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Jq/Regex.lean
+WITNESS=
+DEP=src/Jq/Types.lean
+LOJITA_RESULT_END

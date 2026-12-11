@@ -1,0 +1,10 @@
+Implemented and verified `src/Jq/Cli.lean`. Closed evaluations matched the supplied help text and all eight error cases exactly. Additional tests covered option clusters, positional arguments, duplicate bindings, file placeholders, and indentation.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Jq/Cli.lean
+WITNESS=
+DEP=src/Jq/Types.lean
+LOJITA_RESULT_END

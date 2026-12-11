@@ -1,0 +1,10 @@
+Implemented and verified `Jq.Parser.parse` against the supplied `Jq.Types`. Closed-evaluation tests covered precedence, nested interpolation, destructuring, control flow, definitions, and diagnostics. Checkpoints submitted.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Jq/Parser.lean
+WITNESS=
+DEP=src/Jq/Types.lean
+LOJITA_RESULT_END

@@ -1,0 +1,26 @@
+Implemented the cleanroom jq-compatible CLI in pure Lean 4. The kernel-verified static ELF and seal are staged at `.node/testbed/executable`.
+
+**Final regression results:** 156/156 differential tests matched the reference. Full behavioral equivalence remains unproven, particularly for deeply recursive filters, advanced regex features, and diagnostic modes.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Jq/Main.lean
+WITNESS=
+DEP=src/Jq/Types.lean
+DEP=src/Jq/Core.lean
+DEP=src/Jq/Ops.lean
+DEP=src/Jq/Json.lean
+DEP=src/Jq/Paths.lean
+DEP=src/Jq/Regex.lean
+DEP=src/Jq/Strings.lean
+DEP=src/Jq/Builtin.lean
+DEP=src/Jq/Higher.lean
+DEP=src/Jq/Eval.lean
+DEP=src/Jq/Parser.lean
+DEP=src/Jq/Cli.lean
+DEP=src/Jq/TestRunner.lean
+DEP=src/Jq/Debug.lean
+DEP=src/Jq/Driver.lean
+LOJITA_RESULT_END

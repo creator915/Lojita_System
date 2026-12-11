@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 14 files:   0%|          | 0/14 [00:00<?, ?it/s][AFetching 14 files: 100%|██████████| 14/14 [00:00<00:00, 2952.70it/s]
+Evaluating: 100%|████████████████████████████████████████████████████| 1/1 [02:51<00:00, 171.24s/it]                                                                                                    
+           Evaluation Summary           
+ Instance            Score  Comment     
+ jqlang__jq.b33a763     96  6072 tests  
+ Average                96  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

@@ -1,0 +1,10 @@
+Implemented and kernel-verified `src/Jq/Ops.lean` with all ten requested functions. Regression tests passed, including 512 sampled floating-point round trips. Error previews and gamma/erf calculations are approximate.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Jq/Ops.lean
+WITNESS=
+DEP=src/Jq/Types.lean
+LOJITA_RESULT_END
