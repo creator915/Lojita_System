@@ -1,0 +1,14 @@
+Implemented and kernel-verified `Dead.Lex.lex` in `src/Dead/Lex.lean`. It emits raw tokens with exclusive UTF-8 byte spans, omits trivia, and resumes strings and paths after nested interpolations.
+
+All 19 expected token streams and 41,371 byte-range checks passed. No reference oracle was mounted.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Dead/Lex.lean
+WITNESS=Dead.Lex.lex
+DEP=src/Dead/Types.lean
+LOJITA_RESULT_END
+```

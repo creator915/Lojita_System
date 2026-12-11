@@ -1,0 +1,10 @@
+Implemented and kernel-verified `Dead.Cli.parse`. All 14 supplied snapshots matched exactly, including exit codes and output bytes. All 43 additional parser checks passed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Dead/Cli.lean
+WITNESS=Dead.Cli.parse
+DEP=src/Dead/Types.lean
+LOJITA_RESULT_END

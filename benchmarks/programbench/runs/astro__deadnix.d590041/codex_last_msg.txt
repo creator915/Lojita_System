@@ -1,0 +1,22 @@
+Implemented and verified the pure Lean 4 `deadnix` CLI. The static executable and its seal are staged at `.node/testbed/executable` and `.node/testbed/executable.seal`.
+
+Differential tests covered scope analysis, source edits, human and JSON reports, CLI flags, directory traversal, and malformed input. The final executable matched the oracle on all 77 expression fixtures and 55 syntax-error fixtures.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Dead/Main.lean
+WITNESS=
+DEP=src/Dead/Types.lean
+DEP=src/Dead/Cli.lean
+DEP=src/Dead/CliStyle.lean
+DEP=src/Dead/Driver.lean
+DEP=src/Dead/Lex.lean
+DEP=src/Dead/ParseBase.lean
+DEP=src/Dead/ParseForms.lean
+DEP=src/Dead/Parse.lean
+DEP=src/Dead/Analyze.lean
+DEP=src/Dead/Render.lean
+DEP=src/Dead/Edit.lean
+LOJITA_RESULT_END

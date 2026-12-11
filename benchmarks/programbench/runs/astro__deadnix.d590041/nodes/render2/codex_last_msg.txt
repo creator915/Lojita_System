@@ -1,0 +1,10 @@
+Implemented and verified `Dead.Render.report` in `src/Dead/Render.lean`. It formats human-readable and JSON reports, including ANSI colors, UTF-8 byte positions, tab alignment, and quiet-mode errors. All 124 rendering checks passed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Dead/Render.lean
+DEP=src/Dead/Types.lean
+WITNESS=Dead.Render.report
+LOJITA_RESULT_END

@@ -1,0 +1,12 @@
+Implemented and verified `Dead.Edit.apply`. It matched the reference output on all 105 differential fixtures, including both supplied examples. Parse errors and overlapping edits leave the source unchanged.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Dead/Edit.lean
+DEP=src/Dead/Types.lean
+WITNESS=Dead.Edit.apply
+LOJITA_RESULT_END
+```

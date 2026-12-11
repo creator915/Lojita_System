@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **60**
+- Completed records: **61**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -64,3 +64,4 @@
 | `blake3-team__blake3.15e83a5` | T3 | DONE | 99.2% (682/687) | 2037s / 29s |  |
 | `filosottile__age.706dfc1` | T3 | DONE | 92.2% (774/839) | 3087s / 125s |  |
 | `google__brotli.b3dc9cc` | T3 | DONE | 100.0% (606/606) | 3541s / 60s |  |
+| `astro__deadnix.d590041` | T3 | DONE | 99.5% (706/709) | 1854s / 31s |  |

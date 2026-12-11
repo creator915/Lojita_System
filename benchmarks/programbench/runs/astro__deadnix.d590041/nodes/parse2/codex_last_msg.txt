@@ -1,0 +1,14 @@
+Implemented and kernel-verified `Dead.Parse.parseTokens`. It preserves UTF-8 byte ranges and returns recoverable diagnostics without depending on the lexer.
+
+All 15 supplied oracle observations matched exactly. Additional checks passed for tree structure, recovery to later bindings, 400 nested parentheses, and 2,000 bindings.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Dead/Parse.lean
+WITNESS=Dead.Parse.parseTokens
+DEP=src/Dead/Types.lean
+DEP=src/Dead/ParseBase.lean
+DEP=src/Dead/ParseForms.lean
+LOJITA_RESULT_END

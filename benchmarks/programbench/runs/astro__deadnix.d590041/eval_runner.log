@@ -1,0 +1,12 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 16 files:   0%|          | 0/16 [00:00<?, ?it/s][AFetching 16 files: 100%|██████████| 16/16 [00:00<00:00, 2812.49it/s]
+                                                                                                    [astro__deadnix.d590041] branch 151142429bed: attempt failed (results_read_failed); retrying (1 left)
+Evaluating:   0%|                                                             | 0/1 [00:22<?, ?it/s]                                                                                                    [astro__deadnix.d590041] branch 151142429bed failed (results_read_failed), continuing with remaining branches
+Evaluating:   0%|                                                             | 0/1 [00:24<?, ?it/s]Evaluating: 100%|█████████████████████████████████████████████████████| 1/1 [00:30<00:00, 30.08s/it]                                                                                                    
+                               Evaluation Summary                               
+ Instance                Score  Comment                                         
+ astro__deadnix.d590041    100  ERRORS: BRANCH: 151142429bed:                   
+                                results_read_failed                             
+ Average                   100  1 instances                                     
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

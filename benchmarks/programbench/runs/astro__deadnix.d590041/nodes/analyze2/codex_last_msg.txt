@@ -1,0 +1,12 @@
+Implemented and verified `Dead.Analyze.find`. It returns byte-sorted findings and suppresses analysis on parse errors.
+
+One oracle distinction: `let a=b; b=a; in 0` produces no findings, while `let a=a; in 0` reports `a`. The analyzer matches that behavior. Differential tests covered nested scopes, flags, and skip comments; 3,000-binding dead and live chains produced 3,000 and zero findings respectively.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Dead/Analyze.lean
+DEP=src/Dead/Types.lean
+WITNESS=Dead.Analyze.find
+LOJITA_RESULT_END
