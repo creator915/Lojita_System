@@ -1,0 +1,140 @@
+# ProgramBench Cleanroom Task: `paradigmxyz__solar.5190d0e`
+
+Build a complete, from-scratch cleanroom implementation of `paradigmxyz__solar.5190d0e` in **pure Lean 4 `Ownership` / `LojitaCtx.Posix.PolyOp`** (`PosixMachine CoreCaps _ UInt32`), verified via `lojita_verify_mod` and compiled into a standalone static Linux ELF via `lojita_seal_deliverable` (staged at `.node/testbed/executable` with its `.seal`).
+
+## Cleanroom Reference Material (Read-Only)
+- `spec/docs/README.md`
+- `spec/docs/LICENSE-MIT`
+- `spec/docs/assets/`
+- `spec/docs/LICENSE-APACHE`
+- **Execute-only black-box oracle (`lojita_probe_ref_oracle`) & Cleanroom Testbed (`lojita_test_sealed_exe`)**: Both run inside the task's exact isolated cleanroom container (`--network=none`, `--read-only`, `--cap-drop=ALL`, zero shell) with all task shared libraries, external runtimes (`go`/`git`/`python3`/`i3`/etc.), and container `$PATH`. Both support UTF-8/Base64 binary stdin & stdout (with SHA-256), rich FS fixtures (`inputFiles` with `kind`, `modeOctal`, `symlinkTarget`, `mtimeSec`), safe `env` overrides, interactive PTY/TUI scripting (`pty`, `ptyRows`/`ptyCols`, `ptyScript`), declarative `gitOps`, loopback-only `mockHttpRoutes`/`loopbackProbes`, and concurrent `timedFsEvents`. Probe liberally to match exact behavior.
+
+## Reference CLI `--help` Snapshot (from black-box oracle)
+```text
+Blazingly fast Solidity compiler
+
+Usage: executable [OPTIONS] [INPUT]...
+
+Arguments:
+  [INPUT]...
+          Files to compile, or import remappings.
+          
+          `-` specifies standard input.
+          
+          Import remappings are specified as `[context:]prefix=path`. See <https://docs.soliditylang.org/en/latest/path-resolution.html#import-remapping>.
+
+Options:
+  -j, --threads <THREADS>
+          Number of threads to use. Zero specifies the number of logical cores
+          
+          [default: 8]
+          [aliases: --jobs]
+
+      --evm-version <EVM_VERSION>
+          EVM version
+          
+          [default: prague]
+          [possible values: homestead, tangerineWhistle, spuriousDragon, byzantium, constantinople, petersburg, istanbul, berlin, london, paris, shanghai, cancun, prague, osaka]
+
+      --stop-after <STOP_AFTER>
+          Stop execution after the given compiler stage
+          
+          [possible values: parsing, lowering, analysis]
+
+      --out-dir <OUT_DIR>
+          Directory to write output files
+
+      --emit <EMIT>
+          Comma separated list of types of output for the compiler to emit
+          
+          [possible values: abi, hashes]
+
+  -Z <FLAG>
+          Unstable flags. WARNING: these are completely unstable, and may change at any time.
+          
+          See `-Zhelp` for more details.
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+  -V, --version
+          Print version
+
+Input options:
+      --base-path <BASE_PATH>
+          Use the given path as the root of the source tree
+
+  -I, --include-path <INCLUDE_PATH>
+          Directory to search for files.
+          
+          Can be used multiple times.
+
+      --allow-paths <ALLOW_PATHS>
+          Allow a given path for imports
+
+Display options:
+      --color <COLOR>
+          Coloring
+          
+          [default: auto]
+          [possible values: auto, always, never]
+
+  -v, --verbose
+          Use verbose output
+
+      --pretty-json
+          Pretty-print JSON output.
+          
+          Does not include errors. See `--pretty-json-err`.
+
+      --pretty-json-err
+          Pretty-print error JSON output
+
+      --error-format <ERROR_FORMAT>
+          How errors and other messages are produced
+          
+          [default: human]
+          [possible values: human, json, rustc-json]
+
+      --error-format-human <VALUE>
+          Human-readable error message style
+          
+          [default: unicode]
+          [possible values: ascii, unicode, short]
+
+      --diagnostic-width <WIDTH>
+          Terminal width for error message formatting
+
+      --no-warnings
+          Whether to disable warnings
+
+```
+
+## Engineering & Architectural Requirements
+1. **100% Pure Lean 4 `Ownership` / Frozen POSIX IO** (zero `sorry`, zero `partial`, zero `unsafe`, zero `IO.*`, zero shell):
+   - Inspect `LojitaCtx/Posix/PolyOp.lean`, `LojitaCtx/Io/Buf.lean`, `LojitaCtx/Io/FsLib.lean`, and `Ownership/PosixFunctor.lean` via `lojita_read_file` as needed.
+   - **Important `lojita-kerneld` Lean 4 tip**: On nested/mutually recursive AST inductive types, attach `deriving Inhabited` and do NOT attach `deriving BEq` (Lean's auto-derived `BEq` on nested inductives emits `._unsafe_rec`, which `lojita-kerneld` rejects as `UNSAFE_VIOLATION`). Write explicit structural equality functions instead.
+   - Keep all deliverable modules under `src/` free of `Mathlib.*` so `lojita_seal_deliverable` links a slim (`~7-9 MB`) static Linux ELF quickly.
+   - Put all modules in a clean namespace under `src/<Pkg>/...` (for example `src/App/Types.lean`, ..., `src/App/Main.lean` exporting `def app := ... : PosixMachine CoreCaps _ UInt32`).
+   - **Do NOT create `src/Main.lean`**: the submission packager generates `src/Main.lean` wrapping your `<Pkg>.Main.app` automatically.
+
+2. **Parallel Fractal Decomposition & Milestone Checkpoints**:
+   - Once shared core types verify, use `lojita_node_spawn` + `lojita_node_wait` / `lojita_node_poll` to fan out independent modules concurrently across `nodes/<submod>` (`leaf_closed` or `leaf_workbench`).
+   - Push periodic progress milestones via `lojita_report_checkpoint` whenever a major module verifies or a differential test milestone passes.
+
+3. **Build Early, Seal, & Differentially Verify**:
+   - Build and seal `.node/testbed/executable` via `lojita_seal_deliverable(mainFile="src/<Pkg>/Main.lean", entry="<Pkg>.Main.app", outRel="executable", deps=[...])`.
+   - Run thorough differential tests comparing `lojita_test_sealed_exe` against `lojita_probe_ref_oracle` on normal, boundary, error, and flag-combination cases until stdout, stderr, and exit codes match faithfully.
+
+4. **Mandatory Final Output Receipt**:
+   - List every local `src/...` dependency module in topological order as `DEP=...`, and set `FILE=src/<Pkg>/Main.lean`:
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/<Pkg>/Main.lean
+WITNESS=
+DEP=src/<Pkg>/Types.lean
+LOJITA_RESULT_END
+```

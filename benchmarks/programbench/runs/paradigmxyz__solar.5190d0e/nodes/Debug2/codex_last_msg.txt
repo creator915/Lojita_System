@@ -1,0 +1,11 @@
+Implemented and verified `Solar.Debug.debug` for all four requested flags. Closed evaluations matched the supplied examples’ statistics totals and span counts. Complex expressions and unsampled constructs remain approximate.
+
+Checkpoint reported successfully.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Solar/Debug.lean
+WITNESS=
+LOJITA_RESULT_END

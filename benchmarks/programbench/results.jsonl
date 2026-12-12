@@ -120,3 +120,4 @@
 {"iid":"danmar__cppcheck.0a5b103","tier":4,"status":"DONE","score_pct":"8.3","passed":212,"total":2550,"solve_sec":1922,"eval_sec":922,"error_code":"","note":"main=Ck.Main mods=18"}
 {"iid":"lymphatus__caesium-clt.a529b2e","tier":3,"status":"FAILED","score_pct":"0.0","passed":0,"total":0,"solve_sec":3495,"eval_sec":33,"error_code":"EVAL_NO_JSON_RC_0","note":"main=Caesium.Main mods=14"}
 {"iid":"tree-sitter__tree-sitter.5e23cca","tier":4,"status":"DONE","score_pct":"55.2","passed":934,"total":1690,"solve_sec":2318,"eval_sec":548,"error_code":"","note":"main=Ts.Main mods=20"}
+{"iid":"paradigmxyz__solar.5190d0e","tier":4,"status":"DONE","score_pct":"72.6","passed":1836,"total":2528,"solve_sec":2602,"eval_sec":395,"error_code":"","note":"main=Solar.Main mods=13"}

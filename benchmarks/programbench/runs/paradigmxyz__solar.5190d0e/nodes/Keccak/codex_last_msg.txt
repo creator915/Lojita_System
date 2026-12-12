@@ -1,0 +1,13 @@
+Implemented `Solar.Keccak.selector` in pure Lean. Kernel verification passed, and all 40 selector tests and five full-digest checks matched, including long inputs and padding boundaries.
+
+`transfer(address,uint256)` → `a9059cbb`
+
+Checkpoint reported. Module ready for integration.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Solar/Keccak.lean
+WITNESS=
+LOJITA_RESULT_END

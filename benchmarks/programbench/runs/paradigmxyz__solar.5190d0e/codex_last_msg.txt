@@ -1,0 +1,25 @@
+Implemented and verified the cleanroom Lean 4 compiler, and sealed the static executable at `.node/testbed/executable`.
+
+**Differential testing: 522/522 cases matched** the reference, covering CLI options, parsing, diagnostics, imports, ABI generation, function hashes, and debug output.
+
+Full Solidity language equivalence remains unverified, particularly advanced semantic analysis and complex debug representations.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Solar/Main.lean
+WITNESS=
+DEP=src/Solar/Types.lean
+DEP=src/Solar/Ast.lean
+DEP=src/Solar/Lex.lean
+DEP=src/Solar/Keccak.lean
+DEP=src/Solar/Parser.lean
+DEP=src/Solar/Render.lean
+DEP=src/Solar/Cli.lean
+DEP=src/Solar/Abi.lean
+DEP=src/Solar/Load.lean
+DEP=src/Solar/Debug.lean
+DEP=src/Solar/Validate.lean
+DEP=src/Solar/Sema.lean
+LOJITA_RESULT_END

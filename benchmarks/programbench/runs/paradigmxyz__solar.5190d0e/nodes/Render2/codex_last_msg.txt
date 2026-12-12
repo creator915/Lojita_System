@@ -1,0 +1,9 @@
+Implemented `Solar.Render.render` and verified with `OK_MOD`. Closed evaluations matched the supplied samples. Checkpoint reported; ready for parent integration.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Solar/Render.lean
+WITNESS=
+LOJITA_RESULT_END

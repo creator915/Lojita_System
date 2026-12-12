@@ -1,0 +1,11 @@
+Implemented and verified `Solar.Cli.parse`. All supplied error samples matched, and successful option parsing was tested. Remappings remain inputs; unstable flags omit `-Z`. No filesystem or no-files validation is performed.
+
+The four help/version strings remain empty for parent substitution, as requested. Checkpoint reported.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Solar/Cli.lean
+WITNESS=
+LOJITA_RESULT_END
