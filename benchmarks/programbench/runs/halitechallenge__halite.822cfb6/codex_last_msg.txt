@@ -1,0 +1,20 @@
+Implemented and verified the Lean 4 runner. The sealed static executable is staged at `.node/testbed/executable`.
+
+Differential testing matched all 19 tournament cases after timestamp normalization and all 10 additional active-bot cases byte-for-byte. Known differences remain in occasional map-strength rounding, process scheduling, and shell-specific launch syntax.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Arena/Main.lean
+WITNESS=
+DEP=src/Arena/Types.lean
+DEP=src/Arena/Cli.lean
+DEP=src/Arena/Sys.lean
+DEP=src/Arena/Twist.lean
+DEP=src/Arena/Step.lean
+DEP=src/Arena/Terrain.lean
+DEP=src/Arena/Wire.lean
+DEP=src/Arena/Child.lean
+DEP=src/Arena/Match.lean
+LOJITA_RESULT_END

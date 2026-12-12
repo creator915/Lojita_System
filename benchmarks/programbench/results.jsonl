@@ -107,3 +107,4 @@
 {"iid":"parcel-bundler__lightningcss.aa2ed1e","tier":4,"status":"DONE","score_pct":"83.6","passed":2640,"total":3155,"solve_sec":2641,"eval_sec":302,"error_code":"","note":"main=Css.Main mods=16"}
 {"iid":"johnkerl__miller.8d85b46","tier":3,"status":"DONE","score_pct":"0.0","passed":0,"total":16070,"solve_sec":2722,"eval_sec":24,"error_code":"compile_failed","note":"main=Mill.Main mods=19"}
 {"iid":"naggie__dstask.ff57396","tier":2,"status":"DONE","score_pct":"97.6","passed":1552,"total":1589,"solve_sec":1756,"eval_sec":50,"error_code":"","note":"main=Ds.Main mods=13"}
+{"iid":"halitechallenge__halite.822cfb6","tier":3,"status":"DONE","score_pct":"80.8","passed":316,"total":391,"solve_sec":2375,"eval_sec":755,"error_code":"","note":"main=Arena.Main mods=10"}
