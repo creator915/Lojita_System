@@ -1,0 +1,9 @@
+Implemented and verified `Aln.Stats.run` in `src/Aln/Stats.lean`. Closed evaluation matched the supplied checksum, summary, quality, coverage, and error examples. GC bin centers remain approximate beyond those examples.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Aln/Stats.lean
+WITNESS=
+LOJITA_RESULT_END

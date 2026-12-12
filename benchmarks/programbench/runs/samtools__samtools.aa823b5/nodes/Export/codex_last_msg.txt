@@ -1,0 +1,9 @@
+Implemented and verified `Aln.Export.run` for FASTA, FASTQ, bam2fq, and import. Synthetic tests passed. BAM encoding remains delegated to the wrapper. Exact diagnostic and uncommon-option compatibility remain unconfirmed without a reference oracle.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Aln/Export.lean
+WITNESS=
+LOJITA_RESULT_END

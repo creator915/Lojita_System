@@ -1,0 +1,9 @@
+Implemented and verified `src/Aln/Bam.lean` with pure `decode` and split-output `encode`. Synthetic round-trip and malformed-input tests passed. No compression or I/O dependencies added.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Aln/Bam.lean
+WITNESS=
+LOJITA_RESULT_END

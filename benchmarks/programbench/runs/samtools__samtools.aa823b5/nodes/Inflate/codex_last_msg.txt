@@ -1,0 +1,11 @@
+Implemented and verified `Aln.Inflate.gunzip` with stored, fixed, and dynamic DEFLATE support, concatenated gzip/BGZF members, and truncated-input recovery.
+
+Synthetic tests passed. Output is capped at 32 MiB; trailer checksums are not validated.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Aln/Inflate.lean
+WITNESS=
+LOJITA_RESULT_END

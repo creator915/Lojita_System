@@ -1,0 +1,9 @@
+Implemented and verified `Aln.Edit.run` for `addreplacerg`, `reset`, `fixmate`, and basic file-based `reheader`. Synthetic closed-evaluation tests passed. Full command compatibility remains unverified; advanced `fixmate -M` handling and external-command reheader are not implemented.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Aln/Edit.lean
+WITNESS=
+LOJITA_RESULT_END

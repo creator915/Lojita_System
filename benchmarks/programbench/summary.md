@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **123**
+- Completed records: **124**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -127,3 +127,4 @@
 | `lymphatus__caesium-clt.a529b2e` | T3 | FAILED | 0.0% (0/0) | 3495s / 33s | EVAL_NO_JSON_RC_0 |
 | `tree-sitter__tree-sitter.5e23cca` | T4 | DONE | 55.2% (934/1690) | 2318s / 548s |  |
 | `paradigmxyz__solar.5190d0e` | T4 | DONE | 72.6% (1836/2528) | 2602s / 395s |  |
+| `samtools__samtools.aa823b5` | T4 | DONE | 58.9% (1073/1819) | 2704s / 559s |  |

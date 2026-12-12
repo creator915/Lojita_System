@@ -1,0 +1,9 @@
+Implemented and verified `Aln.Mark.run` in `src/Aln/Mark.lean`. Synthetic tests passed for paired and single duplicates, removal, statistics, and missing-input errors. Advanced regex options remain unsupported.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Aln/Mark.lean
+WITNESS=
+LOJITA_RESULT_END

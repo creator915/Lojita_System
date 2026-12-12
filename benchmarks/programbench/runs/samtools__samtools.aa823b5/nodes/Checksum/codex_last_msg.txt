@@ -1,0 +1,11 @@
+Implemented and verified `Aln.Checksum.run`. The four individual checksum columns, grouping, counts, and supplied error cases match the examples.
+
+**Limitation:** The combined checksum uses a fallback product and does not match the reference. Advanced options remain incomplete.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Aln/Checksum.lean
+WITNESS=
+LOJITA_RESULT_END

@@ -1,0 +1,11 @@
+Implemented and verified `Aln.Table.run` in `src/Aln/Table.lean`. Synthetic checks passed for default pileup output, quality and flag filtering, zero-depth rows, and missing-file diagnostics.
+
+Advanced BAQ recalculation and base-modification output are not implemented.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Aln/Table.lean
+WITNESS=
+LOJITA_RESULT_END

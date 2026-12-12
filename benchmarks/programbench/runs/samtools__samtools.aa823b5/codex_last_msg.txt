@@ -1,0 +1,36 @@
+Built and kernel-verified 24 pure Lean 4 modules. The sealed static executable is staged at `.node/testbed/executable`.
+
+**Differential testing:** 439/439 selected cases matched the reference oracle.
+
+Full compatibility remains incomplete: CRAM, interactive `tview`, and several specialized commands are unsupported or partial.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Aln/Main.lean
+WITNESS=
+DEP=src/Aln/Core.lean
+DEP=src/Aln/Usage.lean
+DEP=src/Aln/Fa.lean
+DEP=src/Aln/Filter.lean
+DEP=src/Aln/SamIO.lean
+DEP=src/Aln/View.lean
+DEP=src/Aln/Depth.lean
+DEP=src/Aln/Edit.lean
+DEP=src/Aln/Counts.lean
+DEP=src/Aln/Export.lean
+DEP=src/Aln/Bam.lean
+DEP=src/Aln/Order.lean
+DEP=src/Aln/Stats.lean
+DEP=src/Aln/Deflate.lean
+DEP=src/Aln/Inflate.lean
+DEP=src/Aln/Formats.lean
+DEP=src/Aln/Groups.lean
+DEP=src/Aln/Table.lean
+DEP=src/Aln/Index.lean
+DEP=src/Aln/Mark.lean
+DEP=src/Aln/Compare.lean
+DEP=src/Aln/Checksum.lean
+DEP=src/Aln/Extra.lean
+LOJITA_RESULT_END

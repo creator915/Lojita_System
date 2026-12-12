@@ -1,0 +1,9 @@
+Implemented and verified `Aln.Depth.run` in `src/Aln/Depth.lean`. Synthetic checks passed for common depth and coverage invocations, filtering, file selection, and output handling. Histogram output remains unsupported.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Aln/Depth.lean
+WITNESS=
+LOJITA_RESULT_END
