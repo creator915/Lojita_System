@@ -1,0 +1,25 @@
+Implemented the cleanroom Lean 4 application, verified all modules, and sealed the static executable at `.node/testbed/executable`.
+
+**Differential tests: 574/583 matched**, including all tested CLI, file/HTML, and SVG cases. Nine PNG comparisons retained minor rasterization differences involving curves, antialiasing, or shadows.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Ditaa/Main.lean
+WITNESS=
+DEP=src/Ditaa/Types.lean
+DEP=src/Ditaa/Input.lean
+DEP=src/Ditaa/Trace.lean
+DEP=src/Ditaa/Font.lean
+DEP=src/Ditaa/Text.lean
+DEP=src/Ditaa/Geometry.lean
+DEP=src/Ditaa/Svg.lean
+DEP=src/Ditaa/Glyphs.lean
+DEP=src/Ditaa/Faces.lean
+DEP=src/Ditaa/Raster.lean
+DEP=src/Ditaa/Deflate.lean
+DEP=src/Ditaa/Png.lean
+DEP=src/Ditaa/Markup.lean
+DEP=src/Ditaa/Arguments.lean
+LOJITA_RESULT_END

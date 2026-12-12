@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 4 files:   0%|          | 0/4 [00:00<?, ?it/s][AFetching 4 files: 100%|██████████| 4/4 [00:00<00:00, 2127.74it/s]
+Evaluating: 100%|████████████████████████████████████████████████████| 1/1 [03:52<00:00, 232.63s/it]                                                                                                    
+                Evaluation Summary                 
+ Instance                       Score  Comment     
+ stathissideris__ditaa.f2286c4     90  609 tests   
+ Average                           90  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

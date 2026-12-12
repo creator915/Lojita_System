@@ -1,0 +1,11 @@
+Implemented and verified `src/Ditaa/Deflate.lean` with level-4 lazy matching, dynamic and fixed Huffman coding, stored blocks, and Adler-32.
+
+Independent decompression tests passed, including multi-block inputs. **One discrepancy remains:** the 40×70 white example produces 74 valid bytes rather than the expected 77. Byte-exact Java compatibility is therefore unconfirmed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Ditaa/Deflate.lean
+WITNESS=Ditaa.Deflate.compress
+LOJITA_RESULT_END

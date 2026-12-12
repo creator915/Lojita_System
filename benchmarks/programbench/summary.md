@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **124**
+- Completed records: **125**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -128,3 +128,4 @@
 | `tree-sitter__tree-sitter.5e23cca` | T4 | DONE | 55.2% (934/1690) | 2318s / 548s |  |
 | `paradigmxyz__solar.5190d0e` | T4 | DONE | 72.6% (1836/2528) | 2602s / 395s |  |
 | `samtools__samtools.aa823b5` | T4 | DONE | 58.9% (1073/1819) | 2704s / 559s |  |
+| `stathissideris__ditaa.f2286c4` | T3 | DONE | 90.8% (619/681) | 4335s / 234s |  |

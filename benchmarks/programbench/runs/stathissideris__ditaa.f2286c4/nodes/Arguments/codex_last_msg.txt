@@ -1,0 +1,9 @@
+Implemented and verified `src/Ditaa/Arguments.lean`. All 29 supplied oracle cases and 45 additional boundary tests passed. Encoding validation uses a finite, case-insensitive list of supported names and aliases.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Ditaa/Arguments.lean
+WITNESS=Ditaa.Arguments.parse
+LOJITA_RESULT_END
