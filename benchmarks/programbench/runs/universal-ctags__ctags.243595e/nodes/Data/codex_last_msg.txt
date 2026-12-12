@@ -1,0 +1,9 @@
+Implemented and verified `Tags.Data.parse` for all ten requested languages. Checked representative samples, corrected YAML end lines, and removed the temporary dependency copy. HTML supports embedded CSS; JavaScript parsing remains with the parent.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Tags/Data.lean
+WITNESS=
+LOJITA_RESULT_END

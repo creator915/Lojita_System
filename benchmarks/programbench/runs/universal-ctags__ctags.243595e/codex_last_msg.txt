@@ -1,0 +1,29 @@
+Implemented and kernel-verified the cleanroom Lean 4 executable, sealed at `.node/testbed/executable`.
+
+The final differential suite matched the reference on **50/50 cases**, covering multiple languages, CLI options, output formats, custom regexes, and error handling.
+
+Full Universal Ctags parity remains incomplete, particularly for less-common language parsers and advanced syntax.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Tags/Main.lean
+WITNESS=
+DEP=src/Tags/Types.lean
+DEP=src/Tags/Registry.lean
+DEP=src/Tags/Config.lean
+DEP=src/Tags/Listings.lean
+DEP=src/Tags/Render.lean
+DEP=src/Tags/Pseudo.lean
+DEP=src/Tags/Cpp.lean
+DEP=src/Tags/Web.lean
+DEP=src/Tags/Py.lean
+DEP=src/Tags/Lang.lean
+DEP=src/Tags/Data.lean
+DEP=src/Tags/Regex.lean
+DEP=src/Tags/Build.lean
+DEP=src/Tags/Script.lean
+DEP=src/Tags/More.lean
+DEP=src/Tags/Parse.lean
+LOJITA_RESULT_END

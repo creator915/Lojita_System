@@ -1,0 +1,9 @@
+Implemented and verified `Tags.Script.parse` for all ten requested languages. Sample checks passed. Only `src/Tags/Script.lean` remains.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Tags/Script.lean
+WITNESS=
+LOJITA_RESULT_END

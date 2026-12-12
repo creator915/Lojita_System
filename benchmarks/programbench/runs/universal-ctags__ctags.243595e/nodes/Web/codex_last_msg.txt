@@ -1,0 +1,9 @@
+Implemented and verified `Tags.Web.parse` for JavaScript, TypeScript, and Java. Tested all supplied samples and additional scope and prototype cases. Only `src/Tags/Web.lean` remains.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Tags/Web.lean
+WITNESS=
+LOJITA_RESULT_END

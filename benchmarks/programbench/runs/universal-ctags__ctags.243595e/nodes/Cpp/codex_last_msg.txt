@@ -1,0 +1,9 @@
+Implemented and verified `Tags.Cpp.parse`. Tested all three supplied samples and additional C++ cases. Only `src/Tags/Cpp.lean` remains in the submission.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Tags/Cpp.lean
+WITNESS=
+LOJITA_RESULT_END

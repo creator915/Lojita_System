@@ -1,0 +1,9 @@
+Implemented and verified `src/Tags/Regex.lean`. Closed tests passed for regex matching, captures, kinds, nested scopes, and multiline extraction. Only the requested module remains.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Tags/Regex.lean
+WITNESS=
+LOJITA_RESULT_END

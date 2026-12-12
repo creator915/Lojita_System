@@ -1,0 +1,9 @@
+Implemented and verified `Tags.Lang.parse` for all nine requested languages. Checked supplied examples and additional samples. Removed the temporary dependency copy; only `src/Tags/Lang.lean` remains.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Tags/Lang.lean
+WITNESS=
+LOJITA_RESULT_END
