@@ -1,0 +1,27 @@
+Built, verified, and sealed the Lean 4 executable at `.node/testbed/executable`.
+
+The final differential smoke suite passed **66/66 cases**, after normalizing runtime-specific paths, timing, and random temporary filenames.
+
+Known limitations include incomplete Bash compatibility for complex `.envrc` scripts and limited network support outside loopback HTTP.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Env/Main.lean
+WITNESS=
+DEP=src/Env/Types.lean
+DEP=src/Env/Config.lean
+DEP=src/Env/Codec.lean
+DEP=src/Env/Quote.lean
+DEP=src/Env/Dotenv.lean
+DEP=src/Env/Zlib.lean
+DEP=src/Env/Dump.lean
+DEP=src/Env/Rc.lean
+DEP=src/Env/Messages.lean
+DEP=src/Env/Proc.lean
+DEP=src/Env/Words.lean
+DEP=src/Env/Script.lean
+DEP=src/Env/Load.lean
+DEP=src/Env/Fetch.lean
+LOJITA_RESULT_END

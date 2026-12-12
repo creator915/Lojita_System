@@ -1,0 +1,9 @@
+Implemented and verified `Env.Codec`. SHA-256, including the required `.envrc` digest, and both Base64 variants passed the test vectors. Sent the complete source to the parent in two checkpoint chunks.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Env/Codec.lean
+WITNESS=
+LOJITA_RESULT_END

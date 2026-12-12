@@ -1,0 +1,9 @@
+Implemented and verified `Env.Quote.render` for all eight requested shells. Closed tests matched the supplied examples, preserving input order and using deterministic GHA delimiters. Both source chunks were delivered to the parent. No reference oracle was available.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Env/Quote.lean
+WITNESS=
+LOJITA_RESULT_END

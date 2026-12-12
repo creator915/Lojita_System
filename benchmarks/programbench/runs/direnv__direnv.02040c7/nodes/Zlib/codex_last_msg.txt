@@ -1,0 +1,9 @@
+Implemented and verified `Env.Zlib` with lazy LZ77, fixed and dynamic Huffman coding, stored blocks, and checksum validation. The supplied Go vector matches byte-for-byte. Round-trip tests passed. All four source chunks were delivered to the parent.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Env/Zlib.lean
+WITNESS=
+LOJITA_RESULT_END

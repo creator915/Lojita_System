@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **111**
+- Completed records: **112**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -115,3 +115,4 @@
 | `naggie__dstask.ff57396` | T2 | DONE | 97.6% (1552/1589) | 1756s / 50s |  |
 | `halitechallenge__halite.822cfb6` | T3 | DONE | 80.8% (316/391) | 2375s / 755s |  |
 | `universal-ctags__ctags.243595e` | T3 | DONE | 47.0% (1213/2579) | 2470s / 773s |  |
+| `direnv__direnv.02040c7` | T2 | DONE | 92.9% (904/973) | 2213s / 73s |  |
