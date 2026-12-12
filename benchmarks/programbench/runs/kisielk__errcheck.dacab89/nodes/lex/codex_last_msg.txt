@@ -1,0 +1,10 @@
+Implemented and verified `src/Err/Lex.lean` with `Err.Lex.lex` and `Err.Lex.isIdent`. Edge-case tests passed, including Unicode byte positions, semicolon insertion, delimiter pairing, all Go operators, and a 50,000-token input. Checkpoint reported.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Err/Lex.lean
+WITNESS=Err.Lex.lex
+DEP=src/Err/Types.lean
+LOJITA_RESULT_END

@@ -1,0 +1,12 @@
+Implemented and verified `src/Err/Cli.lean` with `parse` and `ignored`. Closed tests passed, and the final checkpoint was reported.
+
+Regex support covers common Go patterns and diagnostics, but not every Unicode property or escape.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Err/Cli.lean
+WITNESS=Err.Cli.parse
+DEP=src/Err/Types.lean
+LOJITA_RESULT_END

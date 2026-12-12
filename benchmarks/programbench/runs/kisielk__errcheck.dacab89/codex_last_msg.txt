@@ -1,0 +1,20 @@
+Implemented and verified the Lean 4 errcheck replacement. The sealed static ELF is staged at `.node/testbed/executable`.
+
+**Differential testing:** 214 of 216 cases matched exactly. The two remaining differences were verbose package-check ordering, which also varies between reference runs.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Err/Main.lean
+WITNESS=
+DEP=src/Err/Types.lean
+DEP=src/Err/Eff.lean
+DEP=src/Err/Lex.lean
+DEP=src/Err/Cli.lean
+DEP=src/Err/Load.lean
+DEP=src/Err/Go.lean
+DEP=src/Err/Diag.lean
+DEP=src/Err/Expr.lean
+DEP=src/Err/Check.lean
+LOJITA_RESULT_END
