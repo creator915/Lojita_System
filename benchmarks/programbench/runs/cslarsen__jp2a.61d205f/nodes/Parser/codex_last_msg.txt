@@ -1,0 +1,9 @@
+Implemented and verified `src/Jp/Parser.lean`. All 14 closed evaluation checks passed. No oracle was available; help and version text are isolated for replacement. Temporary verification files were removed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Jp/Parser.lean
+WITNESS=
+LOJITA_RESULT_END

@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **117**
+- Completed records: **118**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -121,3 +121,4 @@
 | `cweill__gotests.2a672c5` | T3 | DONE | 96.2% (724/752) | 1933s / 60s |  |
 | `incu6us__goimports-reviser.81bd549` | T3 | DONE | 96.6% (577/597) | 2224s / 38s |  |
 | `tomarrell__wrapcheck.c058da1` | T3 | DONE | 83.2% (557/669) | 2215s / 177s |  |
+| `cslarsen__jp2a.61d205f` | T3 | DONE | 99.4% (710/714) | 2420s / 32s |  |

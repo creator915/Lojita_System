@@ -1,0 +1,11 @@
+Implemented and verified `Jp.Inverse.inverse` with IJG ISLOW integer IDCT, DC shortcuts, natural-order dequantization, and clamped raster output. All differential and edge-case tests passed.
+
+```text
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Jp/Inverse.lean
+WITNESS=
+LOJITA_RESULT_END
+```

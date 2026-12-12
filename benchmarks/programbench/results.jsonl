@@ -115,3 +115,4 @@
 {"iid":"cweill__gotests.2a672c5","tier":3,"status":"DONE","score_pct":"96.2","passed":724,"total":752,"solve_sec":1933,"eval_sec":60,"error_code":"","note":"main=Got.Main mods=14"}
 {"iid":"incu6us__goimports-reviser.81bd549","tier":3,"status":"DONE","score_pct":"96.6","passed":577,"total":597,"solve_sec":2224,"eval_sec":38,"error_code":"","note":"main=Reviser.Main mods=10"}
 {"iid":"tomarrell__wrapcheck.c058da1","tier":3,"status":"DONE","score_pct":"83.2","passed":557,"total":669,"solve_sec":2215,"eval_sec":177,"error_code":"","note":"main=Wrap.Main mods=12"}
+{"iid":"cslarsen__jp2a.61d205f","tier":3,"status":"DONE","score_pct":"99.4","passed":710,"total":714,"solve_sec":2420,"eval_sec":32,"error_code":"","note":"main=Jp.Main mods=8"}

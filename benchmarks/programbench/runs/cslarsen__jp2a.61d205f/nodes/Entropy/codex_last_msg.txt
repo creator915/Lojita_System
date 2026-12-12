@@ -1,0 +1,9 @@
+Implemented and verified `src/Jp/Entropy.lean`, including sequential and progressive JPEG decoding, restart markers, byte stuffing, EOBRUN, and coefficient refinement. Passed 17 crafted scan tests and a 4,096-block decoding test.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Jp/Entropy.lean
+WITNESS=
+LOJITA_RESULT_END

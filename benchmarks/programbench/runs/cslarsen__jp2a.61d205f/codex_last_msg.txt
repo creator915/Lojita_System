@@ -1,0 +1,18 @@
+Implemented and verified the Lean 4 jp2a replacement. The sealed executable is staged at `.node/testbed/executable`.
+
+All **167 final differential tests passed**. JPEG decoding and rendering are implemented in Lean. HTTPS, FTP, and hostname-based transfers use shell-free system curl; live external network access was not tested.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Jp/Main.lean
+WITNESS=
+DEP=src/Jp/Types.lean
+DEP=src/Jp/Inverse.lean
+DEP=src/Jp/Entropy.lean
+DEP=src/Jp/Jpeg.lean
+DEP=src/Jp/Parser.lean
+DEP=src/Jp/Paint.lean
+DEP=src/Jp/Url.lean
+LOJITA_RESULT_END
