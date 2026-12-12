@@ -113,3 +113,4 @@
 {"iid":"jgm__pandoc.5caad90","tier":4,"status":"FAILED","score_pct":"0.0","passed":0,"total":0,"solve_sec":2828,"eval_sec":1201,"error_code":"EVAL_NO_JSON_RC_124","note":"main=Quill.Main mods=23"}
 {"iid":"kisielk__errcheck.dacab89","tier":3,"status":"DONE","score_pct":"81.5","passed":434,"total":532,"solve_sec":1853,"eval_sec":125,"error_code":"","note":"main=Err.Main mods=10"}
 {"iid":"cweill__gotests.2a672c5","tier":3,"status":"DONE","score_pct":"96.2","passed":724,"total":752,"solve_sec":1933,"eval_sec":60,"error_code":"","note":"main=Got.Main mods=14"}
+{"iid":"incu6us__goimports-reviser.81bd549","tier":3,"status":"DONE","score_pct":"96.6","passed":577,"total":597,"solve_sec":2224,"eval_sec":38,"error_code":"","note":"main=Reviser.Main mods=10"}

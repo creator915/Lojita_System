@@ -1,0 +1,18 @@
+Implemented, verified, and sealed the Lean 4 executable at `.node/testbed/executable`. It matched all 366 differential regression cases after normalizing timestamps. Formatting and package discovery use the installed Go toolchain through direct POSIX calls without a shell.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Reviser/Main.lean
+WITNESS=
+DEP=src/Reviser/Types.lean
+DEP=src/Reviser/Flags.lean
+DEP=src/Reviser/Groups.lean
+DEP=src/Reviser/Lex.lean
+DEP=src/Reviser/Rewrite.lean
+DEP=src/Reviser/Platform.lean
+DEP=src/Reviser/GoTools.lean
+DEP=src/Reviser/Paths.lean
+DEP=src/Reviser/Engine.lean
+LOJITA_RESULT_END

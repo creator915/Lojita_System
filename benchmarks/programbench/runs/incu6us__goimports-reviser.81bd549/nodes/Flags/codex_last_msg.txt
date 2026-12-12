@@ -1,0 +1,12 @@
+Implemented and verified `Reviser.Flags.parse` and sent the complete source in two checkpoints. All 12 local test cases evaluated successfully.
+
+No host oracle was available. The help text and full version banner remain approximate, based on the [CLI documentation](https://pkg.go.dev/github.com/incu6us/goimports-reviser/v3). The requested version-only string is exact.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Reviser/Flags.lean
+DEP=src/Reviser/Types.lean
+WITNESS=Reviser.Flags.parse
+LOJITA_RESULT_END

@@ -1,0 +1,12 @@
+Implemented and verified `Reviser.Groups`. Closed probes passed for classification, aliases, grouping, and comment preservation. Sent the complete source in two checkpoint chunks.
+
+No CLI oracle was available; used the [documented examples](https://pkg.go.dev/github.com/incu6us/goimports-reviser/v3) for guidance.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Reviser/Groups.lean
+DEP=src/Reviser/Types.lean
+WITNESS=Reviser.Groups.groups
+LOJITA_RESULT_END

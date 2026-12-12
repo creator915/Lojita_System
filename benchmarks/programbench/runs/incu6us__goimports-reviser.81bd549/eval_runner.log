@@ -1,0 +1,9 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 13 files:   0%|          | 0/13 [00:00<?, ?it/s][AFetching 13 files: 100%|██████████| 13/13 [00:00<00:00, 2972.74it/s]
+Evaluating: 100%|█████████████████████████████████████████████████████| 1/1 [00:37<00:00, 37.49s/it]                                                                                                    
+                   Evaluation Summary                   
+ Instance                            Score  Comment     
+ incu6us__goimports-reviser.81bd549     97  513 tests   
+ Average                                97  1 instances 
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.
