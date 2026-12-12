@@ -1,0 +1,11 @@
+Implemented and verified `Got.Regex.compile` in `src/Got/Regex.lean`. All 225 matching tests passed, and malformed expressions produce Go-style diagnostics. Unicode property support covers identifier categories and common scripts.
+
+Checkpoint submitted. `src/` contains only the requested module.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Got/Regex.lean
+WITNESS=
+LOJITA_RESULT_END

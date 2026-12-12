@@ -1,0 +1,26 @@
+Implemented and verified the pure Lean 4 executable, sealed at `.node/testbed/executable`.
+
+The final regression suite matched 142 of 143 oracle comparisons. The remaining case showed nondeterministic generic substitution in the reference. Eight mock Ollama comparisons also matched stdout and stderr.
+
+Known limitations include incomplete Go syntax and custom-template coverage, and local-only Ollama connectivity.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Got/Main.lean
+WITNESS=
+DEP=src/Got/Types.lean
+DEP=src/Got/Lex.lean
+DEP=src/Got/Parser.lean
+DEP=src/Got/Model.lean
+DEP=src/Got/Render.lean
+DEP=src/Got/Format.lean
+DEP=src/Got/Flags.lean
+DEP=src/Got/Regex.lean
+DEP=src/Got/Json.lean
+DEP=src/Got/Files.lean
+DEP=src/Got/Custom.lean
+DEP=src/Got/Ollama.lean
+DEP=src/Got/Generate.lean
+LOJITA_RESULT_END

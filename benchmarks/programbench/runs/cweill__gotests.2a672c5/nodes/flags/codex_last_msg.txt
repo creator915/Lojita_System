@@ -1,0 +1,9 @@
+Implemented and verified `Got.Flags.parse` with all 20 flags, environment defaults, Go-style errors, help, and version handling. Closed evaluation confirmed edge cases and exact help/version text. Checkpoint submitted.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Got/Flags.lean
+WITNESS=
+LOJITA_RESULT_END

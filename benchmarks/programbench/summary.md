@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **114**
+- Completed records: **115**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -118,3 +118,4 @@
 | `direnv__direnv.02040c7` | T2 | DONE | 92.9% (904/973) | 2213s / 73s |  |
 | `jgm__pandoc.5caad90` | T4 | FAILED | 0.0% (0/0) | 2828s / 1201s | EVAL_NO_JSON_RC_124 |
 | `kisielk__errcheck.dacab89` | T3 | DONE | 81.5% (434/532) | 1853s / 125s |  |
+| `cweill__gotests.2a672c5` | T3 | DONE | 96.2% (724/752) | 1933s / 60s |  |

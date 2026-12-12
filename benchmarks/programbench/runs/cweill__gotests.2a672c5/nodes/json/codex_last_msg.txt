@@ -1,0 +1,9 @@
+Implemented and verified `Got.Json.parseObject` and `Got.Json.quote` in 260 lines of pure Lean 4. Tests passed for nested values, Unicode escapes, malformed input, numeric overflow, and nesting limits. Checkpoint submitted; temporary tests removed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Got/Json.lean
+WITNESS=
+LOJITA_RESULT_END
