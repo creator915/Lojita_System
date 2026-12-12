@@ -1,0 +1,35 @@
+Implemented and verified the pure Lean 4 CLI, then sealed the static executable at `.node/testbed/executable`.
+
+**Differential testing:** 389/389 selected oracle comparisons passed.
+
+Full Pandoc compatibility remains incomplete. Known gaps include office and ebook archive formats, PDF rendering, general external filters, and advanced template and citation behavior.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Quill/Main.lean
+WITNESS=
+DEP=src/Quill/Types.lean
+DEP=src/Quill/Wire.lean
+DEP=src/Quill/Messages.lean
+DEP=src/Quill/Biblio.lean
+DEP=src/Quill/Inline.lean
+DEP=src/Quill/Markdown.lean
+DEP=src/Quill/Catalog.lean
+DEP=src/Quill/Cli.lean
+DEP=src/Quill/Metadata.lean
+DEP=src/Quill/Html.lean
+DEP=src/Quill/Text.lean
+DEP=src/Quill/Write.lean
+DEP=src/Quill/Read.lean
+DEP=src/Quill/Media.lean
+DEP=src/Quill/Driver.lean
+DEP=src/Quill/Highlight.lean
+DEP=src/Quill/Native.lean
+DEP=src/Quill/Template.lean
+DEP=src/Quill/Extra.lean
+DEP=src/Quill/Filters.lean
+DEP=src/Quill/Notebook.lean
+DEP=src/Quill/Convert.lean
+LOJITA_RESULT_END

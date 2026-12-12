@@ -1,0 +1,10 @@
+Implemented and verified `Quill.Inline.parse` and `Quill.Inline.parseAttr`. Closed evaluations passed for formatting, links, attributes, notes, citations, math, raw content, emoji, and extension-disabled behavior. No Pandoc oracle was available for differential testing.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Quill/Inline.lean
+WITNESS=Quill.Inline.parse
+DEP=src/Quill/Types.lean
+LOJITA_RESULT_END

@@ -1,0 +1,10 @@
+Implemented and verified `Quill.Filters.filterDoc`. Ten closed-evaluation cases passed, covering string transformations, Header changes, conditional replacements, list operations, metadata, and document callbacks. The interpreter is pure and intentionally supports a Lua subset.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Quill/Filters.lean
+WITNESS=Quill.Filters.filterDoc
+DEP=src/Quill/Types.lean
+LOJITA_RESULT_END

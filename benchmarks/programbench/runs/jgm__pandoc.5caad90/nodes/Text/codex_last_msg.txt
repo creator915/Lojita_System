@@ -1,0 +1,10 @@
+Implemented and verified `Quill.Text.write` for plain text, Markdown, CommonMark, and GFM, with basic RST and Org support. Smoke tests passed for wrapping, nested lists, code, tables, links, and notes. Exact Pandoc parity remains unconfirmed because no oracle was mounted.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Quill/Text.lean
+DEP=src/Quill/Types.lean
+WITNESS=Quill.Text.write
+LOJITA_RESULT_END

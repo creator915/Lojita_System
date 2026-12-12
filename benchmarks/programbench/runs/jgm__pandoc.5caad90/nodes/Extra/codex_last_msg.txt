@@ -1,0 +1,10 @@
+Implemented and kernel-verified `Quill.Extra.write` for all requested writer families. Closed evaluation matched the supplied examples. Additional tests covered tables, definition lists, and nested sections. Full Pandoc compatibility remains unverified.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Quill/Extra.lean
+WITNESS=Quill.Extra.write
+DEP=src/Quill/Types.lean
+LOJITA_RESULT_END

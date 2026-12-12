@@ -1,0 +1,10 @@
+Implemented and verified `Quill.Read.read` with HTML parsing and best-effort LaTeX, RST, and Org adapters. Closed evaluations passed for nested formatting, lists, tables, metadata, duplicate heading IDs, and fallback handling. Exact Pandoc equivalence remains untested because no oracle was mounted.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Quill/Read.lean
+DEP=src/Quill/Types.lean
+WITNESS=Quill.Read.read
+LOJITA_RESULT_END

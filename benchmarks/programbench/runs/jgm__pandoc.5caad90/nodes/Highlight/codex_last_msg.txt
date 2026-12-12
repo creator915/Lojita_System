@@ -1,0 +1,10 @@
+Implemented and verified `Quill.Highlight.render`. Closed evaluation matched the supplied examples, including numbered lines, HTML escaping, and unknown-language fallback. Additional languages use heuristic tokenization.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Quill/Highlight.lean
+WITNESS=Quill.Highlight.render
+DEP=src/Quill/Types.lean
+LOJITA_RESULT_END

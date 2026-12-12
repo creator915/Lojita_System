@@ -1,0 +1,10 @@
+Implemented and verified `src/Quill/Native.lean` with `write` and `read`. All supplied output samples matched. Additional tests covered tables, citations, and string escapes.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Quill/Native.lean
+WITNESS=Quill.Native.write
+DEP=src/Quill/Types.lean
+LOJITA_RESULT_END

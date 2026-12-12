@@ -1,0 +1,10 @@
+Implemented and verified `src/Quill/Html.lean` with `write`, `inlines`, and `toc`. Closed evaluation tests passed. Exact Pandoc parity remains unconfirmed because no oracle was available; complex TeX rendering is approximate.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Quill/Html.lean
+WITNESS=Quill.Html.write
+DEP=src/Quill/Types.lean
+LOJITA_RESULT_END

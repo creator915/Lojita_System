@@ -1,0 +1,10 @@
+Implemented and verified `Quill.Write.write` with LaTeX, Beamer, RST, man, Org, AsciiDoc, MediaWiki, and additional writer support. Closed evaluation passed representative formatting tests. Exact Pandoc parity remains unverified because no conversion oracle was available.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Quill/Write.lean
+WITNESS=Quill.Write.write
+DEP=src/Quill/Types.lean
+LOJITA_RESULT_END

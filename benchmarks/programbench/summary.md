@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **112**
+- Completed records: **113**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -116,3 +116,4 @@
 | `halitechallenge__halite.822cfb6` | T3 | DONE | 80.8% (316/391) | 2375s / 755s |  |
 | `universal-ctags__ctags.243595e` | T3 | DONE | 47.0% (1213/2579) | 2470s / 773s |  |
 | `direnv__direnv.02040c7` | T2 | DONE | 92.9% (904/973) | 2213s / 73s |  |
+| `jgm__pandoc.5caad90` | T4 | FAILED | 0.0% (0/0) | 2828s / 1201s | EVAL_NO_JSON_RC_124 |
