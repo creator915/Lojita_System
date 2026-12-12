@@ -1,0 +1,9 @@
+Implemented and verified `Ts.Config` with `config`, `discover`, and `run`. Representative oracle comparisons passed. Regex validation remains approximate.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Ts/Config.lean
+WITNESS=Ts.Config.run
+LOJITA_RESULT_END

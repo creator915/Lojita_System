@@ -1,0 +1,9 @@
+Implemented and kernel-verified `Ts.InitRepo.run`. Oracle comparisons matched all 31 default files and 36 of 37 extended files. The Zig fingerprint uses a deterministic suffix instead of randomness. Legacy `--update` migrations are partially supported.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Ts/InitRepo.lean
+WITNESS=
+LOJITA_RESULT_END

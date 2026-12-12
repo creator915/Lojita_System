@@ -1,0 +1,9 @@
+Implemented and kernel-verified `Ts.Ver.run`. Closed evaluation matched the supplied probes for version reporting, error messages, bumps, downgrades, and multi-file updates.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Ts/Ver.lean
+WITNESS=Ts.Ver.run
+LOJITA_RESULT_END

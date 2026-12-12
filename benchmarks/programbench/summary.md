@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **121**
+- Completed records: **122**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -125,3 +125,4 @@
 | `kaushiksrini__parqeye.8072121` | T3 | DONE | 97.5% (550/564) | 2280s / 253s |  |
 | `danmar__cppcheck.0a5b103` | T4 | DONE | 8.3% (212/2550) | 1922s / 922s |  |
 | `lymphatus__caesium-clt.a529b2e` | T3 | FAILED | 0.0% (0/0) | 3495s / 33s | EVAL_NO_JSON_RC_0 |
+| `tree-sitter__tree-sitter.5e23cca` | T4 | DONE | 55.2% (934/1690) | 2318s / 548s |  |

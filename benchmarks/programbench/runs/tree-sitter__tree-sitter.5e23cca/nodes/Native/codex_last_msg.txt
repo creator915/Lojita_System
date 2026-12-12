@@ -1,0 +1,10 @@
+Implemented and verified `Ts.Native.convert` and `Ts.Native.run` in pure Lean 4. Reference comparisons matched the tested grammar JSON outputs and syntax diagnostics. The implementation supports a JS DSL subset, not arbitrary JavaScript.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Ts/Native.lean
+WITNESS=
+DEP=src/Ts/Types.lean
+LOJITA_RESULT_END

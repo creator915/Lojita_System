@@ -1,0 +1,32 @@
+Implemented, kernel-verified, and sealed the Lean 4 executable at `.node/testbed/executable`.
+
+**Validation:** All 67 final differential cases matched the reference. Interactive initialization and native parser compilation also passed separate tests.
+
+Full parity remains incomplete for complex grammars, dynamic language execution, WebAssembly, and playground serving.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Ts/Main.lean
+WITNESS=
+DEP=src/Ts/Types.lean
+DEP=src/Ts/Commands.lean
+DEP=src/Ts/Cli.lean
+DEP=src/Ts/Completion.lean
+DEP=src/Ts/Files.lean
+DEP=src/Ts/Config.lean
+DEP=src/Ts/Ver.lean
+DEP=src/Ts/Build.lean
+DEP=src/Ts/InitRepo.lean
+DEP=src/Ts/Native.lean
+DEP=src/Ts/Format.lean
+DEP=src/Ts/Emit.lean
+DEP=src/Ts/LR.lean
+DEP=src/Ts/Gen.lean
+DEP=src/Ts/Runtime.lean
+DEP=src/Ts/Host.lean
+DEP=src/Ts/Compiler.lean
+DEP=src/Ts/Palette.lean
+DEP=src/Ts/Wizard.lean
+LOJITA_RESULT_END

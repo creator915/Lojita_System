@@ -1,0 +1,10 @@
+Implemented and verified `Ts.Build.run` for both commands, including option handling, common diagnostics, and playground export. Compilation and serving are simulated as requested.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Ts/Build.lean
+WITNESS=Ts.Build.run
+DEP=src/Ts/Types.lean
+LOJITA_RESULT_END

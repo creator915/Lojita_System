@@ -1,0 +1,10 @@
+Verified `Ts.Gen.run` with JSON node-type generation, error diagnostics, and deprecation warnings. Eight node-type fixtures matched reference output sizes. Native JS and full parser generation remain unsupported.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=sys_integrator
+FILE=src/Ts/Gen.lean
+WITNESS=Ts.Gen.run
+DEP=src/Ts/Types.lean
+LOJITA_RESULT_END
