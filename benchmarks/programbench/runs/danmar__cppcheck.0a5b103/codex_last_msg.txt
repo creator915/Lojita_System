@@ -1,0 +1,30 @@
+Verified and sealed the pure Lean 4 implementation at `.node/testbed/executable`.
+
+**373/373 sampled differential tests passed**, covering CLI validation, configuration handling, preprocessing, project loading, non-security lint diagnostics, and report formatting.
+
+This is a partial Cppcheck implementation. It excludes vulnerability-discovery checks and does not reproduce the complete analysis engine or external integrations. Checker-report metadata is for output compatibility.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Ck/Main.lean
+WITNESS=
+DEP=src/Ck/Base.lean
+DEP=src/Ck/World.lean
+DEP=src/Ck/Import.lean
+DEP=src/Ck/Markup.lean
+DEP=src/Ck/Match.lean
+DEP=src/Ck/Switch.lean
+DEP=src/Ck/Cli.lean
+DEP=src/Ck/Catalog.lean
+DEP=src/Ck/Driver.lean
+DEP=src/Ck/Pre.lean
+DEP=src/Ck/Lint.lean
+DEP=src/Ck/Inputs.lean
+DEP=src/Ck/Registry.lean
+DEP=src/Ck/Format.lean
+DEP=src/Ck/Debug.lean
+DEP=src/Ck/Sidecar.lean
+DEP=src/Ck/Analyze.lean
+LOJITA_RESULT_END

@@ -1,0 +1,9 @@
+Implemented and verified `Ck.Pre.preprocess`. The supplied probe matched the expected output, configuration labels, and missing-include diagnostics.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Ck/Pre.lean
+WITNESS=
+LOJITA_RESULT_END

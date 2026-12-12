@@ -1,0 +1,12 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 13 files:   0%|          | 0/13 [00:00<?, ?it/s][AFetching 13 files: 100%|██████████| 13/13 [00:00<00:00, 2830.16it/s]
+                                                                                                    [danmar__cppcheck.0a5b103] branch 1d3bd4a2de11: attempt failed (results_read_failed); retrying (1 left)
+Evaluating:   0%|                                                             | 0/1 [01:05<?, ?it/s]                                                                                                    [danmar__cppcheck.0a5b103] branch 1d3bd4a2de11 failed (results_read_failed), continuing with remaining branches
+Evaluating:   0%|                                                             | 0/1 [01:07<?, ?it/s]Evaluating: 100%|████████████████████████████████████████████████████| 1/1 [15:20<00:00, 920.71s/it]                                                                                                    
+                               Evaluation Summary                               
+ Instance                  Score  Comment                                       
+ danmar__cppcheck.0a5b103      6  ERRORS: BRANCH: 1d3bd4a2de11:                 
+                                  results_read_failed                           
+ Average                       6  1 instances                                   
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

@@ -1,0 +1,9 @@
+Implemented and verified `Ck.Lint`. The supplied sample matches exactly, including diagnostic order, positions, and metadata. Cross-unit usage, nested scopes, iterator performance, and syntax checks also passed focused tests.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Ck/Lint.lean
+WITNESS=
+LOJITA_RESULT_END
