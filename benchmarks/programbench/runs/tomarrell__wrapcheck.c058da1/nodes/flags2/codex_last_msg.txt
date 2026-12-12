@@ -1,0 +1,9 @@
+Implemented and verified `Wrap.Flags.parse` and `Wrap.Flags.render`. Pure Lean tests covered help, flag errors, context lines, JSON formatting, and exit codes.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Wrap/Flags.lean
+WITNESS=Wrap.Flags.parse
+LOJITA_RESULT_END

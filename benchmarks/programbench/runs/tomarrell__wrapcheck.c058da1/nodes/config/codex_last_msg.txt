@@ -1,0 +1,11 @@
+Implemented and verified `src/Wrap/Config.lean` with all documented configuration fields, defaults, signature matching, regexps, globs, and error reporting. Closed tests passed both supplied invalid-pattern examples.
+
+The parser supports the configuration-focused subset of YAML and regular expressions, not exhaustive YAML or RE2 compatibility.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Wrap/Config.lean
+WITNESS=Wrap.Config.parse
+LOJITA_RESULT_END

@@ -1,0 +1,24 @@
+Implemented, verified, and sealed the Lean 4 executable at `.node/testbed/executable`.
+
+The final build matched the reference on 246 differential checks covering CLI flags, configuration, Go diagnostics, JSON output, and error handling.
+
+Remaining limitations include uncommon Go type-analysis cases and profiling data that is not byte-identical to the reference runtime.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Wrap/Main.lean
+WITNESS=
+DEP=src/Wrap/Types.lean
+DEP=src/Wrap/Driver.lean
+DEP=src/Wrap/Syntax.lean
+DEP=src/Wrap/Decl.lean
+DEP=src/Wrap/Expr.lean
+DEP=src/Wrap/Analyze.lean
+DEP=src/Wrap/Packages.lean
+DEP=src/Wrap/Flags.lean
+DEP=src/Wrap/Config.lean
+DEP=src/Wrap/Check.lean
+DEP=src/Wrap/Profile.lean
+LOJITA_RESULT_END
