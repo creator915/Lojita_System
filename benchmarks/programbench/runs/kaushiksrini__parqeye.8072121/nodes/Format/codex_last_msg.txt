@@ -1,0 +1,9 @@
+Implemented and verified `src/Eye/Format.lean`. All 36 closed-evaluation tests passed, including the supplied examples. Formatting follows [Polars display conventions](https://github.com/pola-rs/polars/blob/main/crates/polars-core/src/fmt.rs); direct CLI oracle testing was unavailable.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Eye/Format.lean
+WITNESS=
+LOJITA_RESULT_END

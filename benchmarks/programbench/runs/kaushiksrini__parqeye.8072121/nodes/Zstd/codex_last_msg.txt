@@ -1,0 +1,11 @@
+Implemented and verified `Eye.Zstd.decompress` in `src/Eye/Zstd.lean`, following [RFC 8878](https://www.rfc-editor.org/rfc/rfc8878.html).
+
+Closed evaluation passed raw/RLE, FSE, Huffman, repeat-table, checksum, and malformed-input tests. Supports single dictionary-free frames up to 256 MiB.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Eye/Zstd.lean
+WITNESS=
+LOJITA_RESULT_END

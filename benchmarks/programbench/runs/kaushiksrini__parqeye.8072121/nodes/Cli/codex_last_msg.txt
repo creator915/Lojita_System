@@ -1,0 +1,11 @@
+Implemented and verified `Eye.Cli.parse` in `src/Eye/Cli.lean`. Closed tests covered argument parsing, errors, suggestions, and terminal colors.
+
+The reference oracle was unavailable, so exact help text, version banner, and empty-path behavior remain unconfirmed against the executable. Defaults follow the [parqeye package documentation](https://docs.rs/crate/parqeye/latest) and [clap conventions](https://docs.rs/clap/latest/clap/_derive/_tutorial/index.html).
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_closed
+FILE=src/Eye/Cli.lean
+WITNESS=
+LOJITA_RESULT_END

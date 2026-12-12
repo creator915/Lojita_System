@@ -1,0 +1,24 @@
+Implemented the pure Lean 4 Parquet viewer, verified all modules, and sealed the static executable at `.node/testbed/executable`.
+
+The final differential test batches passed **68/68 cases**, covering CLI behavior, errors, keyboard navigation, all four views, and multiple Parquet encodings. Complex Brotli streams and some uncommon Parquet features remain limited.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Eye/Main.lean
+WITNESS=
+DEP=src/Eye/Types.lean
+DEP=src/Eye/Compact.lean
+DEP=src/Eye/Compress.lean
+DEP=src/Eye/Zstd.lean
+DEP=src/Eye/Format.lean
+DEP=src/Eye/Pages.lean
+DEP=src/Eye/Cli.lean
+DEP=src/Eye/Screen.lean
+DEP=src/Eye/View.lean
+DEP=src/Eye/Info.lean
+DEP=src/Eye/Groups.lean
+DEP=src/Eye/Arrow.lean
+DEP=src/Eye/Brotli.lean
+LOJITA_RESULT_END
