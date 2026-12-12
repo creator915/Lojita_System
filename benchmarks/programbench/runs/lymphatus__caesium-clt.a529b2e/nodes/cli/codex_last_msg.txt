@@ -1,0 +1,9 @@
+Implemented and verified `Caesium.Cli.parse`. All 45 supplied error cases matched exactly, including exit codes and trailing newlines. Successful parsing, quiet mode, and help/version markers were also tested.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Caesium/Cli.lean
+WITNESS=
+LOJITA_RESULT_END

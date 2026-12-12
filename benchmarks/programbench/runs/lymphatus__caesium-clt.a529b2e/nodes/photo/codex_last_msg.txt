@@ -1,0 +1,9 @@
+Implemented and verified `src/Caesium/Photo.lean` with baseline and progressive JPEG decoding, grayscale and RGB output, restart handling, and metadata-only lossless optimization. Closed tests passed for valid, truncated, and malformed inputs.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Caesium/Photo.lean
+WITNESS=
+LOJITA_RESULT_END

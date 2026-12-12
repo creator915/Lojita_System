@@ -1,0 +1,11 @@
+Implemented and verified `Caesium.Zlib` in pure Lean, including bounded inflate, level-aware deflate with fixed and dynamic Huffman coding, and PNG CRC32.
+
+Round-trip tests passed through 70,000 bytes. Malformed-stream tests also passed. Exact byte-for-byte equivalence with zlib is not guaranteed.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Caesium/Zlib.lean
+WITNESS=
+LOJITA_RESULT_END

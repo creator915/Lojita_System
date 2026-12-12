@@ -1,0 +1,11 @@
+Implemented and verified `encode` and `compress` in `src/Caesium/Jpeg.lean`, including optimized Huffman coding, baseline and progressive output, chroma subsampling, and lossless JPEG metadata handling.
+
+The 1×1 black grayscale tests matched both expected sizes: 171 bytes at q80 and 172 bytes with `--lossless`. No oracle was available to confirm byte-for-byte equivalence.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Caesium/Jpeg.lean
+WITNESS=
+LOJITA_RESULT_END

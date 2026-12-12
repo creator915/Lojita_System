@@ -1,0 +1,11 @@
+Implemented and verified all five requested functions in `src/Caesium/Gif.lean`. GIF and TIFF round-trip tests passed, including the expected `La8` TIFF error.
+
+Limitations: TIFF Deflate and tiled images are unsupported. GIF quantization may differ from image-rs, and original GIF compression preserves animation without resizing.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Caesium/Gif.lean
+WITNESS=
+LOJITA_RESULT_END

@@ -1,0 +1,19 @@
+Evaluating:   0%|                                                             | 0/1 [00:00<?, ?it/s]
+Fetching 11 files:   0%|          | 0/11 [00:00<?, ?it/s][AFetching 11 files: 100%|██████████| 11/11 [00:00<00:00, 2698.88it/s]
+                                                                                                    Error evaluating lymphatus__caesium-clt.a529b2e: docker commit failed: Error response from daemon: failed to export layer: CreateDiff: mount callback failed on /var/lib/containerd/tmpmounts/containerd-mount1352643934: mount callback failed on /var/lib/containerd/tmpmounts/containerd-mount2687818031: failed to commit: rename /var/lib/containerd/io.containerd.content.v1.content/ingest/a51d04738f702ed2317f3edc7d8c60dbf7cc57e7301f58a9299fce8825fb4ce7/data /var/lib/containerd/io.containerd.content.v1.content/blobs/sha256/a05fc80ccf367e0fa79633b20281f1d0e13649ca0685024fa78c5fe7c9f17c6b: no such file or directory
+Traceback (most recent call last):
+  File "/root/pb-venv/lib/python3.12/site-packages/programbench/eval/eval_batch.py", line 322, in _evaluate_instance
+    result = evaluator.run()
+             ^^^^^^^^^^^^^^^
+  File "/root/pb-venv/lib/python3.12/site-packages/programbench/eval/eval.py", line 858, in run
+    compile_env.commit(committed_image)
+  File "/root/pb-venv/lib/python3.12/site-packages/programbench/container.py", line 209, in commit
+    raise RuntimeError(f"docker commit failed: {result.stderr.strip()}")
+RuntimeError: docker commit failed: Error response from daemon: failed to export layer: CreateDiff: mount callback failed on /var/lib/containerd/tmpmounts/containerd-mount1352643934: mount callback failed on /var/lib/containerd/tmpmounts/containerd-mount2687818031: failed to commit: rename /var/lib/containerd/io.containerd.content.v1.content/ingest/a51d04738f702ed2317f3edc7d8c60dbf7cc57e7301f58a9299fce8825fb4ce7/data /var/lib/containerd/io.containerd.content.v1.content/blobs/sha256/a05fc80ccf367e0fa79633b20281f1d0e13649ca0685024fa78c5fe7c9f17c6b: no such file or directory
+Evaluating:   0%|                                                             | 0/1 [00:31<?, ?it/s]Evaluating: 100%|█████████████████████████████████████████████████████| 1/1 [00:31<00:00, 31.93s/it]                                                                                                    
+                     Evaluation Summary                     
+ Instance                        Score  Comment             
+ lymphatus__caesium-clt.a529b2e      0  ERROR: RuntimeError 
+ Average                             0  1 instances         
+Note: A score of 100 does not mean solved (due to rounding). Only ✅ indicates a
+solved task.

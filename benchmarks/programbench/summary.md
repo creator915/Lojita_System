@@ -1,6 +1,6 @@
 # ProgramBench Full-Suite Running Results
 
-- Completed records: **120**
+- Completed records: **121**
 
 | Instance | Tier | Status | Score | Solve / Eval | Error |
 | :--- | :---: | :---: | ---: | :---: | :--- |
@@ -124,3 +124,4 @@
 | `cslarsen__jp2a.61d205f` | T3 | DONE | 99.4% (710/714) | 2420s / 32s |  |
 | `kaushiksrini__parqeye.8072121` | T3 | DONE | 97.5% (550/564) | 2280s / 253s |  |
 | `danmar__cppcheck.0a5b103` | T4 | DONE | 8.3% (212/2550) | 1922s / 922s |  |
+| `lymphatus__caesium-clt.a529b2e` | T3 | FAILED | 0.0% (0/0) | 3495s / 33s | EVAL_NO_JSON_RC_0 |

@@ -1,0 +1,11 @@
+Implemented and verified `Caesium.Webp`. Eight VP8L round-trip tests passed. The 1×1 black output is 44 bytes at quality 80 and 34 bytes lossless.
+
+Lossy encoding supports small opaque solid images; other images use VP8L. Lossy decoding and exact libwebp parity remain unverified.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=leaf_workbench
+FILE=src/Caesium/Webp.lean
+WITNESS=
+LOJITA_RESULT_END

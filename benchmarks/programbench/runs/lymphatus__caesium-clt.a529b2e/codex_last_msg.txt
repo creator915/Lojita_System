@@ -1,0 +1,24 @@
+Implemented and verified the pure Lean 4 application across 14 modules. The sealed static executable is staged at `.node/testbed/executable`.
+
+All 186 CLI regression cases and 20 final smoke tests matched the reference. Some image outputs remain non-identical, particularly complex PNGs and lossy WebP images. General lossy WebP decoding is incomplete.
+
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+NODE_ROLE=root_meta
+FILE=src/Caesium/Main.lean
+WITNESS=
+DEP=src/Caesium/Types.lean
+DEP=src/Caesium/Cli.lean
+DEP=src/Caesium/Report.lean
+DEP=src/Caesium/Files.lean
+DEP=src/Caesium/Runner.lean
+DEP=src/Caesium/Zlib.lean
+DEP=src/Caesium/PngRead.lean
+DEP=src/Caesium/PngWrite.lean
+DEP=src/Caesium/Resize.lean
+DEP=src/Caesium/Gif.lean
+DEP=src/Caesium/Photo.lean
+DEP=src/Caesium/Jpeg.lean
+DEP=src/Caesium/Webp.lean
+LOJITA_RESULT_END
