@@ -4,7 +4,11 @@ import LojitaCtx.ColoredPolycategory
 # Lojita System Kernel（`LojitaKernel.Kernel`）
 1. 证明 = 可计算世界中的开发（`Sol P`），证伪 = 归谬（`Γ ⊢ [⊥]`）；
 2. 相继式 `Γ ⊢ Δ` 即二层颜色树 `TaskTree` 上的 `.lifted` 虚箭头 `SeqPro`，切消即 `Equipment.evalChain`；
-3. Kernel 仅锁逻辑合法性，并发竞速、抢占清理、局部服务与验章由 `Ownership.Prog` 与 `lojita-kerneld` 承担。
+3. 双核心构造机制（目标均为求出嵌套保色复函子 `BundledColorFunctor`）：
+   - 机制 1（`liftTask`）：总体框架清晰、细节复杂 —— 先立底层蓝图，再提升为高层嵌套保色复函子；
+   - 机制 2（`Atlas` / `StackCompat` / `glueFunctor` / `descentTask`）：具体情况简单、总体复杂 ——
+     先写各具体情况的局部嵌套保色复函子，再经任意阶自适应叠（`ColorTree`）相容性下降为总体函子；
+   NixOS 式双机制配方与逐层搬运代数见 `LojitaKernel.Recipe`。
 -/
 
 namespace LojitaKernel.Kernel
@@ -155,5 +159,275 @@ def liftTask.{u, w} {cE₁ cE₂ cB₁ cB₂ : ColorTree.{u, w}}
     (p₁ : BundledColorFunctor E₁ B₁) (p₂ : BundledColorFunctor E₂ B₂)
     (f : BundledColorFunctor B₁ B₂) : Task.{max (u + 1) (w + 1)} :=
   ⟨BundledColorFunctor E₁ E₂, Adm, fun g => Nonempty (FunctorSquareCommutes g.functor f.functor p₁.functor p₂.functor)⟩
+
+/- ## 机制 2：任意阶叠（自适应 `ColorTree`）局部嵌套保色复函子黏合与下降 -/
+
+/-- 局部碎片图册：各具体情况的有色复范畴 `patch i`（支持任意异构嵌套 `ColorTree`）及跨片重叠多箭头 `overlap`。 -/
+structure Atlas.{u, w} (I : Type w) : Type (max (u + 1) (w + 1)) where
+  sub     : I → ColorTree.{u, w}
+  patch   : (i : I) → ColoredPolycategory.{u, w} (sub i)
+  Overlap : Type w
+  overlap : Overlap → PolyArrow sub sub
+
+def Atlas.toCat.{u, w} {I : Type w} (A : Atlas.{u, w} I) :
+    ColoredPolycategory.{u, w} (.color I A.sub) :=
+  .color A.patch A.Overlap A.overlap
+
+def Atlas.ofCat.{u, w} {I : Type w} {sub : I → ColorTree.{u, w}}
+    (E : ColoredPolycategory.{u, w} (.color I sub)) : Atlas.{u, w} I :=
+  ⟨sub, E.subFiber, E.ArrowIdx, E.arrowAt⟩
+
+def envelopeArrow.{u, w} {cD : ColorTree.{u, w}} (coh : Proarrow.{u, w} cD cD) :
+    PolyArrow (fun (_ : PUnit.{w + 1}) => cD) (fun (_ : PUnit.{w + 1}) => cD) :=
+  .lifted (Hyperedge.unary PUnit.unit PUnit.unit)
+    (pushProf (fun x => ⟨PUnit.unit, x⟩) (fun y => ⟨PUnit.unit, y⟩) coh)
+
+/-- 靶范畴包络：以虚箭头 `coh`（默认取严格保色恒等对角 `companion id`，亦可取高阶内部同构）承载跨片输出一致性。 -/
+def codomainEnvelope.{u, w} {cD : ColorTree.{u, w}} (D : ColoredPolycategory.{u, w} cD)
+    (coh : Proarrow.{u, w} cD cD := companion (ColorMap.id cD)) :
+    ColoredPolycategory.{u, w} (.color PUnit.{w + 1} (fun _ => cD)) :=
+  .color (fun _ => D) PUnit.{w + 1} (fun _ => envelopeArrow coh)
+
+/-- 任意阶叠相容性条件（阶数随局部 `ColorTree` 深度自适应，落到 `.point` 即收束为 0-层等式；
+    且仅依赖各片 `ColorMap`，与片内箭头实现 `ColorFunctor` 完全解耦，天然支持 Early Cutoff）。 -/
+abbrev StackCompatOn.{u, w} {I : Type w} {cD : ColorTree.{u, w}}
+    (A : Atlas.{u, w} I) (coh : Proarrow.{u, w} cD cD)
+    (cms : (i : I) → ColorMap (A.sub i) cD) : Type (max (u + 1) (w + 1)) :=
+  (a : A.Overlap) →
+    PolyArrowMap (f := fun _ => PUnit.unit) (g := fun _ => PUnit.unit)
+      cms cms (A.overlap a) (envelopeArrow coh)
+
+abbrev StackCompat.{u, w} {I : Type w} {cD : ColorTree.{u, w}}
+    (A : Atlas.{u, w} I) (D : ColoredPolycategory.{u, w} cD)
+    (coh : Proarrow.{u, w} cD cD := companion (ColorMap.id cD))
+    (fs : (i : I) → BundledColorFunctor (A.patch i) D) : Type (max (u + 1) (w + 1)) :=
+  StackCompatOn A coh (fun i => (fs i).colorMap)
+
+/-- 局部嵌套保色复函子族 + 任意阶叠相容见证打包。 -/
+structure DescentDatum.{u, w} {I : Type w} {cD : ColorTree.{u, w}}
+    (A : Atlas.{u, w} I) (D : ColoredPolycategory.{u, w} cD)
+    (coh : Proarrow.{u, w} cD cD := companion (ColorMap.id cD)) :
+    Type (max (u + 1) (w + 1)) where
+  patches : (i : I) → BundledColorFunctor (A.patch i) D
+  compat  : StackCompat A D coh patches
+
+/-- 正向黏合：将相容的局部嵌套保色复函子族黏合为单一嵌套保色复函子。 -/
+def glueFunctor.{u, w} {I : Type w} {cD : ColorTree.{u, w}}
+    (A : Atlas.{u, w} I) (D : ColoredPolycategory.{u, w} cD)
+    (coh : Proarrow.{u, w} cD cD := companion (ColorMap.id cD))
+    (d : DescentDatum A D coh) :
+    BundledColorFunctor A.toCat (codomainEnvelope D coh) :=
+  ⟨.color (fun _ => PUnit.unit) (fun i => (d.patches i).colorMap),
+   .color (fun i => (d.patches i).functor) (fun _ => PUnit.unit) d.compat⟩
+
+private theorem polycat_color_inj.{u, w} {O : Type w} {sub : O → ColorTree.{u, w}}
+    {fib₁ fib₂ : (o : O) → ColoredPolycategory.{u, w} (sub o)}
+    {A₁ A₂ : Type w} {arr₁ : A₁ → PolyArrow sub sub} {arr₂ : A₂ → PolyArrow sub sub}
+    (h : ColoredPolycategory.color fib₁ A₁ arr₁ = ColoredPolycategory.color fib₂ A₂ arr₂) :
+    fib₁ = fib₂ ∧ A₁ = A₂ ∧ HEq arr₁ arr₂ := by
+  have hFib : fib₁ = fib₂ := congrArg ColoredPolycategory.subFiber h
+  have hPair : (⟨A₁, arr₁⟩ : (X : Type w) × (X → PolyArrow sub sub)) = ⟨A₂, arr₂⟩ :=
+    congrArg (fun E : ColoredPolycategory (.color O sub) =>
+      (⟨E.ArrowIdx, E.arrowAt⟩ : (X : Type w) × (X → PolyArrow sub sub))) h
+  injection hPair with hA hArr
+  exact ⟨hFib, hA, hArr⟩
+
+private def unglueAux.{u, w} {I : Type w} {cD : ColorTree.{u, w}}
+    (A : Atlas.{u, w} I) (D : ColoredPolycategory.{u, w} cD) (coh : Proarrow.{u, w} cD cD)
+    {c₁ c₂ : ColorTree.{u, w}} {cm : ColorMap c₁ c₂}
+    {E₁ : ColoredPolycategory.{u, w} c₁} {E₂ : ColoredPolycategory.{u, w} c₂}
+    (fn : ColorFunctor cm E₁ E₂)
+    (hC₁ : c₁ = .color I A.sub) (hC₂ : c₂ = .color PUnit.{w + 1} (fun _ => cD))
+    (hE₁ : HEq E₁ A.toCat) (hE₂ : HEq E₂ (codomainEnvelope D coh)) :
+    DescentDatum A D coh :=
+  match c₁, c₂, cm, E₁, E₂, fn with
+  | _, _, _, _, _, .point _ _ => Bool.noConfusion (congrArg ColorTree.isColor hC₁)
+  | _, _, _, _, _, .color fibF _ arrM =>
+      let ⟨hO₁, hSub₁⟩ := ColorTree.color_inj hC₁
+      let ⟨hO₂, hSub₂⟩ := ColorTree.color_inj hC₂
+      by
+        cases hO₁; cases eq_of_heq hSub₁
+        cases hO₂; cases eq_of_heq hSub₂
+        rcases polycat_color_inj (eq_of_heq hE₁) with ⟨hFib₁, hA₁, hArr₁⟩
+        rcases polycat_color_inj (eq_of_heq hE₂) with ⟨hFib₂, hA₂, hArr₂⟩
+        cases hFib₁; cases hA₁; cases eq_of_heq hArr₁
+        cases hFib₂; cases hA₂; cases eq_of_heq hArr₂
+        exact ⟨fun i => ⟨_, fibF i⟩, arrM⟩
+
+/-- 反向拆解：从图册上的单一嵌套保色复函子无损提取各局部函子与重叠相容见证。 -/
+def unglueFunctor.{u, w} {I : Type w} {cD : ColorTree.{u, w}}
+    (A : Atlas.{u, w} I) (D : ColoredPolycategory.{u, w} cD)
+    (coh : Proarrow.{u, w} cD cD := companion (ColorMap.id cD))
+    (G : BundledColorFunctor A.toCat (codomainEnvelope D coh)) :
+    DescentDatum A D coh :=
+  unglueAux A D coh G.functor rfl rfl HEq.rfl HEq.rfl
+
+theorem unglue_glue.{u, w} {I : Type w} {cD : ColorTree.{u, w}}
+    (A : Atlas.{u, w} I) (D : ColoredPolycategory.{u, w} cD)
+    (coh : Proarrow.{u, w} cD cD) (d : DescentDatum A D coh) :
+    unglueFunctor A D coh (glueFunctor A D coh d) = d :=
+  rfl
+
+private theorem glue_unglueAux.{u, w} {I : Type w} {cD : ColorTree.{u, w}}
+    (A : Atlas.{u, w} I) (D : ColoredPolycategory.{u, w} cD) (coh : Proarrow.{u, w} cD cD)
+    {c₁ c₂ : ColorTree.{u, w}} {cm : ColorMap c₁ c₂}
+    {E₁ : ColoredPolycategory.{u, w} c₁} {E₂ : ColoredPolycategory.{u, w} c₂}
+    (fn : ColorFunctor cm E₁ E₂)
+    (hC₁ : c₁ = .color I A.sub) (hC₂ : c₂ = .color PUnit.{w + 1} (fun _ => cD))
+    (hE₁ : HEq E₁ A.toCat) (hE₂ : HEq E₂ (codomainEnvelope D coh)) :
+    HEq (glueFunctor A D coh (unglueAux A D coh fn hC₁ hC₂ hE₁ hE₂))
+        (⟨cm, fn⟩ : BundledColorFunctor E₁ E₂) := by
+  cases fn with
+  | point _ _ => exact Bool.noConfusion (congrArg ColorTree.isColor hC₁)
+  | color fibF mapA arrM =>
+    obtain ⟨hO₁, hSub₁⟩ := ColorTree.color_inj hC₁
+    obtain ⟨hO₂, hSub₂⟩ := ColorTree.color_inj hC₂
+    cases hO₁; cases eq_of_heq hSub₁
+    cases hO₂; cases eq_of_heq hSub₂
+    rcases polycat_color_inj (eq_of_heq hE₁) with ⟨hFib₁, hA₁, hArr₁⟩
+    rcases polycat_color_inj (eq_of_heq hE₂) with ⟨hFib₂, hA₂, hArr₂⟩
+    cases hFib₁; cases hA₁; cases eq_of_heq hArr₁
+    cases hFib₂; cases hA₂; cases eq_of_heq hArr₂
+    exact HEq.rfl
+
+theorem glue_unglue.{u, w} {I : Type w} {cD : ColorTree.{u, w}}
+    (A : Atlas.{u, w} I) (D : ColoredPolycategory.{u, w} cD)
+    (coh : Proarrow.{u, w} cD cD)
+    (G : BundledColorFunctor A.toCat (codomainEnvelope D coh)) :
+    glueFunctor A D coh (unglueFunctor A D coh G) = G := by
+  cases G with
+  | mk cm fn => exact eq_of_heq (glue_unglueAux A D coh fn rfl rfl HEq.rfl HEq.rfl)
+
+/-- 有效下降覆盖：将图册上的相容局部函子族下降为总体空间上的嵌套保色复函子 `E → DOut`。 -/
+structure DescentCover.{u, w} {I : Type w} {cD cE cDOut : ColorTree.{u, w}}
+    (A : Atlas.{u, w} I) (D : ColoredPolycategory.{u, w} cD) (coh : Proarrow.{u, w} cD cD)
+    (E : ColoredPolycategory.{u, w} cE) (DOut : ColoredPolycategory.{u, w} cDOut) :
+    Type (max (u + 1) (w + 1)) where
+  descend : DescentDatum A D coh → BundledColorFunctor E DOut
+
+/-- 规范无压平下降覆盖（故意不压平奇点结构，保留完整多层 `ColorTree` 骨架）。 -/
+def DescentCover.unflattened.{u, w} {I : Type w} {cD : ColorTree.{u, w}}
+    (A : Atlas.{u, w} I) (D : ColoredPolycategory.{u, w} cD)
+    (coh : Proarrow.{u, w} cD cD := companion (ColorMap.id cD)) :
+    DescentCover A D coh A.toCat (codomainEnvelope D coh) :=
+  ⟨glueFunctor A D coh⟩
+
+/- ## 相继式任务向机制 2（任意阶叠下降与跨片反驳）的拓展 -/
+
+/-- 总体函子任务缩写。 -/
+def functorTask.{u, w} {c₁ c₂ : ColorTree.{u, w}}
+    (E₁ : ColoredPolycategory.{u, w} c₁) (E₂ : ColoredPolycategory.{u, w} c₂)
+    (Adm : BundledColorFunctor E₁ E₂ → Prop)
+    (Spec : BundledColorFunctor E₁ E₂ → Prop) : Task.{max (u + 1) (w + 1)} :=
+  ⟨BundledColorFunctor E₁ E₂, Adm, Spec⟩
+
+/-- 给定已求出的各局部情况函子 `fs` 后，单独核验/构造重叠相容性的胶水任务。 -/
+def glueTask.{u, w} {I : Type w} {cD cE cDOut : ColorTree.{u, w}}
+    {A : Atlas.{u, w} I} {D : ColoredPolycategory.{u, w} cD} {coh : Proarrow.{u, w} cD cD}
+    {E : ColoredPolycategory.{u, w} cE} {DOut : ColoredPolycategory.{u, w} cDOut}
+    (cover : DescentCover A D coh E DOut)
+    (globalTask : Task.{max (u + 1) (w + 1)})
+    (hCarrier : globalTask.Carrier = BundledColorFunctor E DOut)
+    (fs : (i : I) → BundledColorFunctor (A.patch i) D) : Task.{max (u + 1) (w + 1)} :=
+  ⟨StackCompat A D coh fs,
+   fun c => globalTask.Adm (hCarrier.symm ▸ cover.descend ⟨fs, c⟩),
+   fun c => globalTask.Spec (hCarrier.symm ▸ cover.descend ⟨fs, c⟩)⟩
+
+def gluePro.{u, w} {I : Type w} {cD cE cDOut : ColorTree.{u, w}}
+    {A : Atlas.{u, w} I} {D : ColoredPolycategory.{u, w} cD} {coh : Proarrow.{u, w} cD cD}
+    {E : ColoredPolycategory.{u, w} cE} {DOut : ColoredPolycategory.{u, w} cDOut}
+    (cover : DescentCover A D coh E DOut)
+    (globalTask : Task.{max (u + 1) (w + 1)})
+    (hCarrier : globalTask.Carrier = BundledColorFunctor E DOut)
+    (fs : (i : I) → BundledColorFunctor (A.patch i) D) : SeqPro.{max (u + 1) (w + 1)} :=
+  transportPro (glueTask cover globalTask hCarrier fs) globalTask
+    (fun c => hCarrier.symm ▸ cover.descend ⟨fs, c⟩)
+    (fun _ h => h) (fun _ _ h => h)
+
+/-- 从 `.lifted` 多箭头态射无损投影出纤维层 `PolyProfunctorMap`（兼容 `-DgenCtorIdx=false`，供任意阶叠冲突反驳逐层消解）。 -/
+def unliftArrowMap.{u, w} {S₁ S₂ T₁ T₂ : Type w}
+    {inC₁ : S₁ → ColorTree.{u, w}} {inC₂ : S₂ → ColorTree.{u, w}}
+    {outC₁ : T₁ → ColorTree.{u, w}} {outC₂ : T₂ → ColorTree.{u, w}}
+    {f : S₁ → S₂} {g : T₁ → T₂}
+    {cmIn : (x : S₁) → ColorMap (inC₁ x) (inC₂ (f x))}
+    {cmOut : (y : T₁) → ColorMap (outC₁ y) (outC₂ (g y))}
+    {e₁ : Hyperedge.{w, w, w} S₁ T₁}
+    {P₁ : PolyProfunctor (fiberColor inC₁ e₁.1) (fiberColor outC₁ e₁.2)}
+    {P₂ : PolyProfunctor (fiberColor inC₂ (Boundary.map f e₁.1)) (fiberColor outC₂ (Boundary.map g e₁.2))}
+    {a₁ : PolyArrow inC₁ outC₁} {a₂ : PolyArrow inC₂ outC₂}
+    (am : PolyArrowMap cmIn cmOut a₁ a₂)
+    (h₁ : PolyArrow.lifted e₁ P₁ = a₁)
+    (h₂ : PolyArrow.lifted (Hyperedge.map f g e₁) P₂ = a₂) :
+    PolyProfunctorMap (fiberColorMap cmIn e₁.1) (fiberColorMap cmOut e₁.2) P₁ P₂ := by
+  cases am with
+  | base _ _ _ => exact Bool.noConfusion (congrArg PolyArrow.isLifted h₁)
+  | lifted _ _ _ pm =>
+    obtain ⟨hE₁, hP₁⟩ := PolyArrow.lifted_inj h₁; subst hE₁; cases eq_of_heq hP₁
+    obtain ⟨_, hP₂⟩ := PolyArrow.lifted_inj h₂; cases eq_of_heq hP₂
+    exact pm
+
+/-- 跨片冲突反驳相继式（Dialectica `[glueTask] ⊢ [⊥]`）：局部函子把重叠区的同一输入当成了不同输入。 -/
+def refuteGluePro.{u, w} {I : Type w} {cD cE cDOut : ColorTree.{u, w}}
+    {A : Atlas.{u, w} I} {D : ColoredPolycategory.{u, w} cD} {coh : Proarrow.{u, w} cD cD}
+    {E : ColoredPolycategory.{u, w} cE} {DOut : ColoredPolycategory.{u, w} cDOut}
+    (cover : DescentCover A D coh E DOut)
+    (globalTask : Task.{max (u + 1) (w + 1)})
+    (hCarrier : globalTask.Carrier = BundledColorFunctor E DOut)
+    (fs : (i : I) → BundledColorFunctor (A.patch i) D)
+    (hConflict : StackCompat A D coh fs → False) : SeqPro.{max (u + 1) (w + 1)} :=
+  refutePro (Boundary.unit (glueTask cover globalTask hCarrier fs))
+    (fun γ => hConflict (γ PUnit.unit).down.1)
+
+/-- 完整下降任务：由各局部情况任务 `localTasks i` + 任意阶叠相容见证直接下降至总体函子任务。 -/
+def descentTask.{u, w} {I : Type w} {cD cE cDOut : ColorTree.{u, w}}
+    {A : Atlas.{u, w} I} {D : ColoredPolycategory.{u, w} cD} {coh : Proarrow.{u, w} cD cD}
+    {E : ColoredPolycategory.{u, w} cE} {DOut : ColoredPolycategory.{u, w} cDOut}
+    (cover : DescentCover A D coh E DOut)
+    (localAdm : (i : I) → BundledColorFunctor (A.patch i) D → Prop)
+    (localSpec : (i : I) → BundledColorFunctor (A.patch i) D → Prop)
+    (globalSpec : BundledColorFunctor E DOut → Prop) : Task.{max (u + 1) (w + 1)} :=
+  ⟨DescentDatum A D coh,
+   fun d => ∀ i, localAdm i (d.patches i),
+   fun d => (∀ i, localSpec i (d.patches i)) ∧ globalSpec (cover.descend d)⟩
+
+def descentPro.{u, w} {I : Type w} {cD cE cDOut : ColorTree.{u, w}}
+    {A : Atlas.{u, w} I} {D : ColoredPolycategory.{u, w} cD} {coh : Proarrow.{u, w} cD cD}
+    {E : ColoredPolycategory.{u, w} cE} {DOut : ColoredPolycategory.{u, w} cDOut}
+    (cover : DescentCover A D coh E DOut)
+    (localAdm : (i : I) → BundledColorFunctor (A.patch i) D → Prop)
+    (localSpec : (i : I) → BundledColorFunctor (A.patch i) D → Prop)
+    (globalAdm : BundledColorFunctor E DOut → Prop)
+    (globalSpec : BundledColorFunctor E DOut → Prop)
+    (hAdm : ∀ d : DescentDatum A D coh, (∀ i, localAdm i (d.patches i)) → globalAdm (cover.descend d)) :
+    SeqPro.{max (u + 1) (w + 1)} :=
+  transportPro
+    (descentTask cover localAdm localSpec globalSpec)
+    (functorTask E DOut globalAdm globalSpec)
+    cover.descend hAdm (fun _ _ h => h.2)
+
+def patchFrontier.{u, w} {I : Type w}
+    (localTasks : I → Task.{max (u + 1) (w + 1)}) : Frontier.{max (u + 1) (w + 1)} :=
+  ⟨ULift.{max (u + 2) (w + 2)} I, fun i => localTasks i.down⟩
+
+/-- 并行多前提汇合下降相继式（`patchFrontier localTasks ⊢ [globalTask]`）：
+    当各局部任务规约已锁定重叠边界契约（从而由各局部解可构造 `StackCompat`）时，并行局部解直接切消合成总体解。 -/
+def fanInDescentPro.{u, w} {I : Type w}
+    {cD cE cDOut : ColorTree.{u, w}}
+    {A : Atlas.{u, w} I} {D : ColoredPolycategory.{u, w} cD} {coh : Proarrow.{u, w} cD cD}
+    {E : ColoredPolycategory.{u, w} cE} {DOut : ColoredPolycategory.{u, w} cDOut}
+    (localTasks : I → Task.{max (u + 1) (w + 1)})
+    (extract : (i : I) → Sol (localTasks i) → BundledColorFunctor (A.patch i) D)
+    (cover : DescentCover A D coh E DOut)
+    (globalAdm : BundledColorFunctor E DOut → Prop)
+    (globalSpec : BundledColorFunctor E DOut → Prop)
+    (mkCompat : (γ : Val (patchFrontier.{u, w} localTasks)) →
+      StackCompat A D coh (fun i => extract i (γ (.up i)).down))
+    (hAdm : ∀ γ : Val (patchFrontier.{u, w} localTasks),
+      globalAdm (cover.descend ⟨fun i => extract i (γ (.up i)).down, mkCompat γ⟩))
+    (hSpec : ∀ γ : Val (patchFrontier.{u, w} localTasks),
+      globalSpec (cover.descend ⟨fun i => extract i (γ (.up i)).down, mkCompat γ⟩)) :
+    SeqPro.{max (u + 1) (w + 1)} :=
+  seqPro (patchFrontier.{u, w} localTasks) (Boundary.unit (functorTask E DOut globalAdm globalSpec))
+    (fun γ _ => .up ⟨cover.descend ⟨fun i => extract i (γ (.up i)).down, mkCompat γ⟩, hAdm γ, hSpec γ⟩)
 
 end LojitaKernel.Kernel
