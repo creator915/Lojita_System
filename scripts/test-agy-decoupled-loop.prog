@@ -1,0 +1,30 @@
+# Pure Prog declarative assembly & live LLM integration test:
+# Decoupled lojita-kerneld (cgroup v2 pool) + RootWorldProfile TreeCAS closure + official agy CLI (gemini-4-neon-xhigh)
+echo === [Decoupled Agy Loop] 0. Ping resident lojita-kerneld & check closure ===
+ping
+assert-no-proc agy-decoupled-node
+
+set CLOSURE f4ce0bce9506af3dffb2714d0170cd51c76483c5d5acbc812b721035ee7b4bfd
+set CDIR .lojita/active-closures/${CLOSURE}
+assert-exists ${CDIR}/bin/lojita-sys-orch
+assert-exists ${CDIR}/bin/adapter-agy
+assert-exists ${CDIR}/bin/lojita-agy-node-hook
+assert-exists ${CDIR}/roles/root/mcp-server
+assert-exists Test/Fixtures/DecoupledAgyBlockParser.lean
+assert-exists Test/Fixtures/DecoupledAgyPrompt.txt
+
+echo === [Decoupled Agy Loop] 1. Stage clean node with Pandoc-WF parser + planted OOM/crash cbv bomb ===
+rm-tree .lojita/agy-decoupled-node
+mkdir .lojita/agy-decoupled-node/node/src
+mkdir .lojita/agy-decoupled-node/node/spec
+copy Test/Fixtures/DecoupledAgyBlockParser.lean .lojita/agy-decoupled-node/node/src/BlockParser.lean
+copy Test/Fixtures/DecoupledAgyPrompt.txt .lojita/agy-decoupled-node/node/spec/prompt.txt
+
+echo === [Decoupled Agy Loop] 2. Wake decoupled root node via adapter-agy (gemini-4-neon-xhigh) ===
+run-exe --expect-rc 0 --expect-substr "WON_SOLVED" ${CDIR}/bin/lojita-sys-orch wake --sock .lojita/kerneld.sock --cas .lojita/cas --closure ${CLOSURE} --child-role root --backend agy --mode fresh --model gemini-4-neon-xhigh --no-checkpoint --timeout 240000 .lojita/agy-decoupled-node/node decoupled_block_parser_v1 .lojita/agy-decoupled-node/node/spec/prompt.txt
+
+echo === [Decoupled Agy Loop] 3. Independently verify repaired module & check daemon/orphan hygiene ===
+verify .lojita/agy-decoupled-node/node/src/BlockParser.lean
+assert-no-proc agy-decoupled-node
+ping
+echo === [Decoupled Agy Loop] PASSED (WON_SOLVED + INDEPENDENT SEAL + 0 ORPHANS) ===

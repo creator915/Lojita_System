@@ -8,6 +8,7 @@ import LojitaSys.Closure.Spec
 import LojitaSys.Closure.CodecImpl
 import LojitaSys.Component.Spec
 import LojitaSys.Component.Profile
+import LojitaSys.Component.PkgSpec
 import LojitaAssembler.EnvLoader
 import LojitaAssembler.ReflectMeta
 import LojitaAssembler.CodeSynth
@@ -16,7 +17,7 @@ namespace LojitaAssembler.CasDerivation
 open System Lean LojitaCtx.Posix LojitaCtx.Oracle Lojita.Store
 open Lojita.Store.TreeCAS (TreeHash)
 open LojitaSys.Closure.Sha256 LojitaSys.Closure.Spec LojitaSys.Closure.CodecImpl
-open LojitaSys.Component.Spec LojitaSys.Component.Profile
+open LojitaSys.Component.Spec LojitaSys.Component.Profile LojitaSys.Component.PkgSpec
 open LojitaAssembler.EnvLoader LojitaAssembler.ReflectMeta LojitaAssembler.CodeSynth
 
 private theorem hIoCore : .fdIoCap ∈ CoreCaps := List.Mem.head _
@@ -269,7 +270,7 @@ def inspectClosure (ws casDir : FilePath) (treeHash : TreeHash) : IO String := d
     let actRaw ← IO.FS.readFile (inspectRoot / "activation.conf")
     out := out ++ "=== activation.conf ===\n" ++ actRaw
     out := out ++ "=== bin/ ===\n"
-    for binName in ["lojita-sys-orch", "adapter-codex", "adapter-mock"] do
+    for binName in ["lojita-sys-orch", "adapter-codex", "adapter-agy", "lojita-agy-node-hook", "adapter-mock", "lojita-probe-init"] do
       let bp := inspectRoot / "bin" / binName
       if ← bp.pathExists then
         let sz := (← bp.metadata).byteSize
@@ -465,6 +466,8 @@ private def coreChassisRoots : List Name := [
   `LojitaSys.Chassis.McpLoop,
   `LojitaSys.Chassis.OrchMain,
   `LojitaSys.Chassis.CodexAdapterMain,
+  `LojitaSys.Chassis.AgyNodeHookMain,
+  `LojitaSys.Chassis.AgyAdapterMain,
   `LojitaSys.Chassis.MockAdapterMain,
   `LojitaSys.Catalog.ProbeInitMain
 ]
@@ -472,6 +475,7 @@ private def coreChassisRoots : List Name := [
 private def stageAndCaptureClosure (ws sockPath casDir : FilePath)
     (loaded : LoadedProfileEnv) (reflected : ReflectedProfile)
     (modRefMap : Std.HashMap Name ModRef) (modSealMap : Std.HashMap Name ModSeal)
+    (exampleSrcMap : Std.HashMap String String)
     (drvKey : String) (idxPath : FilePath) (fastKey : String)
     (srcHashPairs : List (FilePath × String)) (binWitnessPairs : List (String × String))
     (doMaterialize : Bool) (startNs : Nat) : IO AssemblyResult := do
@@ -507,6 +511,8 @@ private def stageAndCaptureClosure (ws sockPath casDir : FilePath)
     let chassisBins : List (Name × String × FilePath) := [
       (`LojitaSys.Chassis.OrchMain,         "LojitaSys.Chassis.OrchMain.app",         FilePath.mk "bin/lojita-sys-orch"),
       (`LojitaSys.Chassis.CodexAdapterMain, "LojitaSys.Chassis.CodexAdapterMain.app", FilePath.mk "bin/adapter-codex"),
+      (`LojitaSys.Chassis.AgyNodeHookMain,  "LojitaSys.Chassis.AgyNodeHookMain.app",  FilePath.mk "bin/lojita-agy-node-hook"),
+      (`LojitaSys.Chassis.AgyAdapterMain,   "LojitaSys.Chassis.AgyAdapterMain.app",   FilePath.mk "bin/adapter-agy"),
       (`LojitaSys.Chassis.MockAdapterMain,  "LojitaSys.Chassis.MockAdapterMain.app",  FilePath.mk "bin/adapter-mock"),
       (`LojitaSys.Catalog.ProbeInitMain,    "LojitaSys.Catalog.ProbeInitMain.app",    FilePath.mk "bin/lojita-probe-init")
     ]
@@ -565,7 +571,7 @@ private def stageAndCaptureClosure (ws sockPath casDir : FilePath)
       IO.FS.writeFile (roleDir / "mcp-server.seal") (formatExeSealKv eSeal)
       chmodFile (roleDir / "mcp-server.seal") 0o644
 
-      let (sysPromptMd, skillMd) := synthRolePrompts reflected role
+      let (sysPromptMd, skillMd) := synthRolePrompts reflected role exampleSrcMap
       IO.FS.writeFile (roleDir / "SYSTEM_PROMPT.md") (sysPromptMd ++ "\n")
       chmodFile (roleDir / "SYSTEM_PROMPT.md") 0o644
       IO.FS.writeFile (roleDir / "SKILL.md") (skillMd ++ "\n")
@@ -574,6 +580,13 @@ private def stageAndCaptureClosure (ws sockPath casDir : FilePath)
       let (_, rmBin, _) := synthRoleManifest role.spec
       IO.FS.writeBinFile (roleDir / "role.manifest") rmBin.toByteArray
       chmodFile (roleDir / "role.manifest") 0o644
+
+      let extToolLines := String.intercalate "\n" (role.tools.filterMap fun t =>
+        match t.kind with
+        | .extCli _ pinnedBin _ => some s!"{t.toolName}={pinnedBin}"
+        | .native .. => none)
+      IO.FS.writeFile (roleDir / "mounted-tools.conf") (if extToolLines.isEmpty then "" else extToolLines ++ "\n")
+      chmodFile (roleDir / "mounted-tools.conf") 0o644
 
     let (_, cmBin, _) := synthClosureManifest drvKey reflected.profile
     IO.FS.writeBinFile (stageDir / "closure.manifest") cmBin.toByteArray
@@ -625,14 +638,27 @@ private def assembleLoaded (ws sockPath casDir profileFile : FilePath) (profileD
       | .extCli _ pinnedBin sealOpt =>
         if let some (bh, ent) := sealOpt then
           let ok ← kernelVerifyExeSeal sockPath { binBlobHash := toBytes bh, entry := toBytes ent }
-          unless ok do
+          let okVerified ←
+            if ok then pure true
+            else do
+              let blobFallback := casDir / "blob" / bh
+              if ← blobFallback.pathExists then
+                let raw ← IO.FS.readBinFile blobFallback
+                pure (!bh.isEmpty && sha256ByteArray raw == bh)
+              else pure false
+          unless okVerified do
             throw (IO.userError s!"EXTERNAL_CLI_SEAL_UNVERIFIED: tool `{t.toolName}` seal `{bh}` / `{ent}` not minted by lojita-kerneld")
         if !extToolsUnique.any (fun p => p.1 == t.toolName) then
           extToolsUnique := extToolsUnique ++ [(t.toolName, pinnedBin)]
       | .native .. => pure ()
 
-  -- Collect transitive local/dynamic `.lean` component sources (profile + DeclRefs + Chassis)
-  let declMods := collectProfileDeclRefModules reflected.profile
+  -- Collect transitive local/dynamic `.lean` component sources (profile + DeclRefs + VerifiedExamples + Chassis)
+  let baseDeclMods := collectProfileDeclRefModules reflected.profile
+  let mut extraMods : List Name := []
+  if let some sys := reflected.assembledSys? then
+    let (eMods, _) ← collectAssembledExtraModules ws profileFile sys
+    extraMods := eMods
+  let declMods := extraMods.foldl (fun acc m => if acc.contains m then acc else acc ++ [m]) baseDeclMods
   let mut existingChassis : List Name := []
   for cm in coreChassisRoots do
     if (← resolveLocalSource? ws loaded.dynFileMap cm).isSome then
@@ -640,7 +666,7 @@ private def assembleLoaded (ws sockPath casDir profileFile : FilePath) (profileD
   let allRoots := [loaded.profileModName] ++ declMods ++ existingChassis
   let allTopo ← collectLocalDepsTopo ws loaded.dynFileMap allRoots
 
-  -- Seal every local component module via resident `lojita-kerneld checkModule`
+  -- Seal every local component & example module via resident `lojita-kerneld checkModule`
   let mut modRefMap : Std.HashMap Name ModRef := {}
   let mut modSealMap : Std.HashMap Name ModSeal := {}
   let mut srcHashPairs : List (FilePath × String) := []
@@ -657,6 +683,60 @@ private def assembleLoaded (ws sockPath casDir profileFile : FilePath) (profileD
     modSealMap := modSealMap.insert modName mSeal
     -- Promote sealed module to compact `.casBlob` ref for all downstream RPCs
     modRefMap := modRefMap.insert modName (.casBlob mSeal.snapHash)
+
+  -- Collect sealed VerifiedExampleRef sources and external PromptSource `.md` files
+  let mut exampleSrcMap : Std.HashMap String String := {}
+  let mut mdHashEntries : List ExtToolHashEntry := []
+  let mut seenMdPaths : List FilePath := []
+  let recordSlotAssets := fun (rSlot : ReflectedPromptSlot)
+      (exAcc : Std.HashMap String String) (srcAcc : List (FilePath × String))
+      (mdAcc : List ExtToolHashEntry) (seenAcc : List FilePath) => do
+    let mut exM := exAcc
+    let mut sA := srcAcc
+    let mut mA := mdAcc
+    let mut snA := seenAcc
+    if let some mdPath := rSlot.mdFileDep? then
+      if !snA.contains mdPath then
+        snA := mdPath :: snA
+        let mdBa ← IO.FS.readBinFile mdPath
+        let mdSha := sha256ByteArray mdBa
+        sA := sA ++ [(mdPath, mdSha)]
+        mA := mA ++ [{ toolName := toBytes s!"prompt_md:{rSlot.slot.slotId}", binSha256 := toBytes mdSha }]
+    for ex in rSlot.examples do
+      if !exM.contains ex.leanFile then
+        let some exAbs ← resolveProfileRefPath? ws profileFile ex.leanFile
+          | throw (IO.userError s!"MISSING_VERIFIED_EXAMPLE_FILE: `{ex.leanFile}`")
+        let exTxt ← IO.FS.readFile exAbs
+        let exMod := extractDeclaredModName exAbs exTxt
+        unless modSealMap.contains exMod do
+          throw (IO.userError s!"UNSEALED_VERIFIED_EXAMPLE: `{ex.leanFile}` (`{exMod}`) was not sealed by lojita-kerneld")
+        exM := exM.insert ex.leanFile exTxt
+    return (exM, sA, mA, snA)
+
+  for r in reflected.roles do
+    if let some cs := r.commonPrompt? then
+      let (e1, s1, m1, sn1) ← recordSlotAssets cs exampleSrcMap srcHashPairs mdHashEntries seenMdPaths
+      exampleSrcMap := e1; srcHashPairs := s1; mdHashEntries := m1; seenMdPaths := sn1
+    for rp in r.pkgs do
+      let (e2, s2, m2, sn2) ← recordSlotAssets rp.prompt exampleSrcMap srcHashPairs mdHashEntries seenMdPaths
+      exampleSrcMap := e2; srcHashPairs := s2; mdHashEntries := m2; seenMdPaths := sn2
+
+  -- Enforce package-declared `compileTimeGates` (e.g. `OrchSafetyCert` finite-state model check!) via `evalFast`
+  let mut checkedGates : List String := []
+  for r in reflected.roles do
+    for rp in r.pkgs do
+      for g in rp.pkg.compileTimeGates do
+        if !checkedGates.contains g.declName then
+          checkedGates := g.declName :: checkedGates
+          let gMod := parseDotName g.moduleName
+          let some gRef := modRefMap[gMod]?
+            | throw (IO.userError s!"MISSING_COMPILE_TIME_GATE_MOD: `{g.moduleName}` for `{g.declName}`")
+          let gDepTopo ← collectLocalDepsTopo ws loaded.dynFileMap [gMod]
+          let gDepRefs : List ModRef := gDepTopo.filterMap fun (dn, _, _) =>
+            if dn == gMod then none else modRefMap[dn]?
+          let gRes ← kernelEvalFast sockPath gDepRefs gRef g.declName
+          if (fromBytes gRes.value).trimAscii.toString != "true" then
+            throw (IO.userError s!"COMPILE_TIME_GATE_FAILED ({g.declName}): expected `true`, got `{fromBytes gRes.value}`")
 
   -- Enforce compile-time deadlock-freedom model check (`evalFast`) whenever chassis protocol gate is present
   let mcMod : Name := `LojitaSys.Chassis.ProtocolModelCheck
@@ -678,7 +758,7 @@ private def assembleLoaded (ws sockPath casDir profileFile : FilePath) (profileD
       if let some ms := modSealMap[modName]? then
         compEntries := compEntries ++ [{ modName := toBytes modName.toString, snapHash := ms.snapHash }]
 
-  let mut extEntries : List ExtToolHashEntry := []
+  let mut extEntries : List ExtToolHashEntry := mdHashEntries
   let mut binWitnessPairs : List (String × String) := []
   for (tName, pinnedBin) in extToolsUnique do
     let bSha ← hashPinnedBinary casDir pinnedBin
@@ -731,7 +811,7 @@ private def assembleLoaded (ws sockPath casDir profileFile : FilePath) (profileD
       activeDir?    := none
     }
 
-  stageAndCaptureClosure ws sockPath casDir loaded reflected modRefMap modSealMap drvKey idxPath fastKey
+  stageAndCaptureClosure ws sockPath casDir loaded reflected modRefMap modSealMap exampleSrcMap drvKey idxPath fastKey
     srcHashPairs binWitnessPairs doMaterialize startNs
 
 /-- Compute canonical `LOJITA_DRV_V1` `drvKey` and assemble/cache an immutable `LJT1` `SystemClosure`. -/

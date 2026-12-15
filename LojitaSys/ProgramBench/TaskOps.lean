@@ -236,7 +236,7 @@ def gzipFileMachine (src dst : Bytes) :=
 
 private def buildCleanroomPrompt (iid : Bytes) (docNames : List Bytes) (helpSnippet : Bytes) : Bytes :=
   let docsBullets :=
-    if docNames.isEmpty then b "- (inspect `spec/docs/` via `lojita_list_dir`)\n"
+    if docNames.isEmpty then b "- (inspect `spec/docs/`)\n"
     else
       docNames.foldl (fun acc d => acc ++ b "- `spec/docs/" ++ d ++ b "`\n") []
   let helpSec :=
@@ -246,27 +246,30 @@ private def buildCleanroomPrompt (iid : Bytes) (docNames : List Bytes) (helpSnip
       helpSnippet.take 4000 ++ b "\n```\n"
   b "# ProgramBench Cleanroom Task: `" ++ iid ++ b "`\n\n" ++
   b "Build a complete, from-scratch cleanroom implementation of `" ++ iid ++
-  b "` in **pure Lean 4 `Ownership` / `LojitaCtx.Posix.PolyOp`** (`PosixMachine CoreCaps _ UInt32`), verified via `lojita_verify_mod` and compiled into a standalone static Linux ELF via `lojita_seal_deliverable` (staged at `.node/testbed/executable` with its `.seal`).\n\n" ++
-  b "## Cleanroom Reference Material (Read-Only)\n" ++
+  b "` in **pure Lean 4 categorical programming (`LojitaCtx.ColoredPolycategory` + `LojitaCtx.Oracle.Coalg` + `Ownership` / `LojitaCtx.Posix.PolyOp`)** (`PosixMachine CoreCaps S UInt32`), verified via `lojita-kerneld` and compiled into a standalone static Linux ELF staged at `.node/testbed/executable` with its `.seal`.\n\n" ++
+  b "> **CRITICAL CATEGORICAL PROGRAMMING SCORING MANDATE**:\n" ++
+  b "> **You ONLY receive credit (non-zero score) if your implementation is genuinely structured using categorical programming** (`ColoredPolycategory.mono` / `ofType` 1-layer domain base worlds, evaluable `T0` skeletal blueprint functors `ColorFunctor` / `BundledColorFunctor`, `T1+` fibered lifts `LiftSpec` / `ColoredPolycategory.lift` + `ColorFunctor` / `FunctorSquareCommutes`, and `coalgCat` / `ServerCoalg` streaming coalgebras imported directly into `<Pkg>.Main.app`). **Regressing to unstructured black-box functions, ad-hoc imperative loops, or Hilbert-style external `Prop` patches receives ZERO score (0 points), even if black-box CLI outputs match.**\n\n" ++
+  b "## Cleanroom Reference Material & Black-Box Oracle\n" ++
   docsBullets ++
-  b "- **Execute-only black-box oracle (`lojita_probe_ref_oracle`) & Cleanroom Testbed (`lojita_test_sealed_exe`)**: Both run inside the task's exact isolated cleanroom container (`--network=none`, `--read-only`, `--cap-drop=ALL`, zero shell) with all task shared libraries, external runtimes (`go`/`git`/`python3`/`i3`/etc.), and container `$PATH`. Both support UTF-8/Base64 binary stdin & stdout (with SHA-256), rich FS fixtures (`inputFiles` with `kind`, `modeOctal`, `symlinkTarget`, `mtimeSec`), safe `env` overrides, interactive PTY/TUI scripting (`pty`, `ptyRows`/`ptyCols`, `ptyScript`), declarative `gitOps`, loopback-only `mockHttpRoutes`/`loopbackProbes`, and concurrent `timedFsEvents`. Probe liberally to match exact behavior.\n" ++
+  b "- **Strict Cleanroom Isolation**: Do NOT read or inspect `$LOJITA_WORKSPACE/benchmarks/` or any other `.lojita/pb-*` directories; derive all specifications and behavior strictly from `spec/docs/` and black-box oracle `/workspace/executable` inside `LOJITA_TASK_IMAGE`.\n" ++
+  b "- **Execute-only black-box oracle (`LOJITA_TASK_IMAGE`)**: The task's cleanroom Docker image (`LOJITA_TASK_IMAGE` in Runtime Context) contains `/workspace/executable` alongside all task shared libraries and external runtimes. Treat `/workspace/executable` strictly as an execute-only black-box behavioral oracle (never read, inspect, disassemble, or copy its bytes). Run differential tests in offline containers (`docker run --rm --network=none --read-only --cap-drop=ALL ...`) — prefer writing a reusable Lean 4 `PosixMachine` (`WorldRunner`) batch differential harness over slow one-by-one manual probing.\n" ++
   helpSec ++
   b "\n## Engineering & Architectural Requirements\n" ++
   b "1. **100% Pure Lean 4 `Ownership` / Frozen POSIX IO** (zero `sorry`, zero `partial`, zero `unsafe`, zero `IO.*`, zero shell):\n" ++
-  b "   - Inspect `LojitaCtx/Posix/PolyOp.lean`, `LojitaCtx/Io/Buf.lean`, `LojitaCtx/Io/FsLib.lean`, and `Ownership/PosixFunctor.lean` via `lojita_read_file` as needed.\n" ++
+  b "   - Inspect `LojitaCtx/ColoredPolycategory.lean`, `LojitaCtx/Oracle/Coalg.lean`, `LojitaCtx/Posix/PolyOp.lean`, `LojitaCtx/Io/Buf.lean`, `LojitaCtx/Io/FsLib.lean`, and `Ownership/PosixFunctor.lean` as needed.\n" ++
   b "   - **Important `lojita-kerneld` Lean 4 tip**: On nested/mutually recursive AST inductive types, attach `deriving Inhabited` and do NOT attach `deriving BEq` (Lean's auto-derived `BEq` on nested inductives emits `._unsafe_rec`, which `lojita-kerneld` rejects as `UNSAFE_VIOLATION`). Write explicit structural equality functions instead.\n" ++
-  b "   - Keep all deliverable modules under `src/` free of `Mathlib.*` so `lojita_seal_deliverable` links a slim (`~7-9 MB`) static Linux ELF quickly.\n" ++
-  b "   - Put all modules in a clean namespace under `src/<Pkg>/...` (for example `src/App/Types.lean`, ..., `src/App/Main.lean` exporting `def app := ... : PosixMachine CoreCaps _ UInt32`).\n" ++
+  b "   - Keep all deliverable modules under `src/` free of `Mathlib.*` so the static Linux ELF links cleanly (`~7-9 MB`).\n" ++
+  b "   - Put all modules in a clean namespace under `src/<Pkg>/...` (for example `src/<Pkg>/T0Blueprint.lean`, `src/<Pkg>/T1Functors.lean`, `src/<Pkg>/T1StreamCoalg.lean`, ..., `src/<Pkg>/Main.lean` exporting `def app := ... : PosixMachine CoreCaps S UInt32`). Local `src/...` `import` dependencies resolve automatically.\n" ++
   b "   - **Do NOT create `src/Main.lean`**: the submission packager generates `src/Main.lean` wrapping your `<Pkg>.Main.app` automatically.\n\n" ++
-  b "2. **Parallel Fractal Decomposition & Milestone Checkpoints**:\n" ++
-  b "   - Once shared core types verify, use `lojita_node_spawn` + `lojita_node_wait` / `lojita_node_poll` to fan out independent modules concurrently across `nodes/<submod>` (`leaf_closed` or `leaf_workbench`).\n" ++
-  b "   - Push periodic progress milestones via `lojita_report_checkpoint` whenever a major module verifies or a differential test milestone passes.\n\n" ++
-  b "3. **Build Early, Seal, & Differentially Verify**:\n" ++
-  b "   - Build and seal `.node/testbed/executable` via `lojita_seal_deliverable(mainFile=\"src/<Pkg>/Main.lean\", entry=\"<Pkg>.Main.app\", outRel=\"executable\", deps=[...])`.\n" ++
-  b "   - Run thorough differential tests comparing `lojita_test_sealed_exe` against `lojita_probe_ref_oracle` on normal, boundary, error, and flag-combination cases until stdout, stderr, and exit codes match faithfully.\n\n" ++
+  b "2. **Mandatory Categorical Architecture (`T0` World & Blueprint Functor -> `T1+` Lifts/Coalgebras) & Dynamic Delegation**:\n" ++
+  b "   - First seal a `T0` blueprint module defining the domain's 1-layer `ColoredPolycategory` base world(s) and an evaluable skeletal blueprint `BundledColorFunctor` (tested via `lojita_eval_closed`), then build `T1+` `LiftSpec` / `ColorFunctor` / `FunctorSquareCommutes` and `ServerCoalg` / `coalgCat` streaming coalgebras that `<Pkg>.Main.app` imports and drives directly (remember: non-categorical imperative implementations score 0 points).\n" ++
+  b "   - If delegating submodules to child nodes, configure each child's minimal permissions at generation time via declarative `SystemProfile`/`RoleSpec` + `.lojita/lojita-assembler` and bind children to explicit typed specs.\n\n" ++
+  b "3. **Stage Sealed ELF & Batch Differential Verification**:\n" ++
+  b "   - Compile and seal `.node/testbed/executable` (with `.node/testbed/executable.seal`) from `src/<Pkg>/Main.lean` (`<Pkg>.Main.app`).\n" ++
+  b "   - Run systematic batch differential suites comparing your sealed executable against `/workspace/executable` in `LOJITA_TASK_IMAGE` across normal, boundary, error, and flag-combination matrices until stdout, stderr, and exit codes match faithfully.\n\n" ++
   b "4. **Mandatory Final Output Receipt**:\n" ++
   b "   - List every local `src/...` dependency module in topological order as `DEP=...`, and set `FILE=src/<Pkg>/Main.lean`:\n" ++
-  b "```text\nLOJITA_RESULT_BEGIN\nSTATUS=OK\nROLE=solve\nNODE_ROLE=root_meta\nFILE=src/<Pkg>/Main.lean\nWITNESS=\nDEP=src/<Pkg>/Types.lean\nLOJITA_RESULT_END\n```\n"
+  b "```text\nLOJITA_RESULT_BEGIN\nSTATUS=OK\nROLE=solve\nNODE_ROLE=root\nFILE=src/<Pkg>/Main.lean\nWITNESS=\nDEP=src/<Pkg>/Types.lean\nLOJITA_RESULT_END\n```\n"
 
 def stageTaskMachine (ws iid : Bytes) (tier : Nat) :=
   let img := imageNameForIid iid
@@ -496,10 +499,13 @@ def packageTaskMachine (ws iid : Bytes) :=
   let subSrc := joinPath subDir (b "src")
   let tarPath := joinPath tDir (b "submission.tar.gz")
   let sealPath := joinPath nodeDir (b ".node/testbed/executable.seal")
-  let lastMsgPath := joinPath nodeDir (b ".node/codex_last_msg.txt")
+  let agyLastMsgPath := joinPath nodeDir (b ".node/agy_last_msg.txt")
+  let codexLastMsgPath := joinPath nodeDir (b ".node/codex_last_msg.txt")
   (loadTaskStateMachine ws iid).bind fun st0 =>
   (readFileBytesMachine sealPath).bind fun sealR =>
-  (readFileBytesMachine lastMsgPath).bind fun msgR =>
+  (readFileBytesMachine agyLastMsgPath).bind fun agyMsgR =>
+  (readFileBytesMachine codexLastMsgPath).bind fun codexMsgR =>
+  let msgR := match agyMsgR with | .ok bs => if bs.isEmpty then codexMsgR else .ok bs | .error _ => codexMsgR
   (scanLeanFilesMachine srcRoot).bind fun leanRels0 =>
     let leanRels := leanRels0.filter fun r => r != b "Main.lean"
     PosixMachine.doneOr (A := Except Bytes Bytes) <|
@@ -553,6 +559,29 @@ def packageTaskMachine (ws iid : Bytes) :=
                               let mName := pathToModName rel
                               let imps := parseImportsFromLean raw
                               Sum.inl (rest, (mName, imps) :: accDeps)
+            ).bind fun modDeps0 =>
+            let allImps := dedupBytes (modDeps0.foldl (fun acc (_, xs) => acc ++ xs) [])
+            let kernelCandidates : List Bytes :=
+              ([b "LojitaKernel/Kernel.lean", b "LojitaKernel/DaemonTransport.lean"]).filter fun rel =>
+                let m := pathToModName rel
+                allImps.contains m && !(modDeps0.any (fun p => p.1 == m))
+            (PosixMachine.loop (kernelCandidates, modDeps0) fun (kRem, kAcc) =>
+              PosixMachine.doneOr (A := (List Bytes × List (Bytes × List Bytes)) ⊕ List (Bytes × List Bytes)) <|
+                match kRem with
+                | [] => .inl (.inr kAcc)
+                | kRel :: kRest =>
+                  let kSrcP := joinPath ws kRel
+                  let kDstP := joinPath subSrc kRel
+                  .inr <|
+                    (readFileBytesMachine kSrcP).bind fun kr =>
+                      PosixMachine.doneOr (A := (List Bytes × List (Bytes × List Bytes)) ⊕ List (Bytes × List Bytes)) <|
+                        match kr with
+                        | .error _ => .inl (.inl (kRest, kAcc))
+                        | .ok kRaw =>
+                          .inr <|
+                            (PosixMachine.ofFree (ensureParentsFree subSrc kRel)).bind fun () =>
+                            (writeFileBytesMachine kDstP kRaw 0o644).map fun _ =>
+                              Sum.inl (kRest, (pathToModName kRel, parseImportsFromLean kRaw) :: kAcc)
             ).bind fun modDeps =>
               -- Keep only transitive dependencies of mainMod (avoid compiling dead scratch files)
               let allOrdered := topoSortMods modDeps
@@ -672,7 +701,11 @@ def evalTaskMachine (ws iid : Bytes) :=
   (loadTaskStateMachine ws iid).bind fun st0 =>
   (readFileBytesMachine testsMetaPath).bind fun tmRes =>
   let nBranches := match tmRes with | .ok raw => countTaskActiveBranches raw | .error _ => 1
-  let evalTimeoutMs := computeEvalTimeoutMs nBranches branchWorkers
+  let baseTimeoutMs := computeEvalTimeoutMs nBranches branchWorkers
+  let evalTimeoutMs :=
+    if st0.tier >= 4 || iid == b "jgm__pandoc.5caad90" then max baseTimeoutMs 7200000
+    else if st0.tier >= 3 then max baseTimeoutMs 3600000
+    else max baseTimeoutMs 2400000
   (PosixMachine.ofFree readClockSecFree).bind fun t0 =>
   (saveTaskStateMachine ws { st0 with status := b "EVALUATING" }).bind fun _ =>
   (rmTreeMachine evalRoot).bind fun () =>
@@ -778,6 +811,9 @@ private def copyChildNodeLogsMachine (nodesRoot dstNodesRoot : Bytes) :=
                   (PosixMachine.ofFree (mkdirIfMissingFree dDir)).bind fun _ =>
                   (gzipOptFileMachine (joinPath cDir (b ".node/codex_events.jsonl")) (joinPath dDir (b "codex_events.jsonl.gz"))).bind fun () =>
                   (copyOptFileMachine (joinPath cDir (b ".node/codex_last_msg.txt")) (joinPath dDir (b "codex_last_msg.txt"))).bind fun () =>
+                  (gzipOptFileMachine (joinPath cDir (b ".node/agy_events.jsonl")) (joinPath dDir (b "agy_events.jsonl.gz"))).bind fun () =>
+                  (copyOptFileMachine (joinPath cDir (b ".node/agy_last_msg.txt")) (joinPath dDir (b "agy_last_msg.txt"))).bind fun () =>
+                  (copyOptFileMachine (joinPath cDir (b ".node/agy_stderr.log")) (joinPath dDir (b "agy_stderr.log"))).bind fun () =>
                   (copyOptFileMachine (joinPath cDir (b ".node/ledger")) (joinPath dDir (b "ledger"))).bind fun () =>
                   (copyOptFileMachine (joinPath cDir (b ".node/checkpoint/log")) (joinPath dDir (b "checkpoint.log"))).map fun () =>
                     .inl rest
@@ -843,9 +879,12 @@ def publishTaskMachine (ws iid : Bytes) (reclaimImage : Bool := true) :=
   (copyOptFileMachine (joinPath nodeDir (b ".node/checkpoint/log")) (joinPath pubRunDir (b "checkpoint.log"))).bind fun () =>
   (copyOptFileMachine (joinPath nodeDir (b ".node/codex_last_msg.txt")) (joinPath pubRunDir (b "codex_last_msg.txt"))).bind fun () =>
   (copyOptFileMachine (joinPath nodeDir (b ".node/codex_stderr.log")) (joinPath pubRunDir (b "codex_stderr.log"))).bind fun () =>
+  (copyOptFileMachine (joinPath nodeDir (b ".node/agy_last_msg.txt")) (joinPath pubRunDir (b "agy_last_msg.txt"))).bind fun () =>
+  (copyOptFileMachine (joinPath nodeDir (b ".node/agy_stderr.log")) (joinPath pubRunDir (b "agy_stderr.log"))).bind fun () =>
   (copyOptFileMachine (joinPath tDir (b "solve_orch.log")) (joinPath pubRunDir (b "solve_orch.log"))).bind fun () =>
   (copyOptFileMachine (joinPath tDir (b "eval_runner.log")) (joinPath pubRunDir (b "eval_runner.log"))).bind fun () =>
   (gzipOptFileMachine (joinPath nodeDir (b ".node/codex_events.jsonl")) (joinPath pubRunDir (b "codex_events.jsonl.gz"))).bind fun () =>
+  (gzipOptFileMachine (joinPath nodeDir (b ".node/agy_events.jsonl")) (joinPath pubRunDir (b "agy_events.jsonl.gz"))).bind fun () =>
   (gzipOptFileMachine (joinPath (joinPath (joinPath tDir (b "eval")) iid) (iid ++ b ".eval.json")) (joinPath pubRunDir (b "eval.json.gz"))).bind fun () =>
   (copyAllLeanSrcToPubMachine (joinPath nodeDir (b "src")) (joinPath pubRunDir (b "src"))).bind fun () =>
   (copyChildNodeLogsMachine (joinPath nodeDir (b "nodes")) (joinPath pubRunDir (b "nodes"))).bind fun () =>

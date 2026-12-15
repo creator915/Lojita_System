@@ -109,7 +109,9 @@ private def resolveOptionalSpecFree (ctx : NodeRuntimeCtx) (specRaw specGoalCons
 structure VerifyModArgs where
   /-- Safe relative path to the target Lean 4 module (e.g. `src/Solution.lean`). -/
   file          : String
-  /-- Optional extra dependency `.lean` files in topological order (world prelude files from `role.manifest` are prepended automatically). -/
+  /-- Automatically resolve transitive local `src/`/`spec/` and workspace `import` dependencies in topological order (default `true`). -/
+  autoDeps      : Bool := true
+  /-- Optional extra dependency `.lean` files in topological order (world prelude files from `role.manifest` and auto-discovered imports are prepended automatically). -/
   deps          : List String := []
   /-- Optional specification `.lean` file path (e.g. `spec/Goal.lean`) defining `specGoalConst`. -/
   specFile      : String := ""
@@ -156,6 +158,8 @@ private def verifyModRun (ctx : NodeRuntimeCtx) (args : VerifyModArgs) :=
                   candFile          := candAbs
                   candWitnessConst  := witConst
                   extraDepFiles     := extraDepAbs
+                  nodeDir           := ctx.nodeDir
+                  autoDeps          := args.autoDeps
                   mode              := .prove
                 }
                 .inr <|
@@ -170,7 +174,7 @@ private def verifyModRun (ctx : NodeRuntimeCtx) (args : VerifyModArgs) :=
                       ToolOutcome.err (utf8 "VERIFY_REJECTED: " ++ e)
 
 /-- Verify a Lean 4 module over `AF_UNIX` `lojita-kerneld` (`checkModule`) -> `ModSeal`.
-    Ambient imports (`LojitaCtx.*`, `Mathlib.<Sub>.*`, `Std.*`, `Batteries.*`) and `role.manifest` world preludes resolve automatically - pass ONLY extra workspace/node object `.lean` dependencies (e.g. `["spec/Spec.lean", "src/Helper.lean"]`) in topological order in `deps`.
+    Ambient imports (`LojitaCtx.*`, `Mathlib.<Sub>.*`, `Std.*`, `Batteries.*`), `role.manifest` world preludes, and transitive local `src/`/`spec/`/workspace `import` dependencies resolve automatically (`autoDeps = true` by default).
     When `specGoalConst` and `witnessConst` are provided, also kernel-checks `(<mathSys>).Prove (<specGoalConst>) := <witnessConst>` with full dependent typing and zero raw string splicing. -/
 def verifyModTool :=
   NativeToolDef.mk "lojita_verify_mod" .metaReferee
@@ -186,11 +190,13 @@ structure VerifyRefuteArgs where
   file          : String
   /-- Fully qualified refutation theorem constant proving `(<mathSys>).Refute (<specGoalConst>)` (i.e. witness fiber emptiness `→ False`). -/
   witnessConst  : String
+  /-- Automatically resolve transitive local `src/`/`spec/` and workspace `import` dependencies in topological order (default `true`). -/
+  autoDeps      : Bool := true
   /-- Optional specification `.lean` file path (e.g. `spec/Goal.lean`) defining `specGoalConst`. -/
   specFile      : String := ""
   /-- Optional fully qualified statement constant of type `(<mathSys>).Stmt` checked via typed `(<mathSys>).Refute (<specGoalConst>) := <witnessConst>`. -/
   specGoalConst : String := ""
-  /-- Optional extra dependency `.lean` files in topological order (world prelude files from `role.manifest` are prepended automatically). -/
+  /-- Optional extra dependency `.lean` files in topological order (world prelude files from `role.manifest` and auto-discovered imports are prepended automatically). -/
   deps          : List String := []
   deriving Repr, DecidableEq, Inhabited
 
@@ -231,6 +237,8 @@ private def verifyRefuteRun (ctx : NodeRuntimeCtx) (args : VerifyRefuteArgs) :=
                   candFile          := candAbs
                   candWitnessConst  := witConst
                   extraDepFiles     := extraDepAbs
+                  nodeDir           := ctx.nodeDir
+                  autoDeps          := args.autoDeps
                   mode              := .refute
                 }
                 .inr <|
@@ -244,7 +252,7 @@ private def verifyRefuteRun (ctx : NodeRuntimeCtx) (args : VerifyRefuteArgs) :=
                     | .error e =>
                       ToolOutcome.err (utf8 "REFUTE_REJECTED: " ++ e)
 
-/-- Verify a formal refutation theorem via resident `lojita-kerneld` using the role's typed `(<mathSys>).Refute (<specGoalConst>) := <witnessConst>` gate (`Points goal → False`, zero raw type-string splicing). -/
+/-- Verify a formal refutation theorem via resident `lojita-kerneld` using the role's typed `(<mathSys>).Refute (<specGoalConst>) := <witnessConst>` gate (`Points goal → False`, zero raw type-string splicing, automatic local `import` resolution). -/
 def verifyRefuteTool :=
   NativeToolDef.mk "lojita_verify_refute" .metaReferee
     { opClasses          := [.acquire, .observe, .mutate, .getAttr, .setAttr, .release]
@@ -259,6 +267,8 @@ structure EvalClosedArgs where
   file     : String
   /-- Fully qualified closed declaration name to evaluate in pure memory (zero host syscalls). -/
   declName : String
+  /-- Automatically resolve transitive local `src/`/`spec/` and workspace `import` dependencies in topological order (default `true`). -/
+  autoDeps : Bool := true
   /-- Optional extra dependency `.lean` files in topological order. -/
   deps     : List String := []
   deriving Repr, DecidableEq, Inhabited
@@ -285,25 +295,25 @@ private def evalClosedRun (ctx : NodeRuntimeCtx) (args : EvalClosedArgs) :=
                     match ← resolvePathListFree ctx depRaws with
                     | .error e => return .error e
                     | .ok extraDepAbs =>
-                      let preludeAbs := rm.worldPreludeFiles.map (resolveAbs ctx.workspaceDir)
-                      let allDeps := (dedupBytes (preludeAbs ++ extraDepAbs)).filter (fun p => p != mainAbs)
-                      return .ok (mainAbs, allDeps)
+                      return .ok (mainAbs, extraDepAbs)
                 ).bind fun pRes =>
                   PosixMachine.doneOr (A := ToolOutcome) <|
                     match pRes with
                     | .error e => .inl (ToolOutcome.err e)
-                    | .ok (mainAbs, allDeps) =>
+                    | .ok (mainAbs, extraDepAbs) =>
+                      let preludeAbs := rm.worldPreludeFiles.map (resolveAbs ctx.workspaceDir)
                       .inr <|
-                        (evalFastMachine ctx.kernelSock allDeps mainAbs declBs).map fun r =>
-                          match r with
-                          | .ok fe =>
-                            ToolOutcome.ok (
-                              utf8 "OK_EVAL engine=" ++ fe.engine ++
-                              utf8 " value=" ++ fe.value)
-                          | .error e =>
-                            ToolOutcome.err (utf8 "EVAL_REJECTED: " ++ e)
+                        (resolveAutoDepsForFileMachine ctx.nodeDir ctx.workspaceDir mainAbs extraDepAbs args.autoDeps preludeAbs).bind fun allDeps =>
+                          (evalFastMachine ctx.kernelSock allDeps mainAbs declBs).map fun r =>
+                            match r with
+                            | .ok fe =>
+                              ToolOutcome.ok (
+                                utf8 "OK_EVAL engine=" ++ fe.engine ++
+                                utf8 " value=" ++ fe.value)
+                            | .error e =>
+                              ToolOutcome.err (utf8 "EVAL_REJECTED: " ++ e)
 
-/-- Evaluate a closed pure Lean 4 declaration inside resident `lojita-kerneld` (`evalFast`, 64 MiB stack + heartbeat guard, 0 host syscalls).
+/-- Evaluate a closed pure Lean 4 declaration inside resident `lojita-kerneld` (`evalFast`, 64 MiB stack + heartbeat guard, 0 host syscalls, automatic local `import` resolution).
     Replaces banned `#eval`: define closed pure test values (`Bool`, `Nat`, `String`, `List ...`, `reprStr (...)`), finite `LojitaCtx.Posix.runPrefix` / `Ownership.ModelFunctor` state-machine traces, or side-by-side mutant-functor comparisons in a `src/*.lean` module and evaluate them here. -/
 def evalClosedTool :=
   NativeToolDef.mk "lojita_eval_closed" .metaReferee

@@ -1,6 +1,7 @@
 import Lean
 import LojitaSys.Component.Spec
 import LojitaSys.Component.Profile
+import LojitaSys.Component.PkgSpec
 import LojitaSys.Component.PromptMonoid
 import LojitaSys.Closure.Spec
 import LojitaSys.Closure.CodecImpl
@@ -9,7 +10,8 @@ import LojitaAssembler.ReflectMeta
 
 namespace LojitaAssembler.CodeSynth
 open Lean LojitaCtx.Posix
-open LojitaSys.Component.Spec LojitaSys.Component.Profile LojitaSys.Component.PromptMonoid
+open LojitaSys.Component.Spec LojitaSys.Component.Profile LojitaSys.Component.PkgSpec
+open LojitaSys.Component.PromptMonoid
 open LojitaSys.Closure.Spec LojitaSys.Closure.CodecImpl
 open LojitaAssembler.ReflectMeta
 
@@ -36,7 +38,6 @@ def jsonQuote (s : String) : String := Id.run do
         out := out.push c
   return out ++ "\""
 
-/-- Escape a UTF-8 `String` as a valid Lean 4 string literal (including surrounding quotes). -/
 def leanQuote (s : String) : String := jsonQuote s
 
 mutual
@@ -68,7 +69,6 @@ mutual
     "{" ++ String.intercalate "," (pairs.map fun (k, v) => jsonQuote k ++ ":" ++ v) ++ "}"
 end
 
-/-- Render a single tool's MCP descriptor JSON object (`{name, description, inputSchema}`). -/
 def renderToolSchemaJson (t : ReflectedTool) : String :=
   let props := t.argsFields.map fun f =>
     jsonQuote f.fieldName ++ ":" ++ renderTypeSchema f.fieldType f.doc
@@ -82,13 +82,11 @@ def renderToolSchemaJson (t : ReflectedTool) : String :=
   ",\"description\":" ++ jsonQuote t.doc ++
   ",\"inputSchema\":" ++ inputSchema ++ "}"
 
-/-- Render the complete MCP `tools/list` response JSON for a role (containing ONLY mounted tools). -/
 def renderRoleToolsListJson (role : ReflectedRole) : String :=
   "{\"tools\":[" ++ String.intercalate "," (role.tools.map renderToolSchemaJson) ++ "]}"
 
 /- ## 2. Taboo-Safe Pure Lean 4 `<Role>McpMain.lean` Synthesizer -/
 
-/-- Sanitize an arbitrary identifier string into a valid Lean CamelCase/ASCII namespace segment. -/
 def sanitizeIdentSegment (s : String) : String := Id.run do
   let mut out := ""
   for c in s.toList do
@@ -103,11 +101,9 @@ def sanitizeIdentSegment (s : String) : String := Id.run do
     else return "R_" ++ out
   | [] => return "Role"
 
-/-- Canonical module name for an assembled role MCP binary (`Assembled.<Profile>.<Role>Mcp`). -/
 def assembledRoleModName (profileName roleId : String) : String :=
   s!"Assembled.{sanitizeIdentSegment profileName}.{sanitizeIdentSegment roleId}Mcp"
 
-/-- Canonical entry point QName (`Assembled.<Profile>.<Role>Mcp.app`). -/
 def assembledRoleEntryName (profileName roleId : String) : String :=
   assembledRoleModName profileName roleId ++ ".app"
 
@@ -246,15 +242,11 @@ private def dedupAndSortStrings (xs : List String) : List String := Id.run do
       out := out ++ [x]
   return out.toArray.qsort (· < ·) |>.toList
 
-/-- Synthesize a 100% pure closed-world `<Role>_<Hash>Mcp.lean` module (`0 import Lean`, `0 import Mathlib`)
-    ready for `lojita-kerneld` `checkModule` + `buildExe` (`canSlimLink` ~7 MB static ELF).
-    Content-addressed by `(imports + schemas + decoders + dispatch)` (profile-independent) so identical
-    role toolsets across profiles share a single compiled & sealed ELF binary in TreeCAS. -/
+/-- Synthesize a 100% pure closed-world `<Role>_<Hash>Mcp.lean` module (`0 import Lean`, `0 import Mathlib`). -/
 def synthRoleMcpMain (env : Environment) (_profileName : String) (role : ReflectedRole) :
     String × String × String := Id.run do
   let serverName := s!"lojita-{role.spec.roleId}"
 
-  -- Generate decoders for every tool's Args structure and nested structs/enums
   let action : GenM (List (Nat × ReflectedTool × String)) := do
     let mut out : List (Nat × ReflectedTool × String) := []
     let mut idx : Nat := 0
@@ -268,7 +260,6 @@ def synthRoleMcpMain (env : Environment) (_profileName : String) (role : Reflect
 
   let (toolDecs, st) := action.run {}
 
-  -- Explicit direct import closure (deduplicated, sorted, 0 Lean.*, 0 Mathlib.*)
   let baseImports : List String := [
     "LojitaCtx.Posix.Types",
     "LojitaCtx.Posix.Program",
@@ -283,8 +274,6 @@ def synthRoleMcpMain (env : Environment) (_profileName : String) (role : Reflect
   let allImports := dedupAndSortStrings (baseImports ++ toolImports ++ st.extraMods.toList)
 
   let mut bodySections : Array String := #[]
-
-  -- Per-tool MCP schema fragments
   let mut schemaNames : List String := []
   let mut sIdx : Nat := 0
   for t in role.tools do
@@ -299,11 +288,9 @@ def synthRoleMcpMain (env : Environment) (_profileName : String) (role : Reflect
   bodySections := bodySections.push
     s!"private def toolsSchemaJson : Bytes :=\n  utf8Bytes ({toolsPrefix} ++ String.intercalate \",\" {schemaListLit} ++ {toolsSuffix})\n"
 
-  -- All generated enum, nested struct, and top-level Args decoders
   for d in st.decls do
     bodySections := bodySections.push d
 
-  -- Per-tool dispatch leaves
   let mut leafNames : List String := []
   for (idx, t, decFnName) in toolDecs do
     let leafName := s!"toolLeaf_{idx}"
@@ -314,11 +301,8 @@ def synthRoleMcpMain (env : Environment) (_profileName : String) (role : Reflect
     bodySections := bodySections.push
       s!"private def {leafName} :=\n  {dispatchCtor} {t.declRef.declName} {decFnName}\n"
 
-  -- Balanced binary tree dispatcher (`depth = ceil(log2 N) <= 6`)
   let treeExpr := buildBalancedDispatchExpr leafNames
   bodySections := bodySections.push s!"private def rootDispatcher :=\n  {treeExpr}\n"
-
-  -- Single-line PosixMachine CoreCaps _ UInt32 entry point
   bodySections := bodySections.push
     s!"def app :=\n  runAssembledMcpServer {leanQuote serverName} toolsSchemaJson rootDispatcher\n"
 
@@ -338,17 +322,91 @@ def synthRoleMcpMain (env : Environment) (_profileName : String) (role : Reflect
 
   return (modName, entryName, fullSrc)
 
-/- ## 3. Prompt Monoid & Closure/Role Manifest Synthesis -/
+/- ## 3. Downstream Sink `PromptSlot` Projection & Manifest Synthesis -/
 
-/-- Deterministically synthesize `(SYSTEM_PROMPT.md, SKILL.md)` for a reflected role via `PromptMonoid`. -/
-def synthRolePrompts (prof : ReflectedProfile) (role : ReflectedRole) : String × String :=
-  assembleRolePrompts
-    prof.profile
-    role.spec
-    role.mathSys.toPromptDoc
-    (role.tools.map ReflectedTool.toPromptDoc)
+private def renderSlotDoc (rSlot : ReflectedPromptSlot)
+    (exampleSrcMap : Std.HashMap String String) : PromptDoc :=
+  let prosePart := if rSlot.resolvedProse.isEmpty then [] else [rSlot.resolvedProse]
+  let expPart :=
+    if rSlot.exportedDocs.isEmpty then []
+    else ["### Auto-Reflected Lean 4 Signatures"] ++ rSlot.exportedDocs.map renderReflectedDecl
+  let exPart := rSlot.examples.filterMap fun ex =>
+    let modeTag := match ex.expectMode with | .prove => "prove" | .refute => "refute : False"
+    match exampleSrcMap[ex.leanFile]? with
+    | some src =>
+      some (s!"### Kernel-Verified Example (`{modeTag}`): {ex.title} (`{ex.leanFile}`)\n```lean\n{src.trimAscii.toString}\n```")
+    | none => none
+  let parts := prosePart ++ expPart ++ exPart
+  if parts.isEmpty then empty
+  else singleton rSlot.slot.heading (String.intercalate "\n\n" parts)
 
-/-- Build and encode `closure.manifest` (binary `CodecImpl` + human-readable KV). -/
+private def renderEndpointSummary (pkg : CompPkg) : List String :=
+  match pkg with
+  | .pure _ => []
+  | .ext e =>
+    let epLine := match e.endpoint with
+      | .unixDaemon envK relSock genH =>
+        s!"- External daemon endpoint: `{relSock}` (`${envK}`" ++
+        (if genH.isEmpty then ")" else s!", generation `{genH}`)")
+      | .pinnedBin binP _ =>
+        s!"- External pinned binary endpoint: `{binP}`"
+    let mdlLine := "- Formal Lean 4 model declarations: `" ++
+      String.intercalate "`, `" (e.modelDecls.map (·.declName)) ++ "`"
+    [epLine, mdlLine]
+
+private def renderReflectedPkgDocs (rp : ReflectedPkg)
+    (exampleSrcMap : Std.HashMap String String) : List PromptDoc :=
+  let epLines := renderEndpointSummary rp.pkg
+  let slotDoc := renderSlotDoc rp.prompt exampleSrcMap
+  let enrichedSlot :=
+    if epLines.isEmpty then slotDoc
+    else
+      let epBlock := String.intercalate "\n" epLines
+      match slotDoc.fragments with
+      | [] => singleton rp.prompt.slot.heading epBlock
+      | f :: fs => ⟨{ f with body := epBlock ++ (if f.body.isEmpty then "" else "\n\n" ++ f.body) } :: fs⟩
+  let toolSecs := rp.toolDocs.map renderToolSection
+  (if enrichedSlot.fragments.isEmpty then [] else [enrichedSlot]) ++ toolSecs
+
+/-- Deterministically project `(SYSTEM_PROMPT.md, SKILL.md)` at the downstream Sink from
+    reflected `PromptSlot`s, live `DeclRef` signatures, and `lojita-kerneld`-sealed examples. -/
+def synthRolePrompts (prof : ReflectedProfile) (role : ReflectedRole)
+    (exampleSrcMap : Std.HashMap String String := {}) : String × String :=
+  match role.assembledRole?, role.commonPrompt? with
+  | some ar, some commonSlot =>
+    let isCodex := ar.defaultBackend == "codex"
+    let scopeTags := String.intercalate "`, `" (ar.ceilingScopes.map ToolScopeKind.toTag)
+    let childNote :=
+      if ar.allowedChildRoles.isEmpty then ""
+      else "\n- Delegable child role IDs: `" ++ String.intercalate "`, `" ar.allowedChildRoles ++ "`."
+    let roleHeader := singleton
+      ("Role Boundary (`" ++ ar.roleId ++ "`)")
+      ("- Authorized scopes: `" ++ scopeTags ++ "`." ++ childNote ++ "\n" ++
+       "- Read-only view: `$LOJITA_NODE_DIR/spec/` and workspace ambient libraries (`LojitaCtx/`, `Ownership/`, `LojitaKernel/`, `LojitaSys/`).\n" ++
+       "- Mutable object-layer output: `$LOJITA_NODE_DIR/src/`.")
+    let pkgDocs := role.pkgs.foldl (fun acc rp => acc ++ renderReflectedPkgDocs rp exampleSrcMap) []
+    let sysDoc := concat (
+      [ renderSlotDoc commonSlot exampleSrcMap
+      , roleHeader
+      , renderMathSysSection role.mathSys.toPromptDoc ] ++
+      pkgDocs ++
+      [ renderReceiptSection ar.roleId ]
+    )
+    let toolDocs := role.tools.map ReflectedTool.toPromptDoc
+    let skillBody := String.intercalate "\n" ([
+      "System: `" ++ prof.profile.profileName ++ "` | Role: `" ++ ar.roleId ++
+      "` | World: `" ++ role.mathSys.pkg.sysId ++ "` | Mounted tools (" ++ toString toolDocs.length ++ "):",
+      ""
+    ] ++ toolDocs.map (renderSkillToolLine isCodex))
+    let skillDoc := singleton ("Mounted MCP Quick Reference (`" ++ ar.roleId ++ "`)") skillBody
+    (sysDoc.renderMd, skillDoc.renderMd)
+  | _, _ =>
+    assembleRolePrompts
+      prof.profile
+      role.spec
+      role.mathSys.toPromptDoc
+      (role.tools.map ReflectedTool.toPromptDoc)
+
 def synthClosureManifest (drvKey : String) (prof : SystemProfile) : ClosureManifest × Bytes × Bytes :=
   let cm : ClosureManifest := {
     drvKey          := drvKey.toUTF8.data.toList
@@ -360,12 +418,10 @@ def synthClosureManifest (drvKey : String) (prof : SystemProfile) : ClosureManif
   }
   (cm, encodeClosureManifest cm, formatClosureManifestKv cm)
 
-/-- Build and encode `role.manifest` (binary `CodecImpl` + human-readable KV). -/
 def synthRoleManifest (role : RoleSpec) : RoleManifest × Bytes × Bytes :=
   let rm := role.toRoleManifest
   (rm, encodeRoleManifest rm, formatRoleManifestKv rm)
 
-/-- Build and encode `activation.conf` matching `Ownership.PosixFunctor.parseActivationConfig`. -/
 def synthActivationConf (prof : SystemProfile) : Bytes :=
   encodeActivationConf prof.toActivationConfTable
 

@@ -1,0 +1,29 @@
+# Pure Prog launcher for ProgramBench yj (sclevine__yj.8016400) on SelfBootstrapProfile + official agy CLI (Gemini 4 Neon XHigh)
+echo === [ProgramBench yj | agy Neon XHigh] 0. Ping resident lojita-kerneld & check prerequisites ===
+ping
+assert-no-proc pb-yj-sys-agy-neon-xhigh
+rm-tree .lojita/pb-yj-sys-agy-neon-xhigh/node/.node
+rm-tree .lojita/pb-yj-sys-agy-neon-xhigh/node/.agents
+rm-tree .lojita/pb-yj-sys-agy-neon-xhigh/node/.git
+rm-tree .lojita/pb-yj-sys-agy-neon-xhigh/node/src
+rm-tree .lojita/pb-yj-sys-agy-neon-xhigh/node/nodes
+mkdir .lojita/pb-yj-sys-agy-neon-xhigh/ref
+mkdir .lojita/pb-yj-sys-agy-neon-xhigh/node/spec/docs
+copy-exec .lojita/pb-agy-neon/sclevine__yj.8016400/ref/executable .lojita/pb-yj-sys-agy-neon-xhigh/ref/executable
+copy .lojita/pb-agy-neon/sclevine__yj.8016400/docs/README.md .lojita/pb-yj-sys-agy-neon-xhigh/node/spec/docs/README.md
+copy .lojita/pb-agy-neon/sclevine__yj.8016400/docs/logo.png .lojita/pb-yj-sys-agy-neon-xhigh/node/spec/docs/logo.png
+copy .lojita/pb-agy-neon/sclevine__yj.8016400/docs/LICENSE .lojita/pb-yj-sys-agy-neon-xhigh/node/spec/docs/LICENSE
+assert-exists .lojita/lojita-run-with-oracle
+assert-exists .lojita/pb-yj-sys-agy-neon-xhigh/ref/executable
+assert-exists .lojita/pb-yj-sys-agy-neon-xhigh/node/spec/docs/README.md
+assert-exists .lojita/pb-yj-sys-agy-neon-xhigh/node/spec/prompt.txt
+assert-exists .lojita/active-closures/26856d4b016610c55ccd6828b8056c305d2b69ba8dcf70f6ad27dc9aef6d1d43/bin/lojita-sys-orch
+assert-exists .lojita/active-closures/26856d4b016610c55ccd6828b8056c305d2b69ba8dcf70f6ad27dc9aef6d1d43/bin/adapter-agy
+assert-exists .lojita/active-closures/26856d4b016610c55ccd6828b8056c305d2b69ba8dcf70f6ad27dc9aef6d1d43/bin/lojita-agy-node-hook
+
+echo === [ProgramBench yj | agy Neon XHigh] 1. Launch root_meta via LojitaSys + adapter-agy (2h safety guard) ===
+run-exe .lojita/lojita-run-with-oracle --image programbench/sclevine_1776_yj.8016400:task_cleanroom_v6 /root/Documents/Codex/handoffs/CodeTransport-730010e3/lojita-slim-exp /root/Documents/Codex/handoffs/CodeTransport-730010e3/lojita-slim-exp/.lojita/pb-yj-sys-agy-neon-xhigh/ref/executable /root/Documents/Codex/handoffs/CodeTransport-730010e3/lojita-slim-exp/.lojita/active-closures/26856d4b016610c55ccd6828b8056c305d2b69ba8dcf70f6ad27dc9aef6d1d43/bin/lojita-sys-orch wake --sock .lojita/kerneld.sock --cas .lojita/cas --closure 26856d4b016610c55ccd6828b8056c305d2b69ba8dcf70f6ad27dc9aef6d1d43 --child-role root_meta --backend agy --mode fresh --model gemini-4-neon-xhigh --timeout 7200000 --dep Ownership/Base.lean --dep Ownership/Spec.lean --dep Ownership/Prog.lean --dep Ownership/ModelFunctor.lean --dep Ownership/PosixLaws.lean --dep Ownership/PosixFunctor.lean .lojita/pb-yj-sys-agy-neon-xhigh/node pb_sclevine_yj_8016400 .lojita/pb-yj-sys-agy-neon-xhigh/node/spec/prompt.txt
+
+echo === [ProgramBench yj | agy Neon XHigh] 2. Orphan Process Hygiene Check ===
+assert-no-proc pb-yj-sys-agy-neon-xhigh
+echo === [ProgramBench yj | agy Neon XHigh] DONE ===

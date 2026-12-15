@@ -17,18 +17,24 @@ private def leancBin : Bytes := tcRoot ++ b "/bin/leanc"
 private def ccBin : Bytes := b "/usr/bin/cc"
 private def buildDir : Bytes := wsRoot ++ b "/.lojita/kerneld-next-build"
 
-private def mods : List String := [
-  "ExtCount",
-  "KernelLimitsNext",
-  "KernelGuardNext",
-  "SyntaxTriageNext",
-  "ElabGuardNext",
-  "CompileGuardNext",
-  "DriverNext",
-  "ServerDaemonNext",
-  "WorkerPoolNext",
-  "Main"
+private def mods : List (String × String) := [
+  ("LojitaSys/Closure", "Sha256"),
+  ("LojitaSys/Cache",   "Spec"),
+  ("LojitaDaemonNext",  "ExtCount"),
+  ("LojitaDaemonNext",  "KernelLimitsNext"),
+  ("LojitaDaemonNext",  "KernelGuardNext"),
+  ("LojitaDaemonNext",  "SyntaxTriageNext"),
+  ("LojitaDaemonNext",  "ElabGuardNext"),
+  ("LojitaDaemonNext",  "CompileGuardNext"),
+  ("LojitaDaemonNext",  "NixCacheBridge"),
+  ("LojitaDaemonNext",  "DriverNext"),
+  ("LojitaDaemonNext",  "ServerDaemonNext"),
+  ("LojitaDaemonNext",  "WorkerPoolNext"),
+  ("LojitaDaemonNext",  "Main")
 ]
+
+private def flatObjTag (dir name : String) : String :=
+  (dir.replace "/" "_") ++ "__" ++ name
 
 private def buildEnv : List (Bytes × Bytes) :=
   let lp := buildDir ++ b ":" ++ wsRoot ++ b "/.lake/build/lib/lean:" ++ tcRoot ++ b "/lib/lean"
@@ -58,45 +64,46 @@ private def eitherMachine {S₁ S₂ A : Type} :
 
 private def compileLeanModsMachine :=
   PosixMachine.loop mods fun rem =>
-    PosixMachine.doneOr (A := List String ⊕ Except Bytes Unit) <|
+    PosixMachine.doneOr (A := List (String × String) ⊕ Except Bytes Unit) <|
       match rem with
       | [] => .inl (.inr (.ok ()))
-      | name :: rest =>
+      | (dir, name) :: rest =>
         .inr <|
-          let olean := buildDir ++ b "/LojitaDaemonNext/" ++ b name ++ b ".olean"
-          let cFile := buildDir ++ b "/" ++ b name ++ b ".c"
-          let src := b "LojitaDaemonNext/" ++ b name ++ b ".lean"
+          let olean := buildDir ++ b "/" ++ b dir ++ b "/" ++ b name ++ b ".olean"
+          let cFile := buildDir ++ b "/" ++ b (flatObjTag dir name) ++ b ".c"
+          let src := b dir ++ b "/" ++ b name ++ b ".lean"
           (writeOut (b "[lean] " ++ src ++ [10])).bind fun () =>
           (runCmdBoundedMachine leanBin [b "-R", wsRoot, b "-o", olean, b "-c", cFile, src]
             (some wsRoot) buildEnv 120000).bind fun r =>
             match r with
             | .ok (0, _) => pmPure (.inl rest)
             | .ok (rc, out) =>
-              pmPure (.inr (.error (b "LEAN_FAILED(" ++ b name ++ b ", rc=" ++ natToBytes rc ++ b "):\n" ++ out)))
+              pmPure (.inr (.error (b "LEAN_FAILED(" ++ b dir ++ b "/" ++ b name ++ b ", rc=" ++ natToBytes rc ++ b "):\n" ++ out)))
             | .error e =>
-              pmPure (.inr (.error (b "LEAN_ERR(" ++ b name ++ b "): " ++ e)))
+              pmPure (.inr (.error (b "LEAN_ERR(" ++ b dir ++ b "/" ++ b name ++ b "): " ++ e)))
 
 private def compileCObjectsMachine :=
   PosixMachine.loop mods fun rem =>
-    PosixMachine.doneOr (A := List String ⊕ Except Bytes Unit) <|
+    PosixMachine.doneOr (A := List (String × String) ⊕ Except Bytes Unit) <|
       match rem with
       | [] => .inl (.inr (.ok ()))
-      | name :: rest =>
+      | (dir, name) :: rest =>
         .inr <|
-          let cFile := buildDir ++ b "/" ++ b name ++ b ".c"
-          let oFile := buildDir ++ b "/" ++ b name ++ b ".o"
+          let tag := flatObjTag dir name
+          let cFile := buildDir ++ b "/" ++ b tag ++ b ".c"
+          let oFile := buildDir ++ b "/" ++ b tag ++ b ".o"
           let args := [b "-O2", b "-I", tcRoot ++ b "/include", b "-ffp-contract=off", b "-fPIC", b "-c", cFile, b "-o", oFile]
-          (writeOut (b "[cc] " ++ b name ++ b ".c\n")).bind fun () =>
+          (writeOut (b "[cc] " ++ b tag ++ b ".c\n")).bind fun () =>
           (runCmdBoundedMachine ccBin args (some wsRoot) buildEnv 120000).bind fun r =>
             match r with
             | .ok (0, _) => pmPure (.inl rest)
             | .ok (rc, out) =>
-              pmPure (.inr (.error (b "CC_FAILED(" ++ b name ++ b ", rc=" ++ natToBytes rc ++ b "):\n" ++ out)))
+              pmPure (.inr (.error (b "CC_FAILED(" ++ b tag ++ b ", rc=" ++ natToBytes rc ++ b "):\n" ++ out)))
             | .error e =>
-              pmPure (.inr (.error (b "CC_ERR(" ++ b name ++ b "): " ++ e)))
+              pmPure (.inr (.error (b "CC_ERR(" ++ b tag ++ b "): " ++ e)))
 
 private def linkDaemonMachine :=
-  let objs := mods.map fun name => buildDir ++ b "/" ++ b name ++ b ".o"
+  let objs := mods.map fun (dir, name) => buildDir ++ b "/" ++ b (flatObjTag dir name) ++ b ".o"
   let tmpBin := wsRoot ++ b "/.lojita/lojita-kerneld-next.new"
   let finalBin := wsRoot ++ b "/.lojita/lojita-kerneld-next"
   let args :=
@@ -175,30 +182,44 @@ private def stopOldAndSpawnNewMachine (workersArg : Bytes) :=
       let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none sock false))).toSys hFs
       let nfd ← FreeSys.call (PolyOp.acquire (.openFile none (b "/dev/null") { access := .readOnly, cloexec := true } 0)).toSys hFs
       let lfd ← FreeSys.call (PolyOp.acquire (.openFile none logFile
-        { access := .writeOnly, create := true, append := true, cloexec := true } 0o644)).toSys hFs
+        { access := .writeOnly, create := true, trunc := true, cloexec := true } 0o644)).toSys hFs
       let eRes : Ret (List (Bytes × Bytes)) ← FreeSys.call (PolyOp.getAttr .environ).toSys hEnv
       let baseEnv := match eRes with | .ok xs => xs | _ => []
-      let ov : List (Bytes × Bytes) := [
+      -- Generous finite-cage defaults for high-RAM/multi-core hosts; caller env vars take precedence!
+      let defaultEnv : List (Bytes × Bytes) := [
         (b "LOJITA_WORKERS", workersArg),
+        (b "LOJITA_REQUIRE_CGROUP", b "1"),
         (b "LOJITA_PRELOAD_MATHLIB", b "0"),
-        (b "LOJITA_CACHE_CAP", b "128"),
-        (b "LOJITA_MAX_MEM_MB", b "8192"),
-        (b "LOJITA_REQ_DELTA_MEM_MB", b "3072"),
-        (b "LOJITA_CACHE_HIGH_WATER_MB", b "4096"),
+        (b "LOJITA_CACHE_CONF", wsRoot ++ b "/.lojita/cache.conf"),
+        (b "LOJITA_MAX_HEARTBEATS", b "200000"),
+        (b "LOJITA_MAX_REC_DEPTH", b "2048"),
+        (b "LOJITA_CBV_MAX_STEPS", b "100000"),
+        (b "LOJITA_CODEGEN_MAX_HEARTBEATS", b "400000"),
+        (b "LOJITA_CODEGEN_MAX_REC_DEPTH", b "4096"),
+        (b "LOJITA_EVAL_HEARTBEATS_K", b "5000"),
+        (b "LOJITA_MAX_MEM_MB", b "12288"),
+        (b "LOJITA_REQ_DELTA_MEM_MB", b "6144"),
+        (b "LOJITA_PARENT_MEM_MAX", b "206158430208"),
+        (b "LOJITA_POOL_MEM_MAX", b "171798691840"),
         (b "LOJITA_WORKER_CGROUP_ROOT", b "/sys/fs/cgroup/lojita-sandbox/workers"),
-        (b "LOJITA_WORKER_MEM_MAX", b "12884901888"),
+        (b "LOJITA_WORKER_MEM_MAX", b "17179869184"),
         (b "LOJITA_WORKER_SWAP_MAX", b "0"),
-        (b "LOJITA_WORKER_CPU_MAX", b "400000 100000"),
+        (b "LOJITA_WORKER_CPU_MAX", b "800000 100000"),
         (b "LOJITA_WORKER_PIDS_MAX", b "256"),
+        (b "LOJITA_CHECK_TIMEOUT_MS", b "60000"),
+        (b "LOJITA_EVAL_TIMEOUT_MS", b "30000"),
+        (b "LOJITA_BUILD_TIMEOUT_MS", b "180000"),
+        (b "LOJITA_HOST_MIN_AVAIL_MB", b "16384"),
         (b "LC_ALL", b "C.UTF-8"),
         (b "LANG", b "C.UTF-8")
       ]
+      let effEnv := mergeEnv defaultEnv baseEnv
       match nfd, lfd with
       | .ok nullFd, .ok logFd =>
         let spec : SpawnSpec := {
           program         := binPath
           argv            := [binPath, sock, casDir, libDir]
-          envOverride     := some (mergeEnv baseEnv ov)
+          envOverride     := some effEnv
           cwd             := some wsRoot
           fdMap           := [(nullFd, 0), (logFd, 1), (logFd, 2)]
           newProcessGroup := true
@@ -244,6 +265,10 @@ private def stopOldAndSpawnNewMachine (workersArg : Bytes) :=
 
 private def runBuildStep :=
   (PosixMachine.ofFree (A := Unit) do
+    let _ ← FreeSys.call (PolyOp.mutate (.graph (.mkdir none buildDir 0o755))).toSys hFs
+    let _ ← FreeSys.call (PolyOp.mutate (.graph (.mkdir none (buildDir ++ b "/LojitaSys") 0o755))).toSys hFs
+    let _ ← FreeSys.call (PolyOp.mutate (.graph (.mkdir none (buildDir ++ b "/LojitaSys/Closure") 0o755))).toSys hFs
+    let _ ← FreeSys.call (PolyOp.mutate (.graph (.mkdir none (buildDir ++ b "/LojitaSys/Cache") 0o755))).toSys hFs
     let _ ← FreeSys.call (PolyOp.mutate (.graph (.mkdir none (buildDir ++ b "/LojitaDaemonNext") 0o755))).toSys hFs
     pure ()
   ).bind fun () =>
@@ -268,13 +293,14 @@ private def runBuildStep :=
 def app :=
   (PosixMachine.ofFree (A := List Bytes) do
     let r : Ret (List Bytes) ← FreeSys.call (PolyOp.getAttr .args).toSys hEnv
-    return match r with | .ok xs => xs.drop 1 | _ => []
+    return match r with | .ok xs => xs | _ => []
   ).bind fun args =>
     let doBuild := args.isEmpty || args.any (fun a => a == b "build" || a == b "all")
     let doRestart := args.isEmpty || args.any (fun a => a == b "restart" || a == b "all")
     let workersArg :=
-      if args.any (fun a => a == b "--single") then b "0"
+      if args.any (fun a => a == b "--w12") then b "12"
       else if args.any (fun a => a == b "--w4") then b "4"
+      else if args.any (fun a => a == b "--w2") then b "2"
       else b "8"
     (PosixMachine.doneOr (A := Bool) <| if doBuild then .inr runBuildStep else .inl true).bind fun ok =>
       PosixMachine.doneOr (A := UInt32) <|

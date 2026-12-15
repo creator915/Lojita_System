@@ -600,7 +600,161 @@ def verifyClosureBinarySealMachine (kernelSock casDir closureDir binPath sealPat
                     | _, _ => return .error (utf8Bytes "CLOSURE_BINARY_SEAL_UNVERIFIED: " ++ binPath)
                 | _ => return .error (utf8Bytes "CLOSURE_BINARY_NOT_EXECUTABLE: " ++ binPath)
 
-/- ## 3. Typed `MathSystem` World Verification Gate (Zero String-Splicing!) -/
+/- ## 3. Automatic Local/Workspace `import` Dependency Discovery & Typed `MathSystem` Gate -/
+
+private def isIdentByteOrch (b : UInt8) : Bool :=
+  (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) ||
+  b == 95 || b == 46 || b == 39
+
+private def stripBlockCommentOrch (depth : Nat) : Bytes → Nat × Bytes
+  | [] => (depth, [])
+  | 47 :: 45 :: rest => stripBlockCommentOrch (depth + 1) rest
+  | 45 :: 47 :: rest =>
+    if depth > 0 then stripBlockCommentOrch (depth - 1) rest
+    else (0, 45 :: 47 :: rest)
+  | b :: rest =>
+    if depth > 0 then stripBlockCommentOrch depth rest
+    else (0, b :: rest)
+
+private def parseImportLineOrch (line : Bytes) : Option Bytes :=
+  let t0 := trimBytes line
+  let t1 :=
+    if hasPrefixBytes (utf8Bytes "public ") t0 then trimBytes (t0.drop 7)
+    else if hasPrefixBytes (utf8Bytes "private ") t0 then trimBytes (t0.drop 8)
+    else t0
+  let t2 := if hasPrefixBytes (utf8Bytes "meta ") t1 then trimBytes (t1.drop 5) else t1
+  if hasPrefixBytes (utf8Bytes "import ") t2 then
+    let r0 := trimBytes (t2.drop 7)
+    let r1 := if hasPrefixBytes (utf8Bytes "all ") r0 then trimBytes (r0.drop 4) else r0
+    let tok := r1.takeWhile isIdentByteOrch
+    if tok.isEmpty then none else some tok
+  else none
+
+def parseLeadingImportsOrch (src : Bytes) : List Bytes :=
+  let rec go (depth : Nat) (lines : List Bytes) (acc : List Bytes) : List Bytes :=
+    match lines with
+    | [] => acc.reverse
+    | l :: ls =>
+      let (d', rem) := stripBlockCommentOrch depth l
+      if d' > 0 then go d' ls acc
+      else
+        let t := trimBytes rem
+        if t.isEmpty || hasPrefixBytes (utf8Bytes "--") t ||
+           t == utf8Bytes "module" || t == utf8Bytes "prelude" then
+          go 0 ls acc
+        else
+          match parseImportLineOrch t with
+          | some m =>
+            if acc.contains m then go 0 ls acc else go 0 ls (m :: acc)
+          | none => acc.reverse
+  go 0 (splitByte 10 src) []
+
+def isAmbientImportRoot (modName : Bytes) : Bool :=
+  let root := modName.takeWhile (fun b => b != 46)
+  root == utf8Bytes "LojitaCtx" || root == utf8Bytes "Init" || root == utf8Bytes "Std" ||
+  root == utf8Bytes "Batteries" || root == utf8Bytes "Mathlib" || root == utf8Bytes "Lean" ||
+  root == utf8Bytes "Lake" || root == utf8Bytes "Aesop" || root == utf8Bytes "Qq" ||
+  root == utf8Bytes "Plausible" || root == utf8Bytes "ProofWidgets" ||
+  root == utf8Bytes "ImportGraph" || root == utf8Bytes "Cli"
+
+private def modNameToRelLeanOrch (modName : Bytes) : Bytes :=
+  modName.map (fun b => if b == 46 then 47 else b) ++ utf8Bytes ".lean"
+
+private def resolveModPathFreeOrch (nodeDir workspace modName : Bytes) : FreeSys CoreCaps (Option Bytes) := do
+  let rel := modNameToRelLeanOrch modName
+  if !nodeDir.isEmpty then
+    let candSrc := joinPath (joinPath nodeDir (utf8Bytes "src")) rel
+    match ← FreeSys.call (PolyOp.getAttr (.access none candSrc 4 false)).toSys hFs with
+    | .ok () => return some candSrc
+    | _ =>
+      let candSpec := joinPath (joinPath nodeDir (utf8Bytes "spec")) rel
+      match ← FreeSys.call (PolyOp.getAttr (.access none candSpec 4 false)).toSys hFs with
+      | .ok () => return some candSpec
+      | _ =>
+        let candNode := joinPath nodeDir rel
+        match ← FreeSys.call (PolyOp.getAttr (.access none candNode 4 false)).toSys hFs with
+        | .ok () => return some candNode
+        | _ =>
+          let candWs := joinPath workspace rel
+          match ← FreeSys.call (PolyOp.getAttr (.access none candWs 4 false)).toSys hFs with
+          | .ok () => return some candWs
+          | _      => return none
+  else
+    let candWs := joinPath workspace rel
+    match ← FreeSys.call (PolyOp.getAttr (.access none candWs 4 false)).toSys hFs with
+    | .ok () => return some candWs
+    | _      => return none
+
+private def resolveModPathListFreeOrch (nodeDir workspace : Bytes) : List Bytes → FreeSys CoreCaps (List Bytes)
+  | [] => return []
+  | m :: ms => do
+    let head? ← resolveModPathFreeOrch nodeDir workspace m
+    let tail ← resolveModPathListFreeOrch nodeDir workspace ms
+    return match head? with | some p => p :: tail | none => tail
+
+def resolveAutoDepsFromImportsMachine (nodeDir workspace : Bytes) (rootImports : List Bytes) :=
+  let nonAmb := rootImports.filter (fun m => !isAmbientImportRoot m)
+  (PosixMachine.ofFree (resolveModPathListFreeOrch nodeDir workspace nonAmb)).bind fun initPaths =>
+    let initStack : List (Bytes × Bool) := initPaths.map (fun p => (p, false))
+    let State := List (Bytes × Bool) × List Bytes × List Bytes × List Bytes
+    PosixMachine.loop (initStack, ([] : List Bytes), ([] : List Bytes), ([] : List Bytes)) fun
+        (stack, inProg, visited, acc) =>
+      PosixMachine.doneOr (A := State ⊕ List Bytes) <|
+        match stack with
+        | [] => .inl (.inr acc.reverse)
+        | (path, true) :: rest =>
+          let nextAcc := if acc.contains path then acc else path :: acc
+          let nextVis := if visited.contains path then visited else path :: visited
+          let nextInP := inProg.filter (fun p => p != path)
+          .inl (.inl (rest, nextInP, nextVis, nextAcc))
+        | (path, false) :: rest =>
+          if visited.contains path || inProg.contains path then
+            .inl (.inl (rest, inProg, visited, acc))
+          else
+            .inr <|
+              (readFileBytesMachine path).bind fun rRes =>
+                PosixMachine.doneOr (A := State ⊕ List Bytes) <|
+                  match rRes with
+                  | .error _ =>
+                    .inl (.inl (rest, inProg, path :: visited, acc))
+                  | .ok raw =>
+                    let imps := (parseLeadingImportsOrch raw).filter (fun m => !isAmbientImportRoot m)
+                    .inr <|
+                      (PosixMachine.ofFree (resolveModPathListFreeOrch nodeDir workspace imps)).map fun childPaths =>
+                        let childTasks := childPaths.map (fun cp => (cp, false))
+                        .inl (childTasks ++ (path, true) :: rest, path :: inProg, visited, acc)
+
+/-- Recursively discover local `src/`/`spec/` and workspace `.lean` dependencies in topological order,
+    merging `prefixDeps` (e.g. world preludes) + auto-discovered imports + `extraDeps` without duplicates. -/
+def resolveAutoDepsForFileMachine (nodeDir workspace mainPath : Bytes)
+    (extraDeps : List Bytes) (autoDeps : Bool := true) (prefixDeps : List Bytes := []) :=
+  PosixMachine.doneOr (A := List Bytes) <|
+    if !autoDeps then
+      .inl ((dedupBytes (prefixDeps ++ extraDeps)).filter (fun p => p != mainPath))
+    else
+      .inr <|
+        (readFileBytesMachine mainPath).bind fun rRes =>
+          PosixMachine.doneOr (A := List Bytes) <|
+            match rRes with
+            | .error _ => .inl ((dedupBytes (prefixDeps ++ extraDeps)).filter (fun p => p != mainPath))
+            | .ok raw =>
+              let rootImps := parseLeadingImportsOrch raw
+              .inr <|
+                (resolveAutoDepsFromImportsMachine nodeDir workspace rootImps).map fun autoList =>
+                  (dedupBytes (prefixDeps ++ autoList ++ extraDeps)).filter (fun p => p != mainPath)
+
+private def inferNodeDirFromCand (candAbs : Bytes) : Bytes :=
+  let segs := splitByte 47 candAbs
+  let rec takeBeforeSrc (acc : List Bytes) : List Bytes → Option (List Bytes)
+    | [] => none
+    | s :: rest =>
+      if s == utf8Bytes "src" || s == utf8Bytes "spec" then some acc.reverse
+      else takeBeforeSrc (s :: acc) rest
+  match takeBeforeSrc [] segs with
+  | some pre =>
+    let joined := pre.foldl (fun a s => if a.isEmpty then s else a ++ [47] ++ s) []
+    if candAbs.head? == some 47 && joined.head? != some 47 then [47] ++ joined else joined
+  | none => parentDir candAbs
 
 inductive GateMode where
   | prove
@@ -617,6 +771,8 @@ structure TypedWorldGateSpec where
   candFile          : Bytes
   candWitnessConst  : Bytes := []
   extraDepFiles     : List Bytes := []
+  nodeDir           : Bytes := []
+  autoDeps          : Bool  := true
   mode              : GateMode := .prove
   deriving Repr, DecidableEq, Inhabited
 
@@ -644,81 +800,107 @@ def mkTypedWorldGateSrc (mathSysMod mathSysDecl specModName specGoalConst
   hdr ++ utf8Bytes "namespace LojitaSysGateCheck\n" ++ body ++ utf8Bytes "end LojitaSysGateCheck\n"
 
 /-- Host-side independent `lojita-kerneld` verification using typed `MathSystem.Prove` / `.Refute`
-    modules constructed from `role.manifest` and parent's immutable `specFile`. -/
+    modules constructed from `role.manifest` and parent's immutable `specFile`, with automatic
+    topological local `src/`/`spec/` and workspace `import` resolution. -/
 def verifyTypedWorldGate (kernelSock workspace : Bytes) (gate : TypedWorldGateSpec) :=
   let candAbs := resolveAbs workspace gate.candFile
   let specAbs := if gate.specFile.isEmpty then [] else resolveAbs workspace gate.specFile
-  let basePaths :=
-    (dedupBytes ((gate.worldPreludeFiles ++ gate.extraDepFiles).map (resolveAbs workspace))).filter
-      (fun p => p != candAbs && (specAbs.isEmpty || p != specAbs))
-  (loadModRefsMachine basePaths).bind fun baseRes =>
-    PosixMachine.doneOr (A := Except Bytes ModSeal) <|
-      match baseRes with
-      | .error e => .inl (.error e)
-      | .ok baseMods =>
-        .inr <|
-          -- Step 1: If parent provided an immutable `specFile`, verify it independently first.
-          (PosixMachine.doneOr (A := Except Bytes (Option (ModRef × Bytes))) <|
-            if specAbs.isEmpty then .inl (.ok none)
-            else
-              .inr <|
-                (loadModRefMachine specAbs).bind fun sr =>
-                  PosixMachine.doneOr <|
-                    match sr with
-                    | .error e => .inl (.error e)
-                    | .ok sMod =>
-                      .inr <|
-                        (oracleCheckMod kernelSock baseMods sMod).map fun ck =>
-                          match ck with
-                          | .error e   => .error (utf8Bytes "SPEC_VERIFY_FAILED: " ++ e)
-                          | .ok sSeal  => .ok (some (sMod, sSeal.modName))
-          ).bind fun specCheckRes =>
-            PosixMachine.doneOr (A := Except Bytes ModSeal) <|
-              match specCheckRes with
+  let effNodeDir :=
+    if !gate.nodeDir.isEmpty then resolveAbs workspace gate.nodeDir
+    else inferNodeDirFromCand candAbs
+  let preludeAbs := gate.worldPreludeFiles.map (resolveAbs workspace)
+  let explicitAbs := gate.extraDepFiles.map (resolveAbs workspace)
+  -- Step 1: Independently verify immutable `specFile` (if present) with auto-resolved imports.
+  (PosixMachine.doneOr (A := Except Bytes (Option (List Bytes × ModRef × Bytes))) <|
+    if specAbs.isEmpty then .inl (.ok none)
+    else
+      .inr <|
+        (resolveAutoDepsForFileMachine effNodeDir workspace specAbs explicitAbs gate.autoDeps preludeAbs).bind fun specDepPaths0 =>
+          let specDepPaths := specDepPaths0.filter (fun p => p != specAbs && p != candAbs)
+          (loadModRefsMachine specDepPaths).bind fun sdRes =>
+            PosixMachine.doneOr <|
+              match sdRes with
               | .error e => .inl (.error e)
-              | .ok specInfo? =>
-                let depsForCand : List ModRef :=
-                  match specInfo? with
-                  | none => baseMods
-                  | some (sMod, _) => baseMods ++ [sMod]
-                let specModName : Bytes :=
-                  match specInfo? with
-                  | none => []
-                  | some (_, sName) => sName
+              | .ok specDepMods =>
                 .inr <|
-                  -- Step 2: Verify candidate module via `lojita-kerneld checkModule`.
-                  (loadModRefMachine candAbs).bind fun cr =>
+                  (loadModRefMachine specAbs).bind fun sr =>
                     PosixMachine.doneOr <|
-                      match cr with
+                      match sr with
                       | .error e => .inl (.error e)
-                      | .ok cMod =>
+                      | .ok sMod =>
                         .inr <|
-                          (oracleCheckMod kernelSock depsForCand cMod).bind fun ckCand =>
-                            PosixMachine.doneOr <|
-                              match ckCand with
-                              | .error e => .inl (.error e)
-                              | .ok cSeal =>
-                                -- Module-only prove check when no goal/witness specified
-                                if gate.mode == .prove && gate.specGoalConst.isEmpty && gate.candWitnessConst.isEmpty then
-                                  .inl (.ok cSeal)
-                                else if gate.candWitnessConst.isEmpty then
-                                  .inl (.error (utf8Bytes "WORLD_GATE_MISSING_WITNESS_DECL"))
-                                else
-                                  -- Step 3: Kernel-check typed `(<MathSys>).Prove/Refute (<Goal>) := <Witness>`.
-                                  let gateSrc := mkTypedWorldGateSrc
-                                    gate.mathSysMod gate.mathSysDecl specModName gate.specGoalConst
-                                    cSeal.modName gate.candWitnessConst gate.mode
-                                  .inr <|
-                                    (oracleCheckMod kernelSock (depsForCand ++ [cMod]) (.inline gateSrc)).map fun ckGate =>
-                                      match ckGate with
-                                      | .ok _    => Except.ok cSeal
-                                      | .error e => Except.error (utf8Bytes "WORLD_GATE_REJECTED: " ++ e)
+                          (oracleCheckMod kernelSock specDepMods sMod).map fun ck =>
+                            match ck with
+                            | .error e  => .error (utf8Bytes "SPEC_VERIFY_FAILED: " ++ e)
+                            | .ok sSeal => .ok (some (specDepPaths ++ [specAbs], sMod, sSeal.modName))
+  ).bind fun specCheckRes =>
+    PosixMachine.doneOr (A := Except Bytes ModSeal) <|
+      match specCheckRes with
+      | .error e => .inl (.error e)
+      | .ok specInfo? =>
+        let prefixForCand : List Bytes :=
+          match specInfo? with
+          | none => preludeAbs
+          | some (spPaths, _, _) => dedupBytes (preludeAbs ++ spPaths)
+        let specModName : Bytes :=
+          match specInfo? with
+          | none => []
+          | some (_, _, sName) => sName
+        .inr <|
+          -- Step 2: Auto-resolve candidate imports in topological order and verify via `checkModule`.
+          (resolveAutoDepsForFileMachine effNodeDir workspace candAbs explicitAbs gate.autoDeps prefixForCand).bind fun candDepPaths =>
+            (loadModRefsMachine candDepPaths).bind fun cdRes =>
+              PosixMachine.doneOr <|
+                match cdRes with
+                | .error e => .inl (.error e)
+                | .ok depsForCand =>
+                  .inr <|
+                    (loadModRefMachine candAbs).bind fun cr =>
+                      PosixMachine.doneOr <|
+                        match cr with
+                        | .error e => .inl (.error e)
+                        | .ok cMod =>
+                          .inr <|
+                            (oracleCheckMod kernelSock depsForCand cMod).bind fun ckCand =>
+                              PosixMachine.doneOr <|
+                                match ckCand with
+                                | .error e => .inl (.error e)
+                                | .ok cSeal =>
+                                  if gate.mode == .prove && gate.specGoalConst.isEmpty && gate.candWitnessConst.isEmpty then
+                                    .inl (.ok cSeal)
+                                  else if gate.candWitnessConst.isEmpty then
+                                    .inl (.error (utf8Bytes "WORLD_GATE_MISSING_WITNESS_DECL"))
+                                  else
+                                    -- Step 3: Kernel-check typed `(<MathSys>).Prove/Refute (<Goal>) := <Witness>`.
+                                    let gateSrc := mkTypedWorldGateSrc
+                                      gate.mathSysMod gate.mathSysDecl specModName gate.specGoalConst
+                                      cSeal.modName gate.candWitnessConst gate.mode
+                                    .inr <|
+                                      (oracleCheckMod kernelSock (depsForCand ++ [cMod]) (.inline gateSrc)).map fun ckGate =>
+                                        match ckGate with
+                                        | .ok _    => Except.ok cSeal
+                                        | .error e => Except.error (utf8Bytes "WORLD_GATE_REJECTED: " ++ e)
 
 /- ## 4. Confused-Deputy Enforcement & Closure-Aware Branch/Receipt Types -/
 
-/-- Enforce parent role's `allowedChildRoles` policy before spawning any child adapter (§8.2). -/
+/-- Enforce parent role's static `allowedChildRoles` policy (§8.2). -/
 def checkRoleDelegation (parentManifest : RoleManifest) (childRole : Bytes) : Except Bytes Unit :=
   if parentManifest.allowsChildRole childRole then
+    .ok ()
+  else
+    .error (utf8Bytes "ROLE_DELEGATION_DENIED: role '" ++ parentManifest.roleId ++
+            utf8Bytes "' cannot delegate to childRole '" ++ childRole ++ utf8Bytes "'")
+
+/-- Closure-aware delegation gate supporting dynamically assembled child closures (`C_child ≠ C_parent`)
+    and generation-time child role configs (`allowedChildRoles = []`) under strict scope non-escalation
+    (`childManifest.allowedScopeKinds ⊆ parentManifest.allowedScopeKinds` + parent `.metaOrch`). -/
+def checkClosureRoleDelegation (parentClosure : Bytes) (parentManifest : RoleManifest)
+    (targetClosure : Bytes) (childRole : Bytes) (childManifest : RoleManifest) : Except Bytes Unit :=
+  if parentManifest.allowsChildRole childRole then
+    .ok ()
+  else if parentManifest.allowsScopeTag (utf8Bytes "metaOrch") &&
+          childManifest.allowedScopeKinds.all (fun sk => parentManifest.allowsScopeTag sk) &&
+          (targetClosure != parentClosure || parentManifest.allowedChildRoles.isEmpty) then
     .ok ()
   else
     .error (utf8Bytes "ROLE_DELEGATION_DENIED: role '" ++ parentManifest.roleId ++
@@ -895,6 +1077,12 @@ def cleanupTempsMachine (tempDirs : List Bytes) :=
 def resolveSingleBranchMachine (cfg : OrchRuntimeCfg) (hostNodeDir : Bytes)
     (parentRole? : Option RoleManifest) (idx : Nat) (bSpec : SysBranchSpec) :=
   let targetClosure := if bSpec.closureHash.isEmpty then cfg.closureHash else bSpec.closureHash
+  (PosixMachine.ofFree (A := Bytes) do
+    if !bSpec.backend.isEmpty then return bSpec.backend
+    let envRes : Ret (List (Bytes × Bytes)) ← FreeSys.call (PolyOp.getAttr .environ).toSys hEnv
+    let env := match envRes with | .ok xs => xs | _ => []
+    return trimBytes (envGet env "LOJITA_BACKEND")
+  ).bind fun envBackend =>
   PosixMachine.doneOr (A := Except Bytes (Bool × ResolvedBranch)) <|
     if targetClosure.isEmpty then
       .inl (.error (utf8Bytes "MISSING_CLOSURE_HASH"))
@@ -907,19 +1095,39 @@ def resolveSingleBranchMachine (cfg : OrchRuntimeCfg) (hostNodeDir : Bytes)
             | .error e => .inl (.error e)
             | .ok cm =>
               let effChildRole := if bSpec.childRole.isEmpty then cm.defaultLeafRole else bSpec.childRole
-              match parentRole? with
-              | some prm =>
-                match checkRoleDelegation prm effChildRole with
-                | .error e => .inl (.ok (true, {
-                    idx := idx, spec := bSpec, targetClosure := targetClosure, closureDir := cDir,
-                    childRole := e, roleManifest := default, workDir := [], isTempEmpty := true,
-                    backend := [], adapterExe := [] }))
-                | .ok () =>
-                  .inr <|
-                    (loadRoleManifestMachine cDir effChildRole).map fun rmRes =>
-                      match rmRes with
-                      | .error e => .error (utf8Bytes "CHILD_ROLE_NOT_FOUND: " ++ e)
-                      | .ok rm =>
+              let parentClosure := if cfg.parentClosureHash.isEmpty then cfg.closureHash else cfg.parentClosureHash
+              let preDenied? : Option Bytes :=
+                match parentRole? with
+                | some prm =>
+                  if prm.allowsChildRole effChildRole then none
+                  else if prm.allowsScopeTag (utf8Bytes "metaOrch") &&
+                          (targetClosure != parentClosure || prm.allowedChildRoles.isEmpty) then none
+                  else some (utf8Bytes "ROLE_DELEGATION_DENIED: role '" ++ prm.roleId ++
+                             utf8Bytes "' cannot delegate to childRole '" ++ effChildRole ++ utf8Bytes "'")
+                | none => none
+              match preDenied? with
+              | some e =>
+                .inl (.ok (true, {
+                  idx := idx, spec := bSpec, targetClosure := targetClosure, closureDir := cDir,
+                  childRole := e, roleManifest := default, workDir := [], isTempEmpty := true,
+                  backend := [], adapterExe := [] }))
+              | none =>
+                .inr <|
+                  (loadRoleManifestMachine cDir effChildRole).map fun rmRes =>
+                    match rmRes with
+                    | .error e => .error (utf8Bytes "CHILD_ROLE_NOT_FOUND: " ++ e)
+                    | .ok rm =>
+                      let delRes : Except Bytes Unit :=
+                        match parentRole? with
+                        | some prm => checkClosureRoleDelegation parentClosure prm targetClosure effChildRole rm
+                        | none     => .ok ()
+                      match delRes with
+                      | .error e =>
+                        .ok (true, {
+                          idx := idx, spec := bSpec, targetClosure := targetClosure, closureDir := cDir,
+                          childRole := e, roleManifest := default, workDir := [], isTempEmpty := true,
+                          backend := [], adapterExe := [] })
+                      | .ok () =>
                         let isEmpty := bSpec.kind != utf8Bytes "persist"
                         let workDir :=
                           if isEmpty then
@@ -927,33 +1135,16 @@ def resolveSingleBranchMachine (cfg : OrchRuntimeCfg) (hostNodeDir : Bytes)
                               (utf8Bytes ".node/tmp/b_" ++ natToBytes idx ++ utf8Bytes "_" ++ bSpec.name)
                           else
                             resolveAbs cfg.workspace (if bSpec.dir.isEmpty then hostNodeDir else bSpec.dir)
-                        let bk := if bSpec.backend.isEmpty then rm.defaultBackend else bSpec.backend
+                        let bk :=
+                          if !bSpec.backend.isEmpty then bSpec.backend
+                          else if !envBackend.isEmpty then envBackend
+                          else rm.defaultBackend
                         let adapterExe :=
                           joinPath (joinPath cDir (utf8Bytes "bin")) (utf8Bytes "adapter-" ++ bk)
                         .ok (false, {
                           idx := idx, spec := bSpec, targetClosure := targetClosure, closureDir := cDir,
                           childRole := effChildRole, roleManifest := rm, workDir := workDir,
                           isTempEmpty := isEmpty, backend := bk, adapterExe := adapterExe })
-              | none =>
-                .inr <|
-                  (loadRoleManifestMachine cDir effChildRole).map fun rmRes =>
-                    match rmRes with
-                    | .error e => .error (utf8Bytes "CHILD_ROLE_NOT_FOUND: " ++ e)
-                    | .ok rm =>
-                      let isEmpty := bSpec.kind != utf8Bytes "persist"
-                      let workDir :=
-                        if isEmpty then
-                          joinPath hostNodeDir
-                            (utf8Bytes ".node/tmp/b_" ++ natToBytes idx ++ utf8Bytes "_" ++ bSpec.name)
-                        else
-                          resolveAbs cfg.workspace (if bSpec.dir.isEmpty then hostNodeDir else bSpec.dir)
-                      let bk := if bSpec.backend.isEmpty then rm.defaultBackend else bSpec.backend
-                      let adapterExe :=
-                        joinPath (joinPath cDir (utf8Bytes "bin")) (utf8Bytes "adapter-" ++ bk)
-                      .ok (false, {
-                        idx := idx, spec := bSpec, targetClosure := targetClosure, closureDir := cDir,
-                        childRole := effChildRole, roleManifest := rm, workDir := workDir,
-                        isTempEmpty := isEmpty, backend := bk, adapterExe := adapterExe })
 
 private def resolveAllBranchesMachine (cfg : OrchRuntimeCfg) (hostNodeDir : Bytes)
     (parentRole? : Option RoleManifest) (items : List (Nat × SysBranchSpec)) :=
@@ -1124,6 +1315,8 @@ def verifyAndRecordBranchMachine (cfg : OrchRuntimeCfg) (hostNodeDir taskKey : B
         candFile          := fileAbs
         candWitnessConst  := effWit
         extraDepFiles     := effDeps
+        nodeDir           := br.resolved.workDir
+        autoDeps          := true
         mode              := if isRefute then .refute else .prove
       }
       .inr <|

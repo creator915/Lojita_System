@@ -1,0 +1,54 @@
+# Pure Prog build pipeline for lojita-lean4d-ctl & build-lean4d static ELFs (via resident daemon)
+echo === [Lean4d Build] 0. Ping resident daemon ===
+ping
+
+set K1 LojitaKernel/Kernel.lean
+set O1 Ownership/Base.lean
+set O2 Ownership/Spec.lean
+set O3 Ownership/Prog.lean
+set O4 Ownership/ModelFunctor.lean
+set O5 Ownership/PosixLaws.lean
+set O6 Ownership/PosixFunctor.lean
+set M1 LojitaSys/MathSystem/Base.lean
+set S1 LojitaSys/Scope/Base.lean
+set CL1 LojitaSys/Closure/Sha256.lean
+set CL2 LojitaSys/Closure/Spec.lean
+set CL3 LojitaSys/Closure/CodecImpl.lean
+set CP1 LojitaSys/Component/Spec.lean
+set CH1 LojitaSys/Chassis/JsonRpc.lean
+set CH2 LojitaSys/Chassis/LedgerSpec.lean
+set CH3 LojitaSys/Chassis/LedgerProofs.lean
+set CH3B LojitaSys/Chassis/ProtocolSpec.lean
+set CH3E LojitaSys/Chassis/BoundedIo.lean
+set CH4 LojitaSys/Chassis/CheckpointServer.lean
+set CH5 LojitaSys/Chassis/McpLoop.lean
+set CH6 LojitaSys/Chassis/OrchEngine.lean
+set PB1 LojitaSys/ProgramBench/TaskOps.lean
+
+set CA1 LojitaSys/Cache/Spec.lean
+set RE1 LojitaSys/Resource/ElementSpec.lean
+set LN1 LojitaSys/Lean4d/NixConfig.lean
+
+echo === [Lean4d Build] 1. Verify NixConfig, DefaultProfile & build lojita-lean4d-ctl ===
+verify --dep ${CL1} --dep ${CA1} --dep ${RE1} ${LN1}
+verify --dep ${CL1} --dep ${CA1} --dep ${RE1} --dep ${LN1} LojitaSys/Lean4d/DefaultProfile.lean
+build-exe --dep ${CL1} --dep ${CA1} --dep ${RE1} --dep ${LN1} LojitaSys/Lean4d/Lean4dCtlMain.lean LojitaSys.Lean4d.Lean4dCtlMain.app .lojita/lojita-lean4d-ctl.new
+rm-tree .lojita/lojita-lean4d-ctl
+copy-exec .lojita/lojita-lean4d-ctl.new .lojita/lojita-lean4d-ctl
+rm-tree .lojita/lojita-lean4d-ctl.new
+
+echo === [Lean4d Build] 2. Build lojita-lean4d-rebuild & build-lean4d static ELFs ===
+build-exe --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} --dep ${PB1} --dep ${CA1} --dep ${RE1} --dep ${LN1} LojitaSys/Lean4d/Lean4dRebuildMain.lean LojitaSys.Lean4d.Lean4dRebuildMain.app .lojita/lojita-lean4d-rebuild.new
+rm-tree .lojita/lojita-lean4d-rebuild
+copy-exec .lojita/lojita-lean4d-rebuild.new .lojita/lojita-lean4d-rebuild
+rm-tree .lojita/lojita-lean4d-rebuild.new
+
+build-exe --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} --dep ${PB1} LojitaSys/Bootstrap/BuildLean4dMain.lean LojitaSys.Bootstrap.BuildLean4dMain.app .lojita/build-lean4d.new
+rm-tree .lojita/build-lean4d
+copy-exec .lojita/build-lean4d.new .lojita/build-lean4d
+rm-tree .lojita/build-lean4d.new
+
+assert-exists .lojita/lojita-lean4d-ctl
+assert-exists .lojita/lojita-lean4d-rebuild
+assert-exists .lojita/build-lean4d
+echo === [Lean4d Build] OK ===

@@ -1,0 +1,19 @@
+You are running a focused compiler & isolation integration test of the decoupled `lojita-kerneld` + `adapter-agy` loop.
+
+Goal: Repair and formally verify `src/BlockParser.lean` inside `$LOJITA_NODE_DIR` (keep this minimal and self-contained — do NOT create extra modules, subdirectories, or a CLI).
+
+Required steps:
+1. Read `src/BlockParser.lean` via `lojita_read_file` and immediately run `lojita_verify_mod` on `src/BlockParser.lean` BEFORE editing it, so you observe the live `lojita-kerneld` cgroup v2 resource telemetry on the failing declaration.
+2. Keep `Block`, `isBlank`, `readOne`, `readBlocks` (with its `Id.run do` + `termination_by` structure), `sampleBlocks`, and `dupStr` intact — do NOT simplify or delete them.
+3. Replace the exploding `by cbv` proof of `huge_dupStr_pos` with a clean general inductive proof `theorem dupStr_length_pos (n : Nat) (s : String) (hs : 0 < s.length) : 0 < (dupStr n s).length` and deduce `theorem huge_dupStr_pos : 0 < (dupStr 28 "a").length` from it, AND add `theorem readBlocks_nil : readBlocks [] = []`.
+4. Verify `src/BlockParser.lean` via `lojita_verify_mod` until it passes cleanly (zero `sorry`, standard axioms only).
+5. Evaluate `Gen.BlockParser.sampleBlocks` via `lojita_eval_closed` (`evalFast` channel) to confirm the runtime value of `sampleBlocks`.
+6. Finish by outputting ONLY a short summary plus the exact receipt block:
+```
+LOJITA_RESULT_BEGIN
+STATUS=OK
+ROLE=solve
+FILE=src/BlockParser.lean
+MSG=sampleBlocks=<evaluated_nat>
+LOJITA_RESULT_END
+```

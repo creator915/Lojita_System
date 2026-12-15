@@ -71,6 +71,8 @@ set CH5 LojitaSys/Chassis/McpLoop.lean
 set CH6 LojitaSys/Chassis/OrchEngine.lean
 set CH7 LojitaSys/Chassis/OrchMain.lean
 set CH8 LojitaSys/Chassis/CodexAdapterMain.lean
+set CH8B LojitaSys/Chassis/AgyNodeHookMain.lean
+set CH8C LojitaSys/Chassis/AgyAdapterMain.lean
 set CH9 LojitaSys/Chassis/MockAdapterMain.lean
 set CH10 LojitaSys/Chassis/AsyncJobs.lean
 
@@ -87,6 +89,8 @@ verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} -
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} ${CH6}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CH7}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CH8}
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CP1} --dep ${CH1} --dep ${CH3B} --dep ${CH3E} --dep ${CH5} ${CH8B}
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CH8C}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CH9}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CH10}
 
@@ -101,24 +105,28 @@ set CT4D LojitaSys/Catalog/ExtRefOracleTool.lean
 set CT5 LojitaSys/Catalog/DeliverableTools.lean
 set CT6 LojitaSys/Catalog/FractalOrchTools.lean
 set CT7 LojitaSys/Catalog/ExtGitInspectTool.lean
+set CT8 LojitaSys/Catalog/WorldRunnerTools.lean
 set PR1 LojitaSys/Catalog/Profiles/PureMathProfile.lean
 set PR2 LojitaSys/Catalog/Profiles/ComputableSysProfile.lean
 set PR3 LojitaSys/Catalog/Profiles/SelfBootstrapProfile.lean
+set PR4 LojitaSys/Catalog/Profiles/RootWorldProfile.lean
 
 echo === [LojitaSys Build] 5. Verify L4 Catalog & Profiles (13 modules) ===
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${S4} --dep ${CP1} ${CT1}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${S4} --dep ${CP1} ${CT2}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${S4} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CT3}
-verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${S4} --dep ${S5} --dep ${CP1} ${CT4}
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${S4} --dep ${S5} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CT4}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${CL1} --dep ${CP1} --dep ${CH1} --dep ${CH3B} --dep ${CH3E} ${CT4B}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${CL1} --dep ${CP1} --dep ${CH1} --dep ${CH3B} --dep ${CH3E} --dep ${CT4B} ${CT4C}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${CL1} --dep ${CP1} --dep ${CH1} --dep ${CH3B} --dep ${CH3E} --dep ${CT4B} ${CT4D}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${S4} --dep ${CL1} --dep ${CP1} --dep ${CH1} --dep ${CH3B} --dep ${CH3E} --dep ${CT4B} ${CT5}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${S4} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} --dep ${CH10} ${CT6}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${CP1} ${CT7}
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CT8}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CP1} --dep ${CP2} ${PR1}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CP1} --dep ${CP2} --dep ${PR1} ${PR2}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CP1} --dep ${CP2} --dep ${PR1} ${PR3}
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CP1} --dep ${CP2} --dep ${PR1} --dep ${PR3} ${PR4}
 
 # L4 Bootstrap
 set B1 LojitaSys/Bootstrap/BuildAssemblerMain.lean
@@ -144,6 +152,18 @@ rm-tree .lojita/adapter-codex
 copy-exec .lojita/adapter-codex.new .lojita/adapter-codex
 rm-tree .lojita/adapter-codex.new
 
+rm-tree .lojita/lojita-agy-node-hook.new
+build-exe --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CP1} --dep ${CH1} --dep ${CH3B} --dep ${CH3E} --dep ${CH5} ${CH8B} LojitaSys.Chassis.AgyNodeHookMain.app .lojita/lojita-agy-node-hook.new
+rm-tree .lojita/lojita-agy-node-hook
+copy-exec .lojita/lojita-agy-node-hook.new .lojita/lojita-agy-node-hook
+rm-tree .lojita/lojita-agy-node-hook.new
+
+rm-tree .lojita/adapter-agy.new
+build-exe --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CH8C} LojitaSys.Chassis.AgyAdapterMain.app .lojita/adapter-agy.new
+rm-tree .lojita/adapter-agy
+copy-exec .lojita/adapter-agy.new .lojita/adapter-agy
+rm-tree .lojita/adapter-agy.new
+
 rm-tree .lojita/adapter-mock.new
 build-exe --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CH9} LojitaSys.Chassis.MockAdapterMain.app .lojita/adapter-mock.new
 rm-tree .lojita/adapter-mock
@@ -153,14 +173,19 @@ rm-tree .lojita/adapter-mock.new
 echo === [LojitaSys Build] 7. Build .lojita/lojita-assembler via .lojita/build-assembler (0% bash) ===
 run-exe --expect-rc 0 --expect-substr "OK build-assembler completed" .lojita/build-assembler
 
-echo === [LojitaSys Build] 8. Assemble all 3 Reference Profiles into TreeCAS ===
+echo === [LojitaSys Build] 8. Assemble Dual-Line CertifiedSystemRecipes & Reference Profiles into TreeCAS ===
+run-exe --expect-rc 0 --expect-substr "CLOSURE_HASH=" .lojita/lojita-assembler assemble LojitaSys/Catalog/Recipes/SolverSystemRecipe.lean LojitaSys.Catalog.Recipes.SolverSystemRecipe.certifiedRecipe --materialize
+run-exe --expect-rc 0 --expect-substr "CLOSURE_HASH=" .lojita/lojita-assembler assemble LojitaSys/Catalog/Recipes/Lean4dAdminRecipe.lean LojitaSys.Catalog.Recipes.Lean4dAdminRecipe.certifiedRecipe --materialize
 run-exe --expect-rc 0 --expect-substr "CLOSURE_HASH=" .lojita/lojita-assembler assemble LojitaSys/Catalog/Profiles/PureMathProfile.lean LojitaSys.Catalog.Profiles.PureMathProfile.profile --materialize
 run-exe --expect-rc 0 --expect-substr "CLOSURE_HASH=" .lojita/lojita-assembler assemble LojitaSys/Catalog/Profiles/ComputableSysProfile.lean LojitaSys.Catalog.Profiles.ComputableSysProfile.profile --materialize
 run-exe --expect-rc 0 --expect-substr "CLOSURE_HASH=" .lojita/lojita-assembler assemble LojitaSys/Catalog/Profiles/SelfBootstrapProfile.lean LojitaSys.Catalog.Profiles.SelfBootstrapProfile.profile --materialize
+run-exe --expect-rc 0 --expect-substr "CLOSURE_HASH=" .lojita/lojita-assembler assemble LojitaSys/Catalog/Profiles/RootWorldProfile.lean LojitaSys.Catalog.Profiles.RootWorldProfile.profile --materialize
 
 assert-exists .lojita/build-assembler
 assert-exists .lojita/lojita-assembler
 assert-exists .lojita/lojita-sys-orch
 assert-exists .lojita/adapter-codex
+assert-exists .lojita/adapter-agy
+assert-exists .lojita/lojita-agy-node-hook
 assert-exists .lojita/adapter-mock
-echo === [LojitaSys Build] ALL 37 MODULES VERIFIED, ASSEMBLER BUILT & 3 PROFILES SEALED ===
+echo === [LojitaSys Build] ALL MODULES VERIFIED, ASSEMBLER BUILT & DUAL-LINE RECIPES + PROFILES SEALED ===

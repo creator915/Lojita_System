@@ -2,120 +2,138 @@ import Lojita.Kernel.ResidentImport
 import Lean.Compiler.Options
 import Lean.Compiler.LCNF.Main
 import Lean.Compiler.LCNF.ToDecl
+import LojitaSys.Lean4d.NixConfig
 
 namespace LojitaDaemonNext.Kernel
-open Lean Lojita.Kernel
+open Lean Lojita.Kernel LojitaSys.Lean4d.NixConfig
 
-/-- Structured taboo error codes covering the 10 Lean 4 community & historical crash classes. -/
-inductive TabooCode where
-  | syntaxDepth
-  | giantContainerLit
-  | scientificExponent
-  | giantNumeral
-  | wideMatch
-  | overlappingMatch
-  | wideDecidableEq
-  | heavyDecide
-  | decideTimeout
-  | rflReductionBlowup
-  | wfKernelUnfold
-  | deepRecursion
-  | excessiveMemory
-  | kernelTimeout
-  | hugePowShift
-  | largeGroundMismatchSyntax
-  | interpreterLimit
-  | lcnfCompileBlowup
-  | ccBlowup
-  | cbvBlowup
-  | workerOom
+/-- Pure, LLM-agnostic and MCP-agnostic objective fault classifications emitted by `lojita-kerneld`. -/
+inductive FaultKind where
+  | killedOom
+  | killedTimeout
+  | crashed
+  | elabError
+  | kernelError
+  | purityRejected
+  | buildError
   deriving BEq, Repr, Inhabited
 
-def TabooCode.tag : TabooCode → String
-  | .syntaxDepth               => "TABOO_SYNTAX_DEPTH"
-  | .giantContainerLit         => "TABOO_GIANT_CONTAINER_LIT"
-  | .scientificExponent        => "TABOO_SCIENTIFIC_EXPONENT"
-  | .giantNumeral              => "TABOO_GIANT_NUMERAL"
-  | .wideMatch                 => "TABOO_WIDE_MATCH"
-  | .overlappingMatch          => "TABOO_OVERLAPPING_MATCH"
-  | .wideDecidableEq           => "TABOO_WIDE_DECIDABLE_EQ"
-  | .heavyDecide               => "TABOO_HEAVY_DECIDE"
-  | .decideTimeout             => "TABOO_DECIDE_TIMEOUT"
-  | .rflReductionBlowup        => "TABOO_RFL_REDUCTION_BLOWUP"
-  | .wfKernelUnfold            => "TABOO_WF_KERNEL_UNFOLD"
-  | .deepRecursion             => "TABOO_DEEP_RECURSION"
-  | .excessiveMemory           => "TABOO_EXCESSIVE_MEMORY"
-  | .kernelTimeout             => "TABOO_KERNEL_TIMEOUT"
-  | .hugePowShift              => "TABOO_HUGE_POW_SHIFT"
-  | .largeGroundMismatchSyntax => "TABOO_LARGE_GROUND_MISMATCH_SYNTAX"
-  | .interpreterLimit          => "TABOO_INTERPRETER_LIMIT"
-  | .lcnfCompileBlowup         => "TABOO_LCNF_BLOWUP"
-  | .ccBlowup                  => "TABOO_CC_BLOWUP"
-  | .cbvBlowup                 => "TABOO_CBV_BLOWUP"
-  | .workerOom                 => "TABOO_WORKER_OOM"
+def FaultKind.tag : FaultKind → String
+  | .killedOom      => "KILLED_OOM"
+  | .killedTimeout  => "KILLED_TIMEOUT"
+  | .crashed        => "CRASHED"
+  | .elabError      => "ELAB_ERROR"
+  | .kernelError    => "KERNEL_ERROR"
+  | .purityRejected => "PURITY_REJECTED"
+  | .buildError     => "BUILD_ERROR"
 
-def TabooCode.detour : TabooCode → String
-  | .syntaxDepth =>
-    "[DETOUR] Split deeply nested expressions or giant left-associative chains into smaller named definitions or compact folds."
-  | .giantContainerLit =>
-    "[DETOUR] Avoid single list/array syntax literals over 4,096 elements; encode compact range tables `(lo, hi)` or compute tables iteratively."
-  | .scientificExponent =>
-    "[DETOUR] Lean eagerly expands scientific literals `m * 10^e`; represent large IEEE-754 scales symbolically or via explicit rational arithmetic."
-  | .giantNumeral =>
-    "[DETOUR] Avoid raw integer literals over 256 digits; construct big constants via compact expressions."
-  | .wideMatch =>
-    "[DETOUR] `match` with > 64 arms causes quadratic splitter/eq_def blowup in Lean 4; partition into sub-matches, interval checks (`lo ≤ x && x ≤ hi`), or binary search on sorted range tables."
-  | .overlappingMatch =>
-    "[DETOUR] Multi-discriminant `match` with ≥ 4 scrutinees, > 32 arms, and wildcards causes exponential splitter blowup; cascade nested matches instead."
-  | .wideDecidableEq =>
-    "[DETOUR] `deriving DecidableEq` on inductives with > 64 constructors causes quadratic `noConfusion` blowup; map constructors to an explicit `Nat` tag and prove injectivity."
-  | .heavyDecide =>
-    "[DETOUR] Never run `by decide` over `String`, `ByteArray`, `Array`, or `Posix.Machine` (Lean 4's kernel unfolds UTF-8 `ByteArray`/`BitVec` term-by-term); for unit tests use `lojita_eval_closed` (supports Nat/Bool/String/List/Repr) or `lojita_run_testbed`; for formal proofs use `simp`, `omega`, `grind`, `bv_decide`, or structural lemmas."
-  | .decideTimeout =>
-    "[DETOUR] `decide` exceeded deterministic heartbeat/memory budget; for concrete test assertions use `lojita_eval_closed` or `lojita_run_testbed`; for proofs use `simp`, `omega`, `grind`, or algebraic lemmas."
-  | .rflReductionBlowup =>
-    "[DETOUR] Definitional reduction (`rfl`) exceeded deterministic/memory budget; for concrete unit tests use `lojita_eval_closed` (supports Nat/Bool/String/List/Repr) or `lojita_run_testbed`; for proofs rewrite step-by-step using `simp` or equational lemmas instead of forcing kernel WHNF on POSIX streams or long strings."
-  | .wfKernelUnfold =>
-    "[DETOUR] Kernel definitional equality cannot use `[irreducible]` on `WellFounded.fix` and explodes unfolding `Acc.rec`; rewrite with `[simp]` equational lemmas (`rw [foo]`) or use `termination_by structural`."
-  | .deepRecursion =>
-    "[DETOUR] Elaboration or kernel WHNF hit the safe recursion depth cap (`maxRecDepth`); for concrete test assertions use `lojita_eval_closed` (fast bytecode evaluator) or `lojita_run_testbed`; for proofs make auxiliary loops tail-recursive or use structural induction."
-  | .excessiveMemory =>
-    "[DETOUR] Elaboration/checking exceeded the hard RSS memory ceiling; never prove concrete unit tests over long strings, large lists, or multi-step `PosixMachine.observe` streams with `rfl`/`by cbv`/`by decide` — use `lojita_eval_closed` (supports Nat/Bool/String/List/Repr) or `lojita_run_testbed` instead."
-  | .kernelTimeout =>
-    "[DETOUR] Guarded C++ kernel check (`addDeclCore`) exceeded deterministic `maxHeartbeats`; for concrete unit tests use `lojita_eval_closed` or `lojita_run_testbed` (do NOT split unit tests into many `by cbv`/`rfl` lemmas); for formal proofs use `simp`, `omega`, `grind`, or structural lemmas."
-  | .hugePowShift =>
-    "[DETOUR] Closed `a ^ b` or `a <<< b` with exponent > 65,536 triggers multi-megabyte single-step GMP allocation in the kernel; keep exponents symbolic or bounded."
-  | .largeGroundMismatchSyntax =>
-    "[DETOUR] Large ground container (> 512 elements) uses distinct term representations across spec and impl; share the same named table definition."
-  | .interpreterLimit =>
-    "[DETOUR] Bytecode evaluation hit heartbeat, stack, or memory limits (check for non-tail-recursive functions over long inputs)."
-  | .lcnfCompileBlowup =>
-    "[DETOUR] LCNF code generation exceeded resource bounds; split oversized functions or giant match tables."
-  | .ccBlowup =>
-    "[DETOUR] Native C compilation timed out or failed; split large generated modules into smaller units."
-  | .cbvBlowup =>
-    "[DETOUR] `by cbv` / `decide_cbv` exceeded step/memory bounds (it builds explicit Lean proof terms for every reduction step); for concrete unit tests over `String`/`List`/`PosixMachine` use `lojita_eval_closed` (supports Bool/String/List/Repr via fast bytecode) or `lojita_run_testbed`; for formal proofs use `simp`, `omega`, `grind`, `bv_decide`, or `norm_num`."
-  | .workerOom =>
-    "[DETOUR] Isolated compiler worker exceeded its cgroup v2 hard memory limit (`swap=0`) and was automatically respawned; never force huge kernel/tactic reductions (`rfl`/`by cbv`/`by decide`) over long strings or multi-step POSIX streams — use `lojita_eval_closed` or `lojita_run_testbed` for runtime checks."
-
-structure TabooError where
-  code   : TabooCode
-  offset : Nat := 0
-  detail : String
+/-- Structured factual receipt emitted on failure.
+    Contains ONLY compiler and OS resource telemetry — zero hardcoded tool names or LLM prescriptions. -/
+structure KernelFault where
+  kind        : FaultKind
+  stage       : String := "unknown"
+  decl        : String := ""
+  line        : Nat := 0
+  offset      : Nat := 0
+  wallMs      : Option Nat := none
+  rssPeakMiB  : Option Nat := none
+  rssDeltaMiB : Option Nat := none
+  limitMiB    : Option Nat := none
+  detail      : String
   deriving Repr, Inhabited
 
-def TabooError.format (e : TabooError) : String :=
-  let loc := if e.offset > 0 then s!" (byte {e.offset})" else ""
-  s!"{e.code.tag}:{loc} {e.detail}\n{e.code.detour}"
+def KernelFault.format (f : KernelFault) : String := Id.run do
+  let mut lines : Array String := #[
+    s!"STATUS: {f.kind.tag}",
+    s!"STAGE: {f.stage}"
+  ]
+  if !f.decl.isEmpty || f.line > 0 || f.offset > 0 then
+    let mut locParts : Array String := #[]
+    if !f.decl.isEmpty then locParts := locParts.push f.decl
+    if f.line > 0 then locParts := locParts.push s!"line={f.line}"
+    if f.offset > 0 then locParts := locParts.push s!"byte={f.offset}"
+    lines := lines.push s!"DECL: {String.intercalate " " locParts.toList}"
+  let mut usageParts : Array String := #[]
+  if let some w := f.wallMs then usageParts := usageParts.push s!"wall_ms={w}"
+  if let some p := f.rssPeakMiB then usageParts := usageParts.push s!"rss_peak_mib={p}"
+  if let some d := f.rssDeltaMiB then usageParts := usageParts.push s!"rss_delta_mib={d}"
+  if let some l := f.limitMiB then usageParts := usageParts.push s!"limit_mib={l}"
+  if !usageParts.isEmpty then
+    lines := lines.push s!"USAGE: {String.intercalate " " usageParts.toList}"
+  lines := lines.push s!"DETAIL: {f.detail}"
+  return String.intercalate "\n" lines.toList
 
-instance : ToString TabooError := ⟨TabooError.format⟩
+instance : ToString KernelFault := ⟨KernelFault.format⟩
 
-/-- Safe default elaboration options:
-    - `Elab.async := false` keeps errors deterministic on the current worker thread;
-    - `compiler.postponeCompile := true` skips heavy LCNF passes during checking (T10);
-    - `maxRecDepth := 2048` (32,768 C++ frames ≈ 8 MiB) trips cleanly well inside a 64 MiB stack (T5);
-    - `maxHeartbeats := 400000` bounds per-command elaboration. -/
-def safeElabOptions : Options := ({} : Options)
+/-! ### Blackbox Progress Slot (Observable Outside the Isolation Cage Even After SIGKILL/OOM) -/
+
+structure StageProgress where
+  stage : String := "idle"
+  decl  : String := ""
+  line  : Nat := 0
+  deriving Repr, Inhabited
+
+private initialize stageFilePathRef : IO.Ref (Option System.FilePath) ← IO.mkRef none
+
+private def getStageFilePath : IO (Option System.FilePath) := do
+  if let some p ← stageFilePathRef.get then
+    return some p
+  match ← IO.getEnv "LOJITA_STAGE_FILE" with
+  | some s =>
+    let t := s.trimAscii.toString
+    if t.isEmpty then return none
+    let p := System.FilePath.mk t
+    stageFilePathRef.set (some p)
+    return some p
+  | none => return none
+
+private def sanitizeField (s : String) : String :=
+  String.ofList (s.toList.map fun c => if c == '|' || c == '\n' || c == '\r' then ' ' else c)
+
+/-- Record the current compilation stage / declaration into the worker's external blackbox slot.
+    Cost is a single small overwrite (~microseconds), enabling exact post-mortem attribution
+    by the coordinator even if the worker is terminated via `SIGKILL` / cgroup OOM / `SIGSEGV`. -/
+def recordStageProgress (stage : String) (decl : String := "") (line : Nat := 0) : IO Unit := do
+  if let some p ← getStageFilePath then
+    try
+      IO.FS.writeFile p s!"{sanitizeField stage}|{sanitizeField decl}|{line}\n"
+    catch _ =>
+      pure ()
+
+def clearStageProgress : IO Unit :=
+  recordStageProgress "idle" "" 0
+
+def readStageProgressFrom (p : System.FilePath) : IO StageProgress := do
+  try
+    let text := (← IO.FS.readFile p).trimAscii.toString
+    let parts := text.splitOn "|"
+    return {
+      stage := parts[0]?.getD "unknown"
+      decl  := parts[1]?.getD ""
+      line  := (parts[2]?.getD "0").toNat?.getD 0
+    }
+  catch _ =>
+    return {}
+
+/-! ### Environment-Driven Generous Standard Limits (No Hardcoded Deployment Budgets) -/
+
+def readEnvNat (key : String) (defaultVal : Nat) (minVal : Nat := 0) : IO Nat := do
+  match ← IO.getEnv key with
+  | some s =>
+    let t := s.trimAscii.toString
+    if t.isEmpty then return max minVal defaultVal
+    return max minVal (t.toNat?.getD defaultVal)
+  | none => return max minVal defaultVal
+
+/-- Standard Lean 4.36.0 official elaboration options:
+    - `Elab.async := false` keeps errors deterministic and cancellation responsive on the worker thread;
+    - `compiler.postponeCompile := true` skips LCNF/IR passes during `checkModule` (zero-false-positive speedup);
+    - Official Lean 4 defaults: `maxHeartbeats = 200000`, `maxRecDepth = 512`, `cbv.maxSteps = 100000`,
+      `synthInstance.maxHeartbeats = 20000`, `simp.maxSteps = 100000`.
+    Resource safety is enforced by the external OS `cgroup v2` cage and 3-tier RSS watchdog. -/
+def mkElabOptions (maxHeartbeats : Nat := 200000) (maxRecDepth : Nat := 512)
+    (cbvMaxSteps : Nat := 100000) (synthMaxHeartbeats : Nat := 20000)
+    (simpMaxSteps : Nat := 100000) : Options := ({} : Options)
   |>.setBool `Elab.async false
   |>.setBool `autoImplicit true
   |>.setBool `linter.all false
@@ -124,19 +142,38 @@ def safeElabOptions : Options := ({} : Options)
   |>.set `pp.deepTerms.threshold (32 : Nat)
   |>.set `pp.maxSteps (512 : Nat)
   |>.setBool `pp.proofs false
-  |>.set `maxRecDepth (1024 : Nat)
-  |>.set `maxHeartbeats (12000 : Nat)
-  |>.set `cbv.maxSteps (12000 : Nat)
+  |>.set `maxRecDepth maxRecDepth
+  |>.set `maxHeartbeats maxHeartbeats
+  |>.set `cbv.maxSteps cbvMaxSteps
+  |>.set `synthInstance.maxHeartbeats synthMaxHeartbeats
+  |>.set `simp.maxSteps simpMaxSteps
 
-/-- Options used exclusively during final `CompileGuard` code generation. -/
-def codeGenOptions : Options :=
+def safeElabOptions : Options := mkElabOptions
+
+def readElabOptions : IO Options := do
+  let hb ← readEnvNat "LOJITA_MAX_HEARTBEATS" 200000 1000
+  let rd ← readEnvNat "LOJITA_MAX_REC_DEPTH" 512 256
+  let cbv ← readEnvNat "LOJITA_CBV_MAX_STEPS" 100000 1000
+  let synth ← readEnvNat "LOJITA_SYNTH_MAX_HEARTBEATS" 20000 1000
+  let simp ← readEnvNat "LOJITA_SIMP_MAX_STEPS" 100000 1000
+  return mkElabOptions hb rd cbv synth simp
+
+/-- Options used during LCNF/IR materialization and native C code generation. -/
+def mkCodeGenOptions (maxHeartbeats : Nat := 400000) (maxRecDepth : Nat := 2048) : Options :=
   safeElabOptions
     |>.setBool `compiler.postponeCompile false
-    |>.set `maxRecDepth (4096 : Nat)
-    |>.set `maxHeartbeats (200000 : Nat)
+    |>.set `maxRecDepth maxRecDepth
+    |>.set `maxHeartbeats maxHeartbeats
+
+def codeGenOptions : Options := mkCodeGenOptions
+
+def readCodeGenOptions : IO Options := do
+  let hb ← readEnvNat "LOJITA_CODEGEN_MAX_HEARTBEATS" 400000 10000
+  let rd ← readEnvNat "LOJITA_CODEGEN_MAX_REC_DEPTH" 2048 512
+  return mkCodeGenOptions hb rd
 
 /-- Persistent environment extension recording declaration groups whose LCNF codegen was deferred
-    while `compiler.postponeCompile = true` (even on non-`module` environments). -/
+    while `compiler.postponeCompile = true`. -/
 initialize deferredCompileGroupsExt :
     SimplePersistentEnvExtension (Array Name) (Array (Array Name)) ←
   registerSimplePersistentEnvExtension {
@@ -149,9 +186,8 @@ private initialize origCompileRef : IO.Ref (Option (Array Name → Options → C
 
 private initialize limitsInitLock : Std.Mutex Bool ← Std.Mutex.new false
 
-/-- Lightweight computability input check mirroring lines 161–171 of `Lean.Compiler.LCNF.Main`:
-    catches illegal `Classical.choice` / `noncomputable` usage in computable `def`s without running
-    any heavy LCNF passes (`basePasses`, `monoPasses`, `splitScc`, `impurePasses`, `ResetReuse`, `IR`). -/
+/-- Lightweight computability input check mirroring `Lean.Compiler.LCNF.Main`:
+    keeps `isNoncomputable` exact without running heavy LCNF optimization/IR passes during `checkModule`. -/
 private def checkComputableInputsOnly (declNames : Array Name) : CoreM Unit := do
   Core.withCurrHeartbeats do
     let declNames ← declNames.filterM Compiler.LCNF.shouldGenerateCode
@@ -167,23 +203,43 @@ def runFullCompileDecls (declNames : Array Name) (baseOpts : Options := {}) : Co
   withOptions (Compiler.compiler.postponeCompile.set · false) do
     orig declNames baseOpts
 
-def readMaxMemMB (defaultMB : Nat := 8192) : IO Nat := do
-  match ← IO.getEnv "LOJITA_MAX_MEM_MB" with
-  | some s => return max 512 (s.trimAscii.toString.toNat?.getD defaultMB)
-  | none   => return defaultMB
+/-- Read strictly normalized 3-tier memory limits `(softMaxMiB, reqDeltaMiB, highWaterMiB)`
+    enforcing `highWaterMiB < softMaxMiB < cgroupMemMiB` so L1 GC always fires before Lean's C++ limit. -/
+def readNormalizedMemoryTiers (defaultSoftMB : Nat := 3072) (defaultDeltaMB : Nat := 2048)
+    (defaultHighMB : Nat := 2048) : IO (Nat × Nat × Nat) := do
+  let rawSoft ← readEnvNat "LOJITA_MAX_MEM_MB" defaultSoftMB 384
+  let rawDelta ← readEnvNat "LOJITA_REQ_DELTA_MEM_MB" defaultDeltaMB 256
+  let rawHigh ← readEnvNat "LOJITA_CACHE_HIGH_WATER_MB" defaultHighMB 256
+  match ← IO.getEnv "LOJITA_WORKER_MEM_MAX" with
+  | some s =>
+    match s.trimAscii.toString.toNat? with
+    | some cgBytes =>
+      if cgBytes > 0 then
+        return normalizeMemoryTiers cgBytes rawSoft rawDelta rawHigh
+      else
+        let effHigh := min rawHigh (max 256 (rawSoft - max 128 (rawSoft / 8)))
+        return (rawSoft, min rawDelta rawSoft, effHigh)
+    | none =>
+      let effHigh := min rawHigh (max 256 (rawSoft - max 128 (rawSoft / 8)))
+      return (rawSoft, min rawDelta rawSoft, effHigh)
+  | none =>
+    let effHigh := min rawHigh (max 256 (rawSoft - max 128 (rawSoft / 8)))
+    return (rawSoft, min rawDelta rawSoft, effHigh)
 
-def readReqDeltaMemMB (defaultMB : Nat := 3072) : IO Nat := do
-  match ← IO.getEnv "LOJITA_REQ_DELTA_MEM_MB" with
-  | some s => return max 256 (s.trimAscii.toString.toNat?.getD defaultMB)
-  | none   => return defaultMB
+def readMaxMemMB (defaultMB : Nat := 3072) : IO Nat := do
+  let (s, _, _) ← readNormalizedMemoryTiers defaultMB 2048 2048
+  return s
 
-def readCacheHighWaterMB (defaultMB : Nat := 4096) : IO Nat := do
-  match ← IO.getEnv "LOJITA_CACHE_HIGH_WATER_MB" with
-  | some s => return max 512 (s.trimAscii.toString.toNat?.getD defaultMB)
-  | none   => return defaultMB
+def readReqDeltaMemMB (defaultMB : Nat := 2048) : IO Nat := do
+  let (_, d, _) ← readNormalizedMemoryTiers 3072 defaultMB 2048
+  return d
+
+def readCacheHighWaterMB (defaultMB : Nat := 2048) : IO Nat := do
+  let (_, _, h) ← readNormalizedMemoryTiers 3072 2048 defaultMB
+  return h
 
 /-- One-time idempotent process initialization of Lean 4 C++ runtime limits & LCNF deferral hook. -/
-def initKernelLimits (stackMB : Nat := 64) (maxMemMB : Nat := 8192) : IO Unit :=
+def initKernelLimits (stackMB : Nat := 64) (maxMemMB : Nat := 3072) : IO Unit :=
   limitsInitLock.atomically do
     if ← get then return
     let effMemMB ← readMaxMemMB maxMemMB
@@ -199,8 +255,6 @@ def initKernelLimits (stackMB : Nat := 64) (maxMemMB : Nat := 8192) : IO Unit :=
         if isInd || declNames.any (isMarkedMeta env) then
           orig declNames baseOpts
         else
-          -- Perform lightweight computability verification so `isNoncomputable` stays exact,
-          -- while deferring all expensive LCNF optimization/monomorphization/IR passes.
           checkComputableInputsOnly declNames
           modifyEnv (deferredCompileGroupsExt.addEntry · declNames)
       else
@@ -218,17 +272,39 @@ def readProcessRssKB : IO Nat := do
   catch _ =>
     return 0
 
-/-- Hard RSS watchdog backed by `IO.CancelToken`:
-    Lean 4.36's `Core.checkSystem` checks `cancelTk?` on every step even though it does NOT check
-    `setMaxMemory`. Polling `/proc/self/statm` every 40 ms on a dedicated watchdog thread ensures
-    any runaway `rfl` / `by cbv` / `simp` / `grind` / `addDeclCore` memory explosion is preempted
-    cleanly within milliseconds well before hitting host RAM or cgroup limits. -/
-def withRssCancelWatchdog {α : Type} (act : IO.CancelToken → IO α) : IO (Except IO.Error α × Option String) := do
-  let maxMemMB ← readMaxMemMB 8192
-  let reqDeltaMB ← readReqDeltaMemMB 3072
+/-- Read host-wide `MemAvailable` in MiB from `/proc/meminfo` (used by the coordinator's
+    external emergency fire-brigade check). Returns `none` if unreadable. -/
+def readHostAvailMemMB : IO (Option Nat) := do
+  try
+    let text ← IO.FS.readFile "/proc/meminfo"
+    for line in text.splitOn "\n" do
+      if line.startsWith "MemAvailable:" then
+        let toks := (line.splitOn " ").filter (!·.isEmpty)
+        if let some kb := (toks[1]?.getD "").toNat? then
+          return some (kb / 1024)
+    return none
+  catch _ =>
+    return none
+
+structure WatchdogOutcome (α : Type) where
+  result      : Except IO.Error α
+  reason?     : Option String
+  wallMs      : Nat
+  rssPeakMiB  : Nat
+  rssDeltaMiB : Nat
+  limitMiB    : Nat
+
+/-- Soft in-worker RSS watchdog backed by `IO.CancelToken`.
+    Runs INSIDE the OS `cgroup v2` hard memory cage: preempts slow memory growth gracefully
+    so the worker preserves its warm LRU caches whenever possible, while the external `cgroup v2`
+    `memory.max` + `swap=0` + coordinator wall-clock `cgroup.kill` acts as the unbypassable backstop. -/
+def withRssCancelWatchdog {α : Type} (act : IO.CancelToken → IO α) : IO (WatchdogOutcome α) := do
+  let (maxMemMB, reqDeltaMB, _) ← readNormalizedMemoryTiers 3072 2048 2048
   let maxRssKB := maxMemMB * 1024
   let reqDeltaKB := reqDeltaMB * 1024
+  let startMs ← IO.monoMsNow
   let rssBeforeKB ← readProcessRssKB
+  let peakKBRef ← IO.mkRef rssBeforeKB
   let tk ← IO.CancelToken.new
   let doneRef ← IO.mkRef false
   let reasonRef ← IO.mkRef (none : Option String)
@@ -236,12 +312,13 @@ def withRssCancelWatchdog {α : Type} (act : IO.CancelToken → IO α) : IO (Exc
     repeat
       if ← doneRef.get then break
       let curKB ← readProcessRssKB
+      peakKBRef.modify (max · curKB)
       if curKB > maxRssKB then
-        reasonRef.set (some s!"process RSS {curKB / 1024} MiB exceeded ceiling {maxMemMB} MiB")
+        reasonRef.set (some s!"worker RSS {curKB / 1024} MiB exceeded soft ceiling {maxMemMB} MiB")
         tk.set
         break
       if curKB > rssBeforeKB && (curKB - rssBeforeKB) > reqDeltaKB then
-        reasonRef.set (some s!"single-request RSS growth {(curKB - rssBeforeKB) / 1024} MiB exceeded cap {reqDeltaMB} MiB (total {curKB / 1024} MiB)")
+        reasonRef.set (some s!"single-request RSS growth {(curKB - rssBeforeKB) / 1024} MiB exceeded soft cap {reqDeltaMB} MiB (total {curKB / 1024} MiB)")
         tk.set
         break
       IO.sleep 40
@@ -252,7 +329,18 @@ def withRssCancelWatchdog {α : Type} (act : IO.CancelToken → IO α) : IO (Exc
     pure (Except.error e)
   doneRef.set true
   discard <| IO.wait watchdog
+  let curAfterKB ← readProcessRssKB
+  let peakKB := max (← peakKBRef.get) curAfterKB
+  let deltaKB := if peakKB > rssBeforeKB then peakKB - rssBeforeKB else 0
+  let endMs ← IO.monoMsNow
   let reason? ← reasonRef.get
-  return (res, reason?)
+  return {
+    result      := res
+    reason?     := reason?
+    wallMs      := endMs - startMs
+    rssPeakMiB  := peakKB / 1024
+    rssDeltaMiB := deltaKB / 1024
+    limitMiB    := maxMemMB
+  }
 
 end LojitaDaemonNext.Kernel

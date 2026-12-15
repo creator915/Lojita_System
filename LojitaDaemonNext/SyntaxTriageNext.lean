@@ -47,43 +47,42 @@ def allowedImport (q : QName) : Bool :=
   ordinaryPath q
 
 structure SyntaxViolation where
-  code    : String
-  offset  : Nat
-  detail  : String
-  detour? : Option String := none
+  isPurity : Bool := true
+  code     : String
+  offset   : Nat
+  line     : Nat := 0
+  detail   : String
   deriving Repr, Inhabited
 
 instance : ToString SyntaxViolation where
   toString v :=
-    match v.detour? with
-    | some d => s!"{v.code}: byte {v.offset}: {v.detail}\n{d}"
-    | none   => s!"{v.code}: byte {v.offset}: {v.detail}"
+    let fault : KernelFault := {
+      kind   := if v.isPurity then .purityRejected else .elabError
+      stage  := "parse"
+      line   := v.line
+      offset := v.offset
+      detail := s!"{v.code}: {v.detail}"
+    }
+    toString fault
 
-def violation (code : String) (stx : Syntax) (detail : String) : SyntaxViolation :=
-  ⟨code, (stx.getPos?.getD 0).byteIdx, detail, none⟩
-
-def tabooViolation (tc : TabooCode) (stx : Syntax) (detail : String) : SyntaxViolation :=
-  ⟨tc.tag, (stx.getPos?.getD 0).byteIdx, detail, some tc.detour⟩
+private def violation (fm : FileMap) (code : String) (stx : Syntax) (detail : String)
+    (isPurity : Bool := true) : SyntaxViolation :=
+  let pos := stx.getPos?.getD 0
+  ⟨isPurity, code, pos.byteIdx, (fm.toPosition pos).line, detail⟩
 
 inductive UnitKind where
-  | inductiveDecl | structureDecl | defDecl | abbrevDecl | theoremDecl | mutualDecl | axiomDecl
+  | inductiveDecl | structureDecl | defDecl | abbrevDecl | theoremDecl | mutualDecl | axiomDecl | cbvAttrDecl
   deriving BEq, Hashable, Repr, Inhabited
 
-/-- [DEPRECATED: Stage 2 Slim (c ⇝ ⊥)] v9 syntactic declaration envelope unit;
-    `sigSlice` and `synRefs` only serve legacy interface-comparison/gluing paths. -/
 structure SynUnit where
   uname        : QName
   definedNames : List QName
   kind         : UnitKind
   rawSource    : String
-  sigSlice     : String
-  synRefs      : List QName
   deriving BEq, Hashable, Repr, Inhabited
 
-/-- [DEPRECATED field `assumes`: Stage 2 Drop (c ⇝ ⊥)] `assumes` only serves v9 `withChildIfaces`. -/
 structure ImportSpec where
-  imod    : QName
-  assumes : List SynUnit := []
+  imod : QName
   deriving BEq, Hashable, Repr, Inhabited
 
 structure LeanMod where
@@ -105,9 +104,8 @@ private initialize grammarCache : Std.Mutex (Option Environment) ← Std.Mutex.n
 
 private initialize ambientGrammarResolver : IO.Ref (Option (Array Name → IO (Option Environment))) ← IO.mkRef none
 
-/-- Register a resident ambient-grammar resolver (installed by `Driver.start`) so `parseLeanMod`
-    can parse ambient `LojitaCtx` / `Mathlib` custom notations, macros, and tactics using the
-    exact cached `Environment` of the module's declared ambient imports. -/
+/-- Register a resident ambient-grammar resolver so `parseLeanMod` can parse ambient custom notations
+    and macros using the cached `Environment` of the module's declared ambient imports. -/
 def setAmbientGrammarResolver (f : Array Name → IO (Option Environment)) : IO Unit :=
   ambientGrammarResolver.set (some f)
 
@@ -127,9 +125,10 @@ private def grammar : IO Environment := grammarCache.atomically do
 
 private def syntaxError (original : FileMap) (log : MessageLog) : IO SyntaxViolation := do
   let msg := log.toList.head!
-  return ⟨"parseError", (original.ofPosition msg.pos).byteIdx, ← msg.toString, none⟩
+  let pos := original.ofPosition msg.pos
+  return ⟨false, "parseError", pos.byteIdx, msg.pos.line, ← msg.toString⟩
 
-/-! ### 100% Explicit-Stack Iterative AST Walkers (Zero C++ Call-Stack Recursion) -/
+/-! ### Explicit-Stack Iterative AST Walkers (Zero C++ Call-Stack Recursion) -/
 
 private inductive SpanFrame where
   | enter (s : Syntax)
@@ -218,213 +217,81 @@ private def kindOf (d : Syntax) : Option UnitKind :=
   | ``Command.axiom                          => some .axiomDecl
   | _                                        => none
 
-private def binderNames (s : Syntax) : List Name :=
-  if s.isIdent then [s.getId]
-  else if [``Term.explicitBinder, ``Term.implicitBinder, ``Term.strictImplicitBinder,
-           ``Term.instBinder].contains s.getKind then identifiersIter s[1]
-  else []
+/-! ### Minimal Surface Security & Purity Gate (Zero Performance Heuristic Bans) -/
 
-/-- Iterative free-reference token collector ($O(|AST|)$ time, zero recursion). -/
-def freeRefTokensIter (root : Syntax) : List Syntax := Id.run do
-  let mut stack : Array (Syntax × List Name) := #[(root, [])]
-  let mut out : Array Syntax := #[]
-  while !stack.isEmpty do
-    let (s, bound) := stack.back!
-    stack := stack.pop
-    if s.isIdent then
-      if !bound.contains s.getId.getRoot then
-        out := out.push s
-    else if s.isOfKind ``Command.declId || s.isOfKind ``Term.letId then
-      pure ()
-    else
-      let children := s.getArgs
-      let pushSliceRev (cs : Array Syntax) (b : List Name) (stk : Array (Syntax × List Name)) :
-          Array (Syntax × List Name) := Id.run do
-        let mut r := stk
-        let mut k := cs.size
-        while k > 0 do
-          k := k - 1
-          r := r.push (cs[k]!, b)
-        return r
-      if s.isOfKind ``Term.basicFun || s.isOfKind ``Term.forall then
-        let i := if s.isOfKind ``Term.basicFun then 0 else 1
-        let binders := s[i].getArgs
-        let declared := binders.toList.flatMap binderNames
-        stack := pushSliceRev (children.extract (i + 1) children.size) (declared ++ bound) stack
-        stack := pushSliceRev (binders.filter (!·.isIdent)) bound stack
-      else if s.isOfKind ``Term.let then
-        let decl := s[2][0]
-        let names := if decl.isOfKind ``Term.letIdDecl then identifiersIter decl[0] else []
-        stack := pushSliceRev (children.extract 3 children.size) (names ++ bound) stack
-        stack := stack.push (decl, bound)
-      else if s.isOfKind ``Term.explicitBinder || s.isOfKind ``Term.implicitBinder ||
-              s.isOfKind ``Term.strictImplicitBinder then
-        stack := pushSliceRev (children.extract 2 children.size) bound stack
-      else if s.isOfKind ``Tactic.tacticSeq1Indented || s.isOfKind ``Tactic.tacticSeqBracketed then
-        let seq := if s.isOfKind ``Tactic.tacticSeqBracketed then s[1] else s[0]
-        let tacs := seq.getArgs
-        let mut locals := bound
-        let mut pairs : Array (Syntax × List Name) := #[]
-        for tac in tacs do
-          if tac.isOfKind ``Tactic.intro then
-            locals := identifiersIter tac[1] ++ locals
-          else
-            pairs := pairs.push (tac, locals)
-        let mut k := pairs.size
-        while k > 0 do
-          k := k - 1
-          stack := stack.push pairs[k]!
-      else if (kindOf s).isSome then
-        let sig := if s.isOfKind ``Command.example then s[1] else s[2]
-        let locals := sig[0].getArgs.toList.flatMap binderNames
-        stack := pushSliceRev children (locals ++ bound) stack
-      else if s.isOfKind ``Command.ctor then
-        stack := stack.push (s[4], bound)
-      else if s.isOfKind ``Command.structCtor then
-        stack := stack.push (s[2], bound)
-      else if s.isOfKind ``Command.structSimpleBinder then
-        stack := pushSliceRev (children.extract 2 children.size) bound stack
-      else if s.isOfKind ``Command.declSig || s.isOfKind ``Command.optDeclSig then
-        stack := stack.push (s[1], bound)
-        stack := pushSliceRev (s[0].getArgs.filter (!·.isIdent)) bound stack
-      else
-        stack := pushSliceRev children bound stack
-  return out.toList
-
-/-! ### Stage 1: Taboo Triage Rules (T1, T2, T3, T4, T6 + Surface Security) -/
-
+/-- Elaboration-time meta / host-escape / trust-bypass tokens blocked before elaboration runs.
+    Note: Performance limits are enforced purely by OS isolation (`cgroup v2`) + standard Lean
+    budgets — NO artificial AST depth, match-arm, constructor-count, or container-literal caps. -/
 private def metaTokens : List String := [
   "#eval", "#check", "#print", "#reduce", "#synth", "run_cmd",
   "elab", "elab_rules", "macro", "macro_rules", "syntax", "notation", "infix", "infixl",
   "infixr", "prefix", "postfix", "local", "attribute", "set_option", "run_tac", "by_elab",
-  "eval%", "meta", "native_decide", "decreasing_by_elab"
+  "eval%", "meta", "native_decide", "decreasing_by_elab",
+  "unlock_limits", "cbv_simproc", "builtin_cbv_simproc", "cbv_simproc_decl", "builtin_cbv_simproc_decl"
 ]
 
 private def nativeAttrs : List String := [
-  "extern", "implemented_by", "csimp", "init", "builtin_init", "Pervasive", "export"
+  "extern", "implemented_by", "csimp", "init", "builtin_init", "Pervasive", "export",
+  "cbv_simproc", "builtin_cbv_simproc"
 ]
 
-/-- Maximum allowed expression syntax nesting depth before Stage 1 shunting (T1). -/
-def maxSyntaxExprDepth : Nat := 1024
-
-/-- Maximum elements in a single `[...]` or `#[...]` literal expression (T1). -/
-def maxContainerLitElems : Nat := 4096
-
-/-- Maximum `|exponent|` on a scientific literal `m * 10^e` (T2, #16538 / #13987). -/
-def maxScientificExponent : Nat := 308
-
-/-- Maximum digit length of an integer literal token (T2). -/
-def maxNumeralDigits : Nat := 256
-
-/-- Maximum pattern rows in a single `match` / `fun` / equation block (T3, #3935 / #9322). -/
-def maxMatchArms : Nat := 64
-
-/-- Maximum constructors on an `inductive` deriving `DecidableEq` (T4, #11450). -/
-def maxDecidableEqCtors : Nat := 64
-
-/-- Flat sequence containers whose children are siblings rather than nested expressions. -/
-private def isFlatSyntaxKind (k : SyntaxNodeKind) : Bool :=
-  k == nullKind ||
-  k == ``Command.mutual ||
-  k == ``Command.declaration ||
-  k == ``Term.matchAlts ||
-  k == ``Term.doSeqIndent ||
-  k == ``Term.doSeqBracketed ||
-  k == ``Tactic.tacticSeq1Indented ||
-  k == ``Tactic.tacticSeqBracketed
-
-/-- Parse the decimal exponent magnitude `|e|` from a Lean scientific literal atom like `1.5e100000`. -/
-private def parseScientificAbsExp? (raw : String) : Option Nat := Id.run do
-  let cs := raw.toList.filter (· != '_')
-  let rec dropToExp : List Char → Option (List Char)
-    | [] => none
-    | c :: rest => if c == 'e' || c == 'E' then some rest else dropToExp rest
-  let some expChars := dropToExp cs | return none
-  let digits := match expChars with
-    | '+' :: d | '-' :: d => d
-    | d => d
-  return (String.ofList digits).toNat?
-
-/-- Count total pattern rows in a `Term.matchAlts` node and check if any pattern contains `_`. -/
-private def inspectMatchAlts (matchAltsStx : Syntax) : Nat × Bool := Id.run do
-  let alts := matchAltsStx[0].getArgs
-  let mut totalRows := 0
-  let mut hasWildcard := false
-  for alt in alts do
-    let patGroups := alt[1].getArgs
-    let rows := if patGroups.isEmpty then 1 else (patGroups.size + 1) / 2
-    totalRows := totalRows + rows
-    if !hasWildcard then
-      let mut stk : Array Syntax := #[alt[1]]
-      while !stk.isEmpty do
-        let cur := stk.back!
-        stk := stk.pop
-        if cur.isOfKind ``Term.hole || (cur.isAtom && cur.getAtomVal == "_") then
-          hasWildcard := true
-          stk := #[]
+/-- Check that a single `Term.attrInstance` is strictly one of the zero-TCB allowlisted
+    call-by-value reduction hints (`cbv_opaque` or `cbv_eval [←]`). -/
+private def isAllowedCbvAttrInst (stx : Syntax) : Bool :=
+  if !stx.isOfKind ``Lean.Parser.Term.attrInstance then false
+  else
+    let attrKindStx := stx[0]
+    let kindLeaves := leavesIter #[attrKindStx]
+    if !kindLeaves.isEmpty then false
+    else
+      let attr := stx[1]
+      let ls := leavesIter #[attr]
+      match ls[0]? with
+      | none => false
+      | some first =>
+        let head := if first.isIdent then first.getId.toString else first.getAtomVal
+        if head == "cbv_opaque" then
+          ls.size == 1
+        else if head == "cbv_eval" then
+          ls.size <= 3 && !ls.any fun leaf =>
+            let w := if leaf.isIdent then leaf.getId.toString else leaf.getAtomVal
+            w == "cbv_simproc" || w == "builtin_cbv_simproc"
         else
-          for child in cur.getArgs do
-            stk := stk.push child
-  return (max alts.size totalRows, hasWildcard)
+          false
 
-private def heavyDecideTypeNames : List String := [
-  "String", "ByteArray", "Array", "Bytes",
-  "LojitaCtx.Terminal.Bytes", "LojitaCtx.Posix.Machine", "Machine"
-]
+/-- Allow standalone `attribute [cbv_opaque] ...` / `attribute [cbv_eval] ...` commands ONLY when
+    EVERY attribute in the bracket is strictly a global `cbv_opaque` or `cbv_eval` (zero-TCB hints). -/
+def isAllowedCbvAttrCmd (cmd : Syntax) : Bool :=
+  if !cmd.isOfKind ``Parser.Command.attribute then false
+  else
+    let items := cmd[2].getSepArgs
+    !items.isEmpty && items.all isAllowedCbvAttrInst
 
-/-- Check if a command contains heavy types or large literals (> 64 bytes/elements) in its signature/statement,
-    making `by decide` catastrophic in Lean 4's kernel (T6, #16268 / #5502). -/
-private def commandHasHeavyDecideTarget (cmd : Syntax) : Bool := Id.run do
-  -- Extract the declaration signature / statement portion (excluding the tactic proof body itself)
-  -- or inspect literals across the statement.
-  let members := if cmd.isOfKind ``Command.mutual then cmd[1].getArgs else #[cmd]
-  for member in members do
-    if member.isOfKind ``Command.declaration then
-      let d := member[1]
-      -- Inspect signature nodes (`d[1]`, `d[2]`) and also any large literals anywhere in `d`
-      let sigPart := if d.isOfKind ``Command.example then #[d[1]] else #[d[1], d[2]]
-      for leaf in leavesIter sigPart do
-        if leaf.isIdent && heavyDecideTypeNames.contains leaf.getId.toString then
-          return true
-      let mut stk : Array Syntax := #[d]
-      while !stk.isEmpty do
-        let s := stk.back!
-        stk := stk.pop
-        if s.isOfKind strLitKind && s[0].getAtomVal.utf8ByteSize > 64 then
-          return true
-        if s.getArgs.size == 3 && (s[0].getAtomVal == "[" || s[0].getAtomVal == "#[") && s[2].getAtomVal == "]" then
-          let elems := if s[1].getArgs.isEmpty then 0 else (s[1].getArgs.size + 1) / 2
-          if elems > 64 then
-            return true
-          if s[0].getAtomVal == "#[" && elems > 0 then
-            return true
-        if s.isIdent && (s.getId == `ByteArray.mk || s.getId == `String.toUTF8 || s.getId == `List.toByteArray) then
-          return true
-        for ch in s.getArgs do
-          stk := stk.push ch
-  return false
-
-/-- Check whether `decide` tactic syntax passes `+native` or `native := true` (synonym for `native_decide`!). -/
 private def decideHasNativeConfig (decideTacStx : Syntax) : Bool := Id.run do
   for leaf in leavesIter #[decideTacStx] do
     let w := if leaf.isIdent then leaf.getId.toString else leaf.getAtomVal
     if w == "native" then return true
   return false
 
-/-- Iterative single-pass Stage 1 AST scanner enforcing both security boundaries and Taboos T1, T2, T3, T4, T6. -/
-def triageSyntax (root : Syntax) : Except SyntaxViolation Unit := do
-  let mut stack : Array (Syntax × Nat × Bool) := #[(root, 0, false)]
-  let mut sawDecideTactic : Option Syntax := none
+/-- Iterative single-pass surface security & purity scanner.
+    Enforces ONLY trust/purity boundaries (`sorry`, `unsafe`, `partial`, `noncomputable`,
+    elaboration-time meta/macros, native overrides, `decide +native`), while allowlisting
+    zero-TCB `@[cbv_opaque]` / `@[cbv_eval]` and `attribute [cbv_opaque]` / `attribute [cbv_eval]`. -/
+def triageSecurity (fm : FileMap) (root : Syntax) : Except SyntaxViolation Unit := do
+  let initStack : Array (Syntax × Bool) :=
+    if isAllowedCbvAttrCmd root then
+      -- Skip the leading `"attribute"` keyword atom on strictly allowlisted `attribute [cbv_opaque|cbv_eval]`,
+      -- while still scanning all attribute and target identifier subtrees!
+      #[(root[2], true), (root[4], false)]
+    else
+      #[(root, false)]
+  let mut stack : Array (Syntax × Bool) := initStack
   while !stack.isEmpty do
-    let (stx, depth, inAttr) := stack.back!
+    let (stx, inAttr) := stack.back!
     stack := stack.pop
-    if depth > maxSyntaxExprDepth then
-      throw (tabooViolation .syntaxDepth stx
-        s!"expression syntax nesting depth exceeds {maxSyntaxExprDepth}")
     let inAttr := inAttr || stx.isOfKind ``Lean.Parser.Term.attributes
     let kind := stx.getKind
 
-    -- Surface security check on identifiers and keyword atoms (never on string literals/comments)
     if stx.isIdent || (stx matches .atom .. && kind != strLitKind && kind != charLitKind &&
         kind != numLitKind && kind != scientificLitKind) then
       let word := if stx.isIdent then stx.getId.toString else stx.getAtomVal
@@ -438,92 +305,26 @@ def triageSyntax (root : Syntax) : Except SyntaxViolation Unit := do
         else if metaTokens.contains word then some "forbiddenMetaprogramming"
         else none
       if let some code := code? then
-        throw (violation code stx word)
+        throw (violation fm code stx word)
 
-    -- T1: Giant list `[...]` or array `#[...]` container literal
-    let args := stx.getArgs
-    if args.size == 3 && (args[0]!.getAtomVal == "[" || args[0]!.getAtomVal == "#[") &&
-        args[2]!.getAtomVal == "]" then
-      let rawItems := args[1]!.getArgs.size
-      let elemCount := if rawItems == 0 then 0 else (rawItems + 1) / 2
-      if elemCount > maxContainerLitElems then
-        throw (tabooViolation .giantContainerLit stx
-          s!"container literal has {elemCount} elements (limit: {maxContainerLitElems})")
-
-    -- T2: Scientific literal exponent & giant integer literal (`isLit?` extracts `stx[0].getAtomVal`)
-    if let some rawSci := Syntax.isLit? scientificLitKind stx then
-      if let some exp := parseScientificAbsExp? rawSci then
-        if exp > maxScientificExponent then
-          throw (tabooViolation .scientificExponent stx
-            s!"scientific literal exponent {exp} exceeds safe limit {maxScientificExponent}")
-    if let some rawNum := Syntax.isLit? numLitKind stx then
-      let cleanLen := rawNum.foldl (fun acc c => if c == '_' then acc else acc + 1) 0
-      if cleanLen > maxNumeralDigits then
-        throw (tabooViolation .giantNumeral stx
-          s!"integer literal has {cleanLen} characters (limit: {maxNumeralDigits})")
-
-    -- T3: Wide `match` / multi-discriminant overlapping `match`
-    if kind == ``Term.match then
-      let numDiscrs := (stx[3].getArgs.size + 1) / 2
-      let (numRows, hasWild) := inspectMatchAlts stx[5]
-      if numRows > maxMatchArms then
-        throw (tabooViolation .wideMatch stx
-          s!"`match` has {numRows} pattern rows (limit: {maxMatchArms})")
-      if numDiscrs >= 4 && numRows > 32 && hasWild then
-        throw (tabooViolation .overlappingMatch stx
-          s!"`match` with {numDiscrs} scrutinees, {numRows} rows, and wildcard triggers splitter blowup")
-    else if kind == ``Term.matchAlts then
-      let (numRows, _) := inspectMatchAlts stx
-      if numRows > maxMatchArms then
-        throw (tabooViolation .wideMatch stx
-          s!"pattern match block has {numRows} pattern rows (limit: {maxMatchArms})")
-
-    -- T4: Wide `inductive` deriving `DecidableEq`
-    if kind == ``Command.inductive then
-      let numCtors := stx[4].getArgs.size
-      if numCtors > maxDecidableEqCtors then
-        let derivLeaves := leavesIter #[stx[6]]
-        if derivLeaves.any (fun l => l.isIdent && l.getId == `DecidableEq) then
-          throw (tabooViolation .wideDecidableEq stx
-            s!"inductive has {numCtors} constructors with `deriving DecidableEq` (limit: {maxDecidableEqCtors})")
-
-    -- T6 & Security: `decide` / `decide_cbv` tactics (`decide +native` is forbidden; heavy targets are shunted)
     if kind == ``Lean.Parser.Tactic.decide then
       if decideHasNativeConfig stx then
-        throw (violation "forbiddenMetaprogramming" stx "decide +native")
-      if sawDecideTactic.isNone then
-        sawDecideTactic := some stx
-    else if kind == `Lean.Parser.Tactic.decide_cbv then
-      if sawDecideTactic.isNone then
-        sawDecideTactic := some stx
+        throw (violation fm "forbiddenMetaprogramming" stx "decide +native")
 
-    -- Push children in reverse order (skip inner literal/doc atoms); keep depth flat for sequence nodes
     let isLeafLitWrapper := kind == strLitKind || kind == charLitKind ||
       kind == numLitKind || kind == scientificLitKind || kind == ``Lean.Parser.Command.docComment
     if !isLeafLitWrapper then
-      let nextDepth := if isFlatSyntaxKind kind ||
-          (args.size == 3 && (args[0]!.getAtomVal == "[" || args[0]!.getAtomVal == "#[") && args[2]!.getAtomVal == "]")
-        then depth else depth + 1
+      let args := stx.getArgs
       let mut j := args.size
       while j > 0 do
         j := j - 1
-        stack := stack.push (args[j]!, nextDepth, inAttr)
+        stack := stack.push (args[j]!, inAttr)
 
-  if let some decStx := sawDecideTactic then
-    if commandHasHeavyDecideTarget root then
-      if decStx.getKind == `Lean.Parser.Tactic.decide_cbv then
-        throw (tabooViolation .cbvBlowup decStx
-          "`by decide_cbv` used on String / ByteArray / Array / Posix.Machine or large literal (> 64 bytes/items)")
-      else
-        throw (tabooViolation .heavyDecide decStx
-          "`by decide` used on String / ByteArray / Array / Posix.Machine or large literal (> 64 bytes/items)")
+/-! ### Module Envelope Parsing & Rendering -/
 
-/-! ### Module Envelope Parsing, Rendering, Serialization & Surface Morphisms -/
-
-/-- Pre-parser guard against unbalanced/20k-deep token chains before Pratt parsing if needed,
-    combined with Lean's `parseHeader` + `parseCommand` + `triageSyntax`. -/
 private def parseSource (src : String) (env? : Option Environment := none) :
-    IO (Except SyntaxViolation (Environment × Syntax × Array Syntax)) := do
+    IO (Except SyntaxViolation (Environment × FileMap × Syntax × Array Syntax)) := do
+  recordStageProgress "parse" "" 0
   let input := mkInputContext src "<object>"
   let crlf := src.contains "\r\n"
   let original := if crlf then src.toFileMap else input.fileMap
@@ -555,7 +356,7 @@ private def parseSource (src : String) (env? : Option Environment := none) :
   repeat
     let (cmd, next, log) := parseCommand input { env := parseEnv, options := {}, openDecls } state {}
     let cmd := restore cmd
-    if let .error v := triageSyntax cmd then return .error v
+    if let .error v := triageSecurity original cmd then return .error v
     if log.hasErrors then return .error (← syntaxError original log)
     if cmd.isOfKind ``Lean.Parser.Command.eoi then break
     if cmd.isOfKind ``Command.open then
@@ -578,21 +379,21 @@ private def parseSource (src : String) (env? : Option Environment := none) :
             openDecls := .simple ns [] :: openDecls
     cmds := cmds.push cmd
     state := next
-  return .ok (env, restore header.raw, cmds)
+  return .ok (env, original, restore header.raw, cmds)
 
-/-- Parse and triage a Lean source string on a dedicated 64 MiB worker thread so even extreme
-    Pratt-parser operator chains (e.g. 20,000 left-associative `+` tokens) never overflow a small caller stack. -/
+/-- Parse a Lean source string on a dedicated 64 MiB worker thread so deep syntax expressions
+    never overflow a small caller stack. -/
 private def sourceSyntax (src : String) (env? : Option Environment := none) :
-    Except SyntaxViolation (Environment × Syntax × Array Syntax) :=
-  let runParse : IO (Except SyntaxViolation (Environment × Syntax × Array Syntax)) := do
+    Except SyntaxViolation (Environment × FileMap × Syntax × Array Syntax) :=
+  let runParse : IO (Except SyntaxViolation (Environment × FileMap × Syntax × Array Syntax)) := do
     initKernelLimits
     let t ← IO.asTask (prio := .dedicated) (parseSource src env?)
     match ← IO.wait t with
     | .ok res => return res
-    | .error e => return .error ⟨"parserEnvironment", 0, toString e, none⟩
+    | .error e => return .error ⟨false, "parserEnvironment", 0, 0, toString e⟩
   match unsafe unsafeIO runParse with
   | .ok result => result
-  | .error e   => .error ⟨"parserEnvironment", 0, toString e, none⟩
+  | .error e   => .error ⟨false, "parserEnvironment", 0, 0, toString e⟩
 
 private def slice (src : String) (s : Syntax) : String :=
   let stop := s.getTailInfo.getTrailingTailPos? |>.getD (s.getTailPos?.getD 0)
@@ -626,135 +427,74 @@ private def namesOf (d : Syntax) : List Name := Id.run do
     else []
   return n :: members.map (n ++ ·)
 
-private def headerTokens (cmd : Syntax) : List String := Id.run do
-  let d := cmd[1]
-  let head :=
-    if d.isOfKind ``Command.example then d.getArgs.extract 0 2
-    else d.getArgs.extract 0 (if d.isOfKind ``Command.structure then 4 else 3)
-  return (leavesIter head).toList.map fun s =>
-    if s.isIdent then s.getId.toString else s.getAtomVal
-
-private def unitOf (src : String) (mod : Name) (idx : Nat) (cmd : Syntax) :
+private def unitOf (fm : FileMap) (src : String) (mod : Name) (idx : Nat) (cmd : Syntax) :
     Except SyntaxViolation SynUnit := do
+  if isAllowedCbvAttrCmd cmd then
+    return ⟨QName.ofName (mod ++ Name.mkSimple s!"_cbvAttr{idx}"), [], .cbvAttrDecl, slice src cmd⟩
   let mutualBlock := cmd.isOfKind ``Command.mutual
   let members := if mutualBlock then cmd[1].getArgs else #[cmd]
   let mut names := #[]
-  let mut sigs := #[]
-  let mut refs := #[]
   let mut kind := UnitKind.mutualDecl
   for member in members do
     let d := member[1]
     unless member.isOfKind ``Command.declaration do
-      throw (violation "unsupportedCommand" member member.getKind.toString)
-    let some k := kindOf d | throw (violation "unsupportedCommand" d d.getKind.toString)
+      throw (violation fm "unsupportedCommand" member member.getKind.toString)
+    let some k := kindOf d | throw (violation fm "unsupportedCommand" d d.getKind.toString)
     if !mutualBlock then kind := k
     let declared := namesOf d
     for n in declared do
       if n.isAnonymous || n.getRoot == `_root_ then
-        throw (violation "namespaceBoundary" d s!"declaration {n}")
+        throw (violation fm "namespaceBoundary" d s!"declaration {n}")
       names := names.push (QName.ofName (mod ++ n))
-    sigs := sigs.push (String.intercalate " " (headerTokens member))
-    for token in freeRefTokensIter d do
-      refs := refs.push (QName.ofName token.getId)
   let name := names[0]?.getD (QName.ofName (mod ++ Name.mkSimple s!"_example{idx}"))
-  return ⟨name, names.toList, kind, slice src cmd, String.intercalate "\n" sigs.toList,
-    refs.toList.eraseDups⟩
+  return ⟨name, names.toList, kind, slice src cmd⟩
 
 private def isAlias (cmd : Syntax) : Bool :=
   let d := cmd[1]
   cmd.isOfKind ``Command.declaration && d.isOfKind ``Command.abbrev &&
     d[2].getPos?.isNone && d[3][1].isIdent
 
-private def openedNames (s : Syntax) : List OpenDecl := Id.run do
-  if s.isOfKind ``Command.openSimple then
-    return (identifiersIter s[0]).map (.simple · [])
-  let ns := s[0].getId
-  if s.isOfKind ``Command.openOnly then
-    return (identifiersIter s[2]).map fun n => .explicit n (ns ++ n)
-  if s.isOfKind ``Command.openHiding then
-    return [.simple ns (identifiersIter s[2])]
-  if s.isOfKind ``Command.openRenaming then
-    return (s[2].getArgs.filter (·.isOfKind ``Command.openRenamingItem)).toList.map fun pair =>
-      .explicit pair[2].getId (ns ++ pair[0].getId)
-  return []
-
-private def qualifyRefs (env : Environment) (m : LeanMod) (opened : List OpenDecl)
-    (aliases : List (Name × Name)) : LeanMod := Id.run do
-  let locals := m.units.flatMap (·.definedNames) ++
-    aliases.map (fun a => QName.ofName (m.modName.toLeanName ++ a.1))
-  let imported := m.imports.flatMap fun i => i.assumes.flatMap (·.definedNames)
-  let known := NameSet.ofList ((locals ++ imported).map QName.toLeanName)
-  let scopes := m.modName.toLeanName.components.foldl
-    (fun (ps : List Name) p => (ps.head! ++ p) :: ps) [.anonymous]
-  let inScope := fun (n : Name) => (scopes.map (· ++ n)).find? known.contains
-  let resolve (q : QName) : List QName := Id.run do
-    let n := q.toLeanName
-    if n.getRoot == `_root_ then return [QName.ofName (n.replacePrefix `_root_ .anonymous)]
-    if let some localName := inScope n then return [QName.ofName localName]
-    if let some aliasName := aliases.lookup n.getRoot then
-      if n != n.getRoot then return [QName.ofName (n.replacePrefix n.getRoot aliasName)]
-    let candidates := opened.filterMap fun
-      | .simple ns hide => if hide.contains n.getRoot then none else some (ns ++ n)
-      | .explicit id target => if id.isPrefixOf n then some (n.replacePrefix id target) else none
-    let resolved := candidates.filterMap fun name =>
-      inScope name <|> (if env.contains name then some name else none)
-    if !resolved.isEmpty then return resolved.map QName.ofName
-    if env.contains n || m.imports.any (fun i => i.imod.toLeanName.isPrefixOf n) then return [q]
-    return q :: candidates.map QName.ofName
-  return { m with units := m.units.map fun u =>
-    { u with synRefs := (u.synRefs.flatMap resolve).eraseDups } }
-
-/-- [DEPRECATED envelope restriction: Stage 2 Slim (c ⇝ ⊥)] Rigid v9 `namespace M ... end M`
-    envelope parser; `ifaces`/`qualifyRefs` only serve legacy gluing/interface comparison. -/
-private def parseEnvelope (src : String) (ifaces : List ImportSpec)
-    (env? : Option Environment := none) :
+private def parseEnvelope (src : String) (env? : Option Environment := none) :
     Except SyntaxViolation (LeanMod × Array Syntax) := do
-  let (env, hdr, cmds) ← sourceSyntax src env?
-  triageSyntax hdr
+  let (_, fm, hdr, cmds) ← sourceSyntax src env?
+  triageSecurity fm hdr
   unless hdr[0].getArgs.isEmpty && hdr[1].getArgs.isEmpty do
-    throw (violation "unsupportedHeader" hdr "expected ordinary imports")
-  let interfaces := Std.HashMap.ofList (ifaces.map fun i => (i.imod, i.assumes))
+    throw (violation fm "unsupportedHeader" hdr "expected ordinary imports")
   let imports ← hdr[2].getArgs.toList.mapM fun imp => do
     let q := QName.ofName imp[4].getId
     unless allowedImport q do
-      throw (violation "forbiddenImport" imp s!"{q}")
-    let assumes := if LojitaCtx.Ambient.isContextRoot q.toLeanName.getRoot.toString then [] else interfaces[q]?.getD []
-    return { imod := q, assumes : ImportSpec }
+      throw (violation fm "forbiddenImport" imp s!"{q}")
+    return { imod := q : ImportSpec }
   let first := cmds[0]?.getD .missing
   let last := cmds.back?.getD .missing
   unless first.isOfKind ``Command.namespace && last.isOfKind ``Command.end do
-    throw (violation "namespaceEnvelope" first "expected namespace M ... end M")
+    throw (violation fm "namespaceEnvelope" first "expected namespace M ... end M" (isPurity := false))
   let name := first[1].getId
   let q := QName.ofName name
   unless ordinaryPath q do
-    throw (violation "forbiddenNamespace" first s!"{q}")
+    throw (violation fm "forbiddenNamespace" first s!"{q}")
   unless last[1][0].getId == name do
-    throw (violation "namespaceEnvelope" last "mismatched end")
+    throw (violation fm "namespaceEnvelope" last "mismatched end" (isPurity := false))
   let mut units := #[]
   let mut opens := #[]
-  let mut opened := []
-  let mut aliases := []
   for cmd in cmds.extract 1 (cmds.size - 1) do
     if cmd.isOfKind ``Command.open || (units.isEmpty && isAlias cmd) then
       unless units.isEmpty do
-        throw (violation "namespaceEnvelope" cmd "open after declaration")
+        throw (violation fm "namespaceEnvelope" cmd "open after declaration" (isPurity := false))
       opens := opens.push (slice src cmd)
       if isAlias cmd then
         let a := cmd[1][1][0].getId
-        if a.getRoot == `_root_ then throw (violation "namespaceBoundary" cmd s!"alias {a}")
-        aliases := (a, cmd[1][3][1].getId) :: aliases
-      else
-        opened := openedNames cmd[1] ++ opened
+        if a.getRoot == `_root_ then throw (violation fm "namespaceBoundary" cmd s!"alias {a}")
     else
-      units := units.push (← unitOf src name units.size cmd)
-  return (qualifyRefs env ⟨q, imports, opens.toList, units.toList⟩ opened aliases, cmds)
+      units := units.push (← unitOf fm src name units.size cmd)
+  return (⟨q, imports, opens.toList, units.toList⟩, cmds)
 
 def readEnvelope (src : String) : Except SyntaxViolation (LeanMod × Array Syntax) :=
-  parseEnvelope src []
+  parseEnvelope src
 
 def readEnvelopeWithEnv (env : Environment) (src : String) :
     Except SyntaxViolation (LeanMod × Array Syntax) :=
-  parseEnvelope src [] (some env)
+  parseEnvelope src (some env)
 
 def parseLeanMod (src : String) : Except String LeanMod :=
   ((readEnvelope src).map Prod.fst).mapError toString
@@ -762,52 +502,5 @@ def parseLeanMod (src : String) : Except String LeanMod :=
 def renderLeanMod (m : LeanMod) : String :=
   String.intercalate "\n" ((m.imports.map fun i => s!"import {i.imod}") ++
     [s!"namespace {m.modName}"] ++ m.opens ++ m.units.map (·.rawSource) ++ [s!"end {m.modName}", ""])
-
-/-! ### [DEPRECATED: Stage 2 Drop (`c ⇝ ⊥`)] Legacy v9 Surface Morphism Helpers -/
-
-/-- [DEPRECATED: Stage 2 Drop (c ⇝ ⊥)] Only used by legacy `requalify`. -/
-private def renameSource (src : String) (stxs : Array Syntax) (before after : Name) : String := Id.run do
-  let mut out := ""
-  let mut pos : String.Pos.Raw := 0
-  for s in leavesIter stxs do
-    if !s.isIdent then continue
-    let n := s.getId
-    let n' := (n.replacePrefix before after).replacePrefix (`_root_ ++ before) (`_root_ ++ after)
-    if n == n' then continue
-    let some span := s.getRange? | continue
-    if span.start < pos then continue
-    out := out ++ pos.extract src span.start ++ n'.toString
-    pos := span.stop
-  return out ++ pos.extract src src.rawEndPos
-
-/-- [DEPRECATED: Stage 2 Drop (c ⇝ ⊥)] v9 conditional-gluing child interface attachment. -/
-def withChildIfaces (m : LeanMod) (children : List LeanMod) : LeanMod := Id.run do
-  let ifaces := Std.HashMap.ofList (children.map fun c => (c.modName, c))
-  let imports := m.imports.map fun i =>
-    match ifaces[i.imod]? with
-    | some child => { i with assumes := child.units }
-    | none => i
-  return ((parseEnvelope (renderLeanMod m) imports).map Prod.fst).toOption.getD m
-
-/-- [DEPRECATED: Stage 2 Drop (c ⇝ ⊥)] v9 syntactic namespace requalification helper. -/
-def requalify (fromMod toMod : QName) (m : LeanMod) : LeanMod := Id.run do
-  if fromMod == toMod then return m
-  let src := renderLeanMod m
-  let .ok (_, hdr, cmds) := sourceSyntax src | return m
-  let rename := fun s trees => renameSource s trees fromMod.toLeanName toMod.toLeanName
-  let .ok renamed := parseLeanMod (rename src (#[hdr] ++ cmds)) | return m
-  let children := m.imports.filterMap fun i => Id.run do
-    if i.assumes.isEmpty then return none
-    let iface := renderLeanMod ⟨i.imod, [], [], i.assumes⟩
-    let .ok (_, h, cs) := sourceSyntax iface | return none
-    let .ok child := parseLeanMod (rename iface (#[h] ++ cs)) | return none
-    let renameQ := fun (q : QName) =>
-      QName.ofName (q.toLeanName.replacePrefix fromMod.toLeanName toMod.toLeanName)
-    return some { child with units := child.units.zipWith (fun fresh old =>
-      { fresh with synRefs := old.synRefs.map renameQ }) i.assumes }
-  return if children.isEmpty then renamed else withChildIfaces renamed children
-
-/-- [DEPRECATED: Stage 2 Drop (c ⇝ ⊥)] v9 refutation stub identity wrapper. -/
-def stubOf (spec : LeanMod) : LeanMod := spec
 
 end LojitaDaemonNext.Kernel

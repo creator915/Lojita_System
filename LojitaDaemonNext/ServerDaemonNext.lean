@@ -255,7 +255,8 @@ def runKernelServerForever (host : KernelServerHost) (sockPath : FilePath)
     if let some pf := pidFile? then
       if let some p := pf.parent then IO.FS.createDirAll p
       IO.FS.writeFile pf s!"{pid}\n"
-    IO.println s!"[lojita-kerneld-next] READY pid={pid} sock={sockPath} cas={host.casStore}"
+    let linked? ← DriverNext.registeredCustomEvictNameIO
+    IO.println s!"[lojita-lean4d-worker] READY pid={pid} linkedCustom={linked?.getD "none"} sock={sockPath} cas={host.casStore}"
     (← IO.getStdout).flush
     repeat
       match ← Lojita.Runtime.WorldRunner.perform [] (.ppoll [⟨listenFd, 1⟩] (some 250) false) with

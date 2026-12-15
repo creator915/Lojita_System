@@ -250,9 +250,13 @@ def detail (root : Fd) (n : Slug) (job : Option Job) : X Reply :=
     withDirs node [utf8Bytes ".node"] fun d => do
       let s ← snapshot (← hostLedger root) d job false
       let start ← liftM (mtime d "wake_prompt.txt")
-      let lastMsg ← recentText d 0 "codex_last_msg.txt" 1048576 .whole
-      let lastCurrent := (← liftM (mtime d "codex_last_msg.txt")) >= start
-      let ev ← recentText d start "codex_events.jsonl" 8192 .last
+      let agyMsg ← recentText d 0 "agy_last_msg.txt" 1048576 .whole
+      let lastMsg ← if agyMsg.isEmpty then recentText d 0 "codex_last_msg.txt" 1048576 .whole else pure agyMsg
+      let lastCurrent :=
+        ((← liftM (mtime d "agy_last_msg.txt")) >= start) ||
+        ((← liftM (mtime d "codex_last_msg.txt")) >= start)
+      let ev ← recentText d start "agy_events.jsonl" 8192 .last
+      let ev ← if ev.isEmpty then recentText d start "codex_events.jsonl" 8192 .last else pure ev
       let ev ← if ev.isEmpty then recentText d start "last.log" 8192 .last else pure ev
       let log ← recentText d start "web_run.log" 4096 .last
       let events := String.intercalate "\n" ([ev,log].filter (fun v => !v.isEmpty))

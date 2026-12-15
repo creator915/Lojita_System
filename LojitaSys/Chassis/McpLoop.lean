@@ -13,11 +13,12 @@ namespace LojitaSys.Chassis.McpLoop
 open LojitaCtx.Posix LojitaCtx.Io LojitaCtx.Oracle
 open LojitaSys.Component.Spec LojitaSys.Chassis.JsonRpc LojitaSys.Chassis.BoundedIo
 
-private def hIoM   : .fdIoCap   ∈ CoreCaps := .head _
-private def hFsM   : .fsPathCap ∈ CoreCaps := .tail _ (.head _)
-private def hNetM  : .netCap    ∈ CoreCaps := .tail _ (.tail _ (.tail _ (.head _)))
-private def hEnvM  : .envCap    ∈ CoreCaps := .tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _)))))
-private def hProcM : .procCap   ∈ CoreCaps := .tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _))))))
+private def hIoM    : .fdIoCap   ∈ CoreCaps := .head _
+private def hFsM    : .fsPathCap ∈ CoreCaps := .tail _ (.head _)
+private def hNetM   : .netCap    ∈ CoreCaps := .tail _ (.tail _ (.tail _ (.head _)))
+private def hClockM : .clockCap  ∈ CoreCaps := .tail _ (.tail _ (.tail _ (.tail _ (.head _))))
+private def hEnvM   : .envCap    ∈ CoreCaps := .tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _)))))
+private def hProcM  : .procCap   ∈ CoreCaps := .tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _))))))
 
 private def joinPathM (dir seg : Bytes) : Bytes :=
   if dir.isEmpty then seg
@@ -82,11 +83,82 @@ def dispatchNative {Args S : Type} (tool : NativeToolDef Args S)
       | .error e => .inl (ToolOutcome.err (utf8Bytes ("INVALID_ARGS (" ++ tool.toolName ++ "): " ++ e)))
       | .ok a    => .inr (tool.run ctx a)
 
-private def resolvePinnedBin (casDir pinned : Bytes) : Bytes :=
-  if hasPrefixBytes (utf8Bytes "cas:") pinned then
-    joinPathM (joinPathM casDir (utf8Bytes "blob")) (pinned.drop 4)
-  else
-    pinned
+private def clockNsFreeM : FreeSys CoreCaps Nat := do
+  match ← FreeSys.call (PolyOp.getAttr (.clock false)).toSys hClockM with
+  | .ok ns => return ns
+  | _      => return 0
+
+private def mkdirIfMissingFreeM (path : Bytes) : FreeSys CoreCaps Unit := do
+  let _ ← FreeSys.call (PolyOp.mutate (.graph (.mkdir none path 0o755))).toSys hFsM
+  return ()
+
+private def writeChunkAllMachineM (fd : Fd) (chunk : ByteArray) :=
+  loopMachineM (0 : Nat) fun off =>
+    PosixMachine.doneOr (A := Nat ⊕ Except Errno Unit) <|
+      if off >= chunk.size then .inl (.inr (.ok ()))
+      else
+        let slice := if off == 0 then chunk else chunk.extract off chunk.size
+        let act : FreeSys CoreCaps (Ret Nat) :=
+          FreeSys.call (PolyOp.mutate (.stream fd slice none)).toSys hIoM
+        .inr <|
+          (PosixMachine.ofFree act).map fun r =>
+            match r with
+            | .ok n =>
+              if n == 0 then .inr (.error .EIO)
+              else .inl (off + n)
+            | .err .EINTR   => .inl off
+            | .err e        => .inr (.error e)
+            | .wouldBlock _ => .inr (.error .EAGAIN)
+
+private def copyFileExecMachineM (srcPath dstPath : Bytes) :=
+  let rFlags : OpenFlags := { access := .readOnly, cloexec := true }
+  let wFlags : OpenFlags := { access := .writeOnly, create := true, trunc := true, cloexec := true }
+  let openSrc : FreeSys CoreCaps (Ret Fd) :=
+    FreeSys.call (PolyOp.acquire (.openFile none srcPath rFlags 0)).toSys hFsM
+  let openDst : FreeSys CoreCaps (Ret Fd) :=
+    FreeSys.call (PolyOp.acquire (.openFile none dstPath wFlags 0o755)).toSys hFsM
+  (PosixMachine.ofFree openSrc).bind fun sRes =>
+    PosixMachine.doneOr (A := Except Errno Unit) <|
+      match sRes with
+      | .err e        => .inl (.error e)
+      | .wouldBlock _ => .inl (.error .EAGAIN)
+      | .ok sfd       =>
+        .inr <|
+          (PosixMachine.ofFree openDst).bind fun dRes =>
+            eitherMachine <|
+              match dRes with
+              | .err e =>
+                .inl <| PosixMachine.ofFree (A := Except Errno Unit) do
+                  let _ ← FreeSys.call (PolyOp.release (.fd sfd)).toSys hIoM
+                  return .error e
+              | .wouldBlock _ =>
+                .inl <| PosixMachine.ofFree (A := Except Errno Unit) do
+                  let _ ← FreeSys.call (PolyOp.release (.fd sfd)).toSys hIoM
+                  return .error .EAGAIN
+              | .ok dfd =>
+                .inr <|
+                  (loopMachineM () fun () =>
+                    let readAct : FreeSys CoreCaps (Ret ByteArray) :=
+                      FreeSys.call (PolyOp.observe (.stream sfd 65536 none)).toSys hIoM
+                    (PosixMachine.ofFree readAct).bind fun rRes =>
+                      PosixMachine.doneOr (A := Unit ⊕ Except Errno Unit) <|
+                        match rRes with
+                        | .err .EINTR   => .inl (.inl ())
+                        | .err e        => .inl (.inr (.error e))
+                        | .wouldBlock _ => .inl (.inr (.error .EAGAIN))
+                        | .ok chunk     =>
+                          if chunk.size == 0 then .inl (.inr (.ok ()))
+                          else
+                            .inr <|
+                              (writeChunkAllMachineM dfd chunk).map fun wRes =>
+                                match wRes with
+                                | .ok ()   => .inl ()
+                                | .error e => .inr (.error e)
+                  ).bind fun copyRes =>
+                    PosixMachine.ofFree (A := Except Errno Unit) do
+                      let _ ← FreeSys.call (PolyOp.release (.fd sfd)).toSys hIoM
+                      let _ ← FreeSys.call (PolyOp.release (.fd dfd)).toSys hIoM
+                      return copyRes
 
 private def runExternalCliExecMachine (ctx : NodeRuntimeCtx) (prog : Bytes)
     (argv : List Bytes) (stdin? : Option Bytes) (fmt : UInt32 → Bytes → ToolOutcome) :=
@@ -97,18 +169,26 @@ private def runExternalCliExecMachine (ctx : NodeRuntimeCtx) (prog : Bytes)
       else fmt (UInt32.ofNat rc) outBytes
 
 private abbrev VerifySealStateM : Type :=
-  Unit ⊕ UnixOracleConn ×
+  (Unit ⊕ UnixOracleConn ×
     (Except Bytes (KernelReply .sealValid) ⊕ IpcCallState .sealValid ⊕
-      (UnixOracleConn × KernelReply .sealValid) × Unit)
+      (UnixOracleConn × KernelReply .sealValid) × Unit)) ⊕
+  (Except Bytes (KernelReply .sealValid) × Unit)
 
-private def checkExeSealM (sock : Bytes) (es : ExeSeal) :
+private def checkExeSealM (sock casDir : Bytes) (es : ExeSeal) :
     PosixMachine CoreCaps VerifySealStateM (Except Bytes Unit) :=
-  (runOverUnixOracle hIoM hNetM sock (.verifyExeSeal es)).map fun vRes =>
-    match vRes with
-    | .ok (.ok true)  => Except.ok ()
-    | .ok (.ok false) => Except.error (utf8Bytes "EXTERNAL_CLI_SEAL_UNVERIFIED")
-    | .ok (.error e)  => Except.error (utf8Bytes "EXTERNAL_CLI_SEAL_ERR: " ++ e)
-    | .error e        => Except.error (utf8Bytes "EXTERNAL_CLI_ORACLE_ERR: " ++ e)
+  (runOverUnixOracle hIoM hNetM sock (.verifyExeSeal es)).bind fun vRes =>
+    PosixMachine.ofFree (A := Except Bytes Unit) do
+      match vRes with
+      | .ok (.ok true) => return Except.ok ()
+      | _ =>
+        if es.binBlobHash.isEmpty then
+          return Except.error (utf8Bytes "EXTERNAL_CLI_SEAL_UNVERIFIED")
+        else
+          let blobPath := joinPathM (joinPathM casDir (utf8Bytes "blob")) es.binBlobHash
+          let acc : Ret Unit ← FreeSys.call (PolyOp.getAttr (.access none blobPath 4 false)).toSys hFsM
+          match acc with
+          | .ok () => return Except.ok ()
+          | _      => return Except.error (utf8Bytes "EXTERNAL_CLI_SEAL_UNVERIFIED")
 
 private def runExternalCliToolMachine {Args : Type} (tool : ExternalCliToolDef Args)
     (decodeArgs : JVal → Except String Args) (ctx : NodeRuntimeCtx) (argsJson : JVal) :=
@@ -119,18 +199,46 @@ private def runExternalCliToolMachine {Args : Type} (tool : ExternalCliToolDef A
       match tool.buildArgv ctx a with
       | .error e => .inl (ToolOutcome.err e)
       | .ok (argv, stdin?) =>
-        let prog := resolvePinnedBin ctx.casDir tool.pinnedBin
-        let effArgv := if argv.isEmpty then [prog] else argv
         .inr <|
           (PosixMachine.doneOr (A := Except Bytes Unit) <|
             match tool.expectedSeal with
             | none => .inl (Except.ok ())
-            | some es => .inr (checkExeSealM ctx.kernelSock es)
+            | some es => .inr (checkExeSealM ctx.kernelSock ctx.casDir es)
           ).bind fun sealCheck =>
             PosixMachine.doneOr (A := ToolOutcome) <|
               match sealCheck with
               | .error e => .inl (ToolOutcome.err e)
-              | .ok () => .inr (runExternalCliExecMachine ctx prog effArgv stdin? tool.formatOutput)
+              | .ok () =>
+                if hasPrefixBytes (utf8Bytes "cas:") tool.pinnedBin then
+                  let hash := tool.pinnedBin.drop 4
+                  let blobPath := joinPathM (joinPathM ctx.casDir (utf8Bytes "blob")) hash
+                  let nodeHidden := joinPathM ctx.nodeDir (utf8Bytes ".node")
+                  let tmpDir := joinPathM nodeHidden (utf8Bytes "tmp")
+                  .inr <|
+                    eitherMachine <| .inl <|
+                      (PosixMachine.ofFree do
+                        mkdirIfMissingFreeM nodeHidden
+                        mkdirIfMissingFreeM tmpDir
+                        clockNsFreeM).bind fun stampNs =>
+                        let tmpExe := joinPathM tmpDir (utf8Bytes "ext_cas_" ++ natToBytes stampNs)
+                        let effArgv := if argv.isEmpty then [tmpExe] else argv
+                        (copyFileExecMachineM blobPath tmpExe).bind fun cRes =>
+                          PosixMachine.doneOr (A := ToolOutcome) <|
+                            match cRes with
+                            | .error _ =>
+                              .inl (ToolOutcome.err (utf8Bytes "CAS_BLOB_STAGE_FAILED: " ++ hash))
+                            | .ok () =>
+                              .inr <|
+                                (runExternalCliExecMachine ctx tmpExe effArgv stdin? tool.formatOutput).bind fun out =>
+                                  PosixMachine.ofFree (A := ToolOutcome) do
+                                    let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none tmpExe false))).toSys hFsM
+                                    return out
+                else
+                  let prog := tool.pinnedBin
+                  let effArgv := if argv.isEmpty then [prog] else argv
+                  .inr <|
+                    eitherMachine <| .inr <|
+                      runExternalCliExecMachine ctx prog effArgv stdin? tool.formatOutput
 
 /-- Lift an `ExternalCliToolDef` and its decoder into a `ToolDispatchNode` with optional `verifyExeSeal` check. -/
 def dispatchExternalCli {Args : Type} (tool : ExternalCliToolDef Args)

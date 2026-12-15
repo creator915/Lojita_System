@@ -5,6 +5,8 @@ import LojitaCtx.Posix.Syscall
 import LojitaCtx.Posix.Program
 import LojitaCtx.Posix.PolyOp
 import LojitaCtx.Io.Buf
+import LojitaCtx.Oracle.Spec
+import LojitaCtx.Oracle.WireFunctor
 import LojitaCtx.Oracle.PosixFunctor
 import LojitaSys.Scope.ScopedPath
 
@@ -13,8 +15,11 @@ open LojitaCtx.Posix LojitaCtx.Io LojitaCtx.Oracle LojitaSys.Scope.ScopedPath
 
 /- ## 1. Capability Witnesses & Zero-Fuel Machine Combinators -/
 
-private def hIo : .fdIoCap ∈ CoreCaps := .head _
-private def hFs : .fsPathCap ∈ CoreCaps := .tail _ (.head _)
+private def hIo    : .fdIoCap   ∈ CoreCaps := .head _
+private def hFs    : .fsPathCap ∈ CoreCaps := .tail _ (.head _)
+private def hNet   : .netCap    ∈ CoreCaps := .tail _ (.tail _ (.tail _ (.head _)))
+private def hClock : .clockCap  ∈ CoreCaps := .tail _ (.tail _ (.tail _ (.tail _ (.head _))))
+private def hProc  : .procCap   ∈ CoreCaps := .tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _))))))
 
 private def ascii (s : String) : Bytes :=
   s.toUTF8.data.toList
@@ -96,15 +101,33 @@ structure ReadWriteDirCap where
 def ReadWriteDirCap.toReadOnly (c : ReadWriteDirCap) : ReadOnlyDirCap :=
   ⟨c.rawFd⟩
 
+/-- Trusted host-injected runtime environment carried privately inside `ScopedWorkspace`
+    (never inspectable or forgeable by user workbench code). -/
+structure ScopedHostEnv where
+  nodeDir         : Bytes := []
+  workspaceDir    : Bytes := []
+  kernelSock      : Bytes := []
+  casDir          : Bytes := []
+  roleId          : Bytes := []
+  taskKey         : Bytes := []
+  worldPreludes   : List Bytes := []
+  checkpointSock  : Bytes := []
+  checkpointKey   : Bytes := []
+  sharedEndpoints : List (Bytes × Bytes) := []
+  mountedTools    : List (Bytes × Bytes) := []
+  deriving Repr, DecidableEq, Inhabited
+
 /-- Opaque node workspace handed to a workbench script by `HostWrapper`:
     - `specCap`: strictly read-only pinned `DirFd` for `$LOJITA_NODE_DIR/spec`;
     - `srcCap`: read-write pinned `DirFd` for `$LOJITA_NODE_DIR/src`;
-    - `scratchCap`: read-write pinned `DirFd` for `$LOJITA_NODE_DIR/.node/scratch`. -/
+    - `scratchCap`: read-write pinned `DirFd` for `$LOJITA_NODE_DIR/.node/scratch`;
+    - `hostEnv`: private host-injected channels (`lojita-kerneld`, parent `SharedCtx` endpoints, mounted tools). -/
 structure ScopedWorkspace where
   private mk ::
-  specCap    : ReadOnlyDirCap
-  srcCap     : ReadWriteDirCap
-  scratchCap : ReadWriteDirCap
+  specCap         : ReadOnlyDirCap
+  srcCap          : ReadWriteDirCap
+  scratchCap      : ReadWriteDirCap
+  private hostEnv : ScopedHostEnv := {}
 
 /-- Trusted host-only constructor for `ReadOnlyDirCap`, gated on `PolyOp .acquire`
     (which `WorkbenchTriage` strictly forbids in workbench scripts). -/
@@ -117,8 +140,9 @@ def ReadWriteDirCap.mintTrusted (_gate : PolyOp .acquire) (fd : Fd) : ReadWriteD
 
 /-- Trusted host-only constructor for `ScopedWorkspace`, gated on `PolyOp .acquire`. -/
 def ScopedWorkspace.mintTrusted (_gate : PolyOp .acquire)
-    (specCap : ReadOnlyDirCap) (srcCap scratchCap : ReadWriteDirCap) : ScopedWorkspace :=
-  ⟨specCap, srcCap, scratchCap⟩
+    (specCap : ReadOnlyDirCap) (srcCap scratchCap : ReadWriteDirCap)
+    (hostEnv : ScopedHostEnv := {}) : ScopedWorkspace :=
+  ⟨specCap, srcCap, scratchCap, hostEnv⟩
 
 /-- Trusted host-only descriptor extractor for cleanup (`close`), gated on `PolyOp .release`. -/
 def ReadOnlyDirCap.fdTrusted (_gate : PolyOp .release) (c : ReadOnlyDirCap) : Fd :=
@@ -962,5 +986,707 @@ def wbSearchText (cap : ReadOnlyDirCap) (rel? : ScopedDirPath)
 def wbSearchTextRW (cap : ReadWriteDirCap) (rel? : ScopedDirPath)
     (query extFilter : Bytes) (maxHits : Nat := 50) :=
   WorkbenchM.mk (searchTextCapMachine cap.toReadOnly rel? query extFilter maxHits)
+
+/- ## 7. Controlled Child Meta-Layer Capabilities (Ambient Read, `lojita-kerneld`, `SharedCtx`, Mounted Tools) -/
+
+/-- Read lines from any allowed node (`spec/...`, `src/...`) or ambient workspace (`LojitaCtx/...`,
+    `Ownership/...`, `LojitaKernel/...`, `LojitaSys/...`, `.lake/packages/mathlib/...`) path using
+    pinned `DirFd` + `O_NOFOLLOW` (rejects `.node`, `.lojita`, `..`, and absolute paths). -/
+def wbReadAllowed (ws : ScopedWorkspace) (relPath : String)
+    (startLine : Nat := 1) (endLine : Nat := 0) :=
+  WorkbenchM.mk (readAllowedFileMachine ws.hostEnv.nodeDir ws.hostEnv.workspaceDir (ascii relPath) startLine endLine)
+
+/-- List entries in any allowed node or ambient workspace directory (`""` lists allowed roots). -/
+def wbListAllowed (ws : ScopedWorkspace) (relPath : String := "") :=
+  WorkbenchM.mk (listAllowedDirMachine ws.hostEnv.nodeDir ws.hostEnv.workspaceDir (ascii relPath))
+
+/-- Search substring matches across any allowed node or ambient workspace subtree (`O_NOFOLLOW`). -/
+def wbSearchAllowed (ws : ScopedWorkspace) (relPath query : String)
+    (extFilter : String := "") (maxHits : Nat := 50) :=
+  WorkbenchM.mk (searchAllowedTextMachine ws.hostEnv.nodeDir ws.hostEnv.workspaceDir
+    (ascii relPath) (ascii query) (ascii extFilter) maxHits)
+
+private def dedupBytesWb (xs : List Bytes) : List Bytes :=
+  xs.foldl (fun acc x => if acc.contains x then acc else acc ++ [x]) []
+
+private def isWsWb (b : UInt8) : Bool :=
+  b == 32 || b == 9 || b == 13 || b == 10
+
+private def isModCharWb (b : UInt8) : Bool :=
+  (b >= 65 && b <= 90) || (b >= 97 && b <= 122) ||
+  (b >= 48 && b <= 57) || b == 95 || b == 46 || b == 39
+
+private def trimLeftWb : Bytes → Bytes
+  | [] => []
+  | b :: bs => if isWsWb b then trimLeftWb bs else b :: bs
+
+private def parseLeadingImportsWb (src : Bytes) : List Bytes :=
+  let rec collectMods (fuel : Nat) (cur : Bytes) (acc : List Bytes) : List Bytes :=
+    match fuel with
+    | 0 => acc.reverse
+    | n + 1 =>
+      let s := trimLeftWb cur
+      match s with
+      | [] => acc.reverse
+      | 45 :: 45 :: _ => acc.reverse
+      | 47 :: 45 :: _ => acc.reverse
+      | _ =>
+        let tok := s.takeWhile isModCharWb
+        if tok.isEmpty then acc.reverse
+        else collectMods n (s.drop tok.length) (tok :: acc)
+  let rec go (fuel : Nat) (lines : List Bytes) (acc : List Bytes) : List Bytes :=
+    match fuel, lines with
+    | 0, _ => dedupBytesWb acc.reverse
+    | _, [] => dedupBytesWb acc.reverse
+    | n + 1, ln :: rest =>
+      let s := trimLeftWb ln
+      if s.isEmpty || hasPrefixBytes (ascii "--") s then
+        go n rest acc
+      else if hasPrefixBytes (ascii "import ") s || hasPrefixBytes (ascii "import\t") s then
+        let mods := collectMods 32 (s.drop 7) []
+        go n rest (mods.reverse ++ acc)
+      else if hasPrefixBytes (ascii "public import ") s then
+        let mods := collectMods 32 (s.drop 14) []
+        go n rest (mods.reverse ++ acc)
+      else if hasPrefixBytes (ascii "namespace ") s || hasPrefixBytes (ascii "section ") s ||
+              hasPrefixBytes (ascii "open ") s || hasPrefixBytes (ascii "def ") s ||
+              hasPrefixBytes (ascii "abbrev ") s || hasPrefixBytes (ascii "theorem ") s ||
+              hasPrefixBytes (ascii "structure ") s || hasPrefixBytes (ascii "inductive ") s ||
+              hasPrefixBytes (ascii "class ") s || hasPrefixBytes (ascii "instance ") s ||
+              hasPrefixBytes (ascii "private ") s || hasPrefixBytes (ascii "protected ") s then
+        dedupBytesWb acc.reverse
+      else
+        go n rest acc
+  go 200 (splitLinesBytes src) []
+
+private def isAmbientImportRootWb (modName : Bytes) : Bool :=
+  let root := modName.takeWhile (fun b => b != 46)
+  root == ascii "LojitaCtx" || root == ascii "Init" || root == ascii "Std" ||
+  root == ascii "Batteries" || root == ascii "Mathlib" || root == ascii "Lean" ||
+  root == ascii "Lake" || root == ascii "Aesop" || root == ascii "Qq" ||
+  root == ascii "Plausible" || root == ascii "ProofWidgets" ||
+  root == ascii "ImportGraph" || root == ascii "Cli"
+
+private def modNameToRelLeanWb (modName : Bytes) : Bytes :=
+  modName.map (fun b => if b == 46 then slashByte else b) ++ ascii ".lean"
+
+private def readRawPathWbMachine (path : Bytes) :=
+  let flags : OpenFlags := { access := .readOnly, cloexec := true }
+  let openAct : FreeSys CoreCaps (Ret Fd) :=
+    FreeSys.call (PolyOp.acquire (.openFile none path flags 0)).toSys hFs
+  (PosixMachine.ofFree openAct).bind fun oRes =>
+    PosixMachine.doneOr (A := Except Bytes Bytes) <|
+      match oRes with
+      | .ok fd =>
+        .inr <|
+          (readAll hIo { fd := fd }).bind fun (rRes, _) =>
+            PosixMachine.ofFree (A := Except Bytes Bytes) do
+              let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo
+              match rRes with
+              | .ok bs => return .ok bs
+              | _      => return .error (ascii "WB_READ_FAILED: " ++ path)
+      | _ => .inl (.error (ascii "WB_OPEN_FAILED: " ++ path))
+
+private def resolveAllowedLeanTargetWbFree (env : ScopedHostEnv) (rawPath : Bytes) :
+    FreeSys CoreCaps (Except Bytes Bytes) := do
+  match resolveAllowedReadPath rawPath with
+  | some (.nodeSrc (some rel)) =>
+    return .ok (joinOsPath (joinOsPath env.nodeDir (ascii "src")) rel.toBytes)
+  | some (.nodeSpec (some rel)) =>
+    return .ok (joinOsPath (joinOsPath env.nodeDir (ascii "spec")) rel.toBytes)
+  | some (.ambient rootRel (some rel)) =>
+    return .ok (joinOsPath (joinOsPath env.workspaceDir rootRel) rel.toBytes)
+  | _ =>
+    return .error (ascii "WB_REFEREE_SCOPE_DENIED: " ++ rawPath)
+
+private def resolveAllowedListWbFree (env : ScopedHostEnv) :
+    List Bytes → FreeSys CoreCaps (Except Bytes (List Bytes))
+  | [] => return .ok []
+  | p :: ps => do
+    match ← resolveAllowedLeanTargetWbFree env p with
+    | .error e => return .error e
+    | .ok absP =>
+      match ← resolveAllowedListWbFree env ps with
+      | .error e => return .error e
+      | .ok rest => return .ok (absP :: rest)
+
+private def resolveModPathWbFree (env : ScopedHostEnv) (modName : Bytes) :
+    FreeSys CoreCaps (Option Bytes) := do
+  let rel := modNameToRelLeanWb modName
+  let candSrc := joinOsPath (joinOsPath env.nodeDir (ascii "src")) rel
+  match ← FreeSys.call (PolyOp.getAttr (.access none candSrc 4 false)).toSys hFs with
+  | .ok () => return some candSrc
+  | _ =>
+    let candSpec := joinOsPath (joinOsPath env.nodeDir (ascii "spec")) rel
+    match ← FreeSys.call (PolyOp.getAttr (.access none candSpec 4 false)).toSys hFs with
+    | .ok () => return some candSpec
+    | _ =>
+      let root := modName.takeWhile (fun b => b != 46)
+      if root == ascii "Ownership" || root == ascii "LojitaKernel" || root == ascii "LojitaSys" then
+        let candWs := joinOsPath env.workspaceDir rel
+        match ← FreeSys.call (PolyOp.getAttr (.access none candWs 4 false)).toSys hFs with
+        | .ok () => return some candWs
+        | _      => return none
+      else
+        return none
+
+private def resolveModPathListWbFree (env : ScopedHostEnv) :
+    List Bytes → FreeSys CoreCaps (List Bytes)
+  | [] => return []
+  | m :: ms => do
+    let h? ← resolveModPathWbFree env m
+    let tl ← resolveModPathListWbFree env ms
+    return match h? with | some p => p :: tl | none => tl
+
+private def resolveAutoDepsWbMachine (env : ScopedHostEnv) (mainAbs : Bytes) (extraAbs : List Bytes) :=
+  let preludeAbs := env.worldPreludes.map fun p =>
+    if p.head? == some slashByte then p else joinOsPath env.workspaceDir p
+  (readRawPathWbMachine mainAbs).bind fun rMain =>
+    PosixMachine.doneOr (A := List Bytes) <|
+      match rMain with
+      | .error _ => .inl ((dedupBytesWb (preludeAbs ++ extraAbs)).filter (fun p => p != mainAbs))
+      | .ok mainSrc =>
+        let rootImps := (parseLeadingImportsWb mainSrc).filter (fun m => !isAmbientImportRootWb m)
+        .inr <|
+          (PosixMachine.ofFree (resolveModPathListWbFree env rootImps)).bind fun initPaths =>
+            let initStack := initPaths.map (fun p => (p, false))
+            let State := List (Bytes × Bool) × List Bytes × List Bytes × List Bytes
+            (loopMach (initStack, ([] : List Bytes), ([] : List Bytes), ([] : List Bytes)) fun
+                (stack, inProg, visited, acc) =>
+              PosixMachine.doneOr (A := State ⊕ List Bytes) <|
+                match stack with
+                | [] => .inl (.inr acc.reverse)
+                | (path, true) :: rest =>
+                  let nextAcc := if acc.contains path then acc else path :: acc
+                  let nextVis := if visited.contains path then visited else path :: visited
+                  let nextInP := inProg.filter (fun p => p != path)
+                  .inl (.inl (rest, nextInP, nextVis, nextAcc))
+                | (path, false) :: rest =>
+                  if visited.contains path || inProg.contains path then
+                    .inl (.inl (rest, inProg, visited, acc))
+                  else
+                    .inr <|
+                      (readRawPathWbMachine path).bind fun rDep =>
+                        PosixMachine.doneOr (A := State ⊕ List Bytes) <|
+                          match rDep with
+                          | .error _ => .inl (.inl (rest, inProg, path :: visited, acc))
+                          | .ok depSrc =>
+                            let imps := (parseLeadingImportsWb depSrc).filter (fun m => !isAmbientImportRootWb m)
+                            .inr <|
+                              (PosixMachine.ofFree (resolveModPathListWbFree env imps)).map fun cps =>
+                                .inl (cps.map (fun cp => (cp, false)) ++ (path, true) :: rest,
+                                      path :: inProg, visited, acc)
+            ).map fun autoList =>
+              (dedupBytesWb (preludeAbs ++ autoList ++ extraAbs)).filter (fun p => p != mainAbs)
+
+private def loadModRefsWbMachine (paths : List Bytes) :=
+  let StepOut := (List Bytes × List ModRef) ⊕ Except Bytes (List ModRef)
+  loopMach (paths, ([] : List ModRef)) fun (rem, acc) =>
+    PosixMachine.doneOr (A := StepOut) <|
+      match rem with
+      | [] => .inl (.inr (.ok acc.reverse))
+      | p :: ps =>
+        .inr <|
+          (readRawPathWbMachine p).map fun r =>
+            match r with
+            | .ok bs   => Sum.inl (ps, ModRef.inline bs :: acc)
+            | .error e => Sum.inr (.error e)
+
+private abbrev WbOracleState (k : KernelRetKind) : Type :=
+  Unit ⊕ UnixOracleConn ×
+    (Except Bytes (KernelReply k) ⊕ IpcCallState k ⊕ (UnixOracleConn × KernelReply k) × Unit)
+
+private def wbVerifyModMachine (env : ScopedHostEnv) (relFile : Bytes) (extraRaws : List Bytes) :=
+  PosixMachine.doneOr (A := Except Bytes ModSeal) <|
+    if env.kernelSock.isEmpty then
+      .inl (.error (ascii "WB_KERNELD_UNMOUNTED"))
+    else
+      .inr <|
+        (PosixMachine.ofFree (A := Except Bytes (Bytes × List Bytes)) do
+          match ← resolveAllowedLeanTargetWbFree env relFile with
+          | .error e => return .error e
+          | .ok mainAbs =>
+            match ← resolveAllowedListWbFree env extraRaws with
+            | .error e => return .error e
+            | .ok extraAbs => return .ok (mainAbs, extraAbs)
+        ).bind fun pRes =>
+          PosixMachine.doneOr (A := Except Bytes ModSeal) <|
+            match pRes with
+            | .error e => .inl (.error e)
+            | .ok (mainAbs, extraAbs) =>
+              .inr <|
+                (resolveAutoDepsWbMachine env mainAbs extraAbs).bind fun depPaths =>
+                  (loadModRefsWbMachine depPaths).bind fun dRes =>
+                    PosixMachine.doneOr (A := Except Bytes ModSeal) <|
+                      match dRes with
+                      | .error e => .inl (.error e)
+                      | .ok depMods =>
+                        .inr <|
+                          (readRawPathWbMachine mainAbs).bind fun mRes =>
+                            PosixMachine.doneOr (A := Except Bytes ModSeal) <|
+                              match mRes with
+                              | .error e => .inl (.error e)
+                              | .ok mainBytes =>
+                                let callM : PosixMachine CoreCaps (WbOracleState .modSeal) (Except Bytes ModSeal) :=
+                                  (runOverUnixOracle hIo hNet env.kernelSock (.checkModule depMods (.inline mainBytes))).map fun
+                                    | .ok (.ok ms)   => Except.ok ms
+                                    | .ok (.error e) => Except.error e
+                                    | .error e       => Except.error e
+                                .inr callM
+
+private def wbEvalClosedMachine (env : ScopedHostEnv) (relFile declName : Bytes) (extraRaws : List Bytes) :=
+  PosixMachine.doneOr (A := Except Bytes FastEvalResult) <|
+    if env.kernelSock.isEmpty then
+      .inl (.error (ascii "WB_KERNELD_UNMOUNTED"))
+    else if declName.isEmpty then
+      .inl (.error (ascii "WB_EMPTY_DECL_NAME"))
+    else
+      .inr <|
+        (PosixMachine.ofFree (A := Except Bytes (Bytes × List Bytes)) do
+          match ← resolveAllowedLeanTargetWbFree env relFile with
+          | .error e => return .error e
+          | .ok mainAbs =>
+            match ← resolveAllowedListWbFree env extraRaws with
+            | .error e => return .error e
+            | .ok extraAbs => return .ok (mainAbs, extraAbs)
+        ).bind fun pRes =>
+          PosixMachine.doneOr (A := Except Bytes FastEvalResult) <|
+            match pRes with
+            | .error e => .inl (.error e)
+            | .ok (mainAbs, extraAbs) =>
+              .inr <|
+                (resolveAutoDepsWbMachine env mainAbs extraAbs).bind fun depPaths =>
+                  (loadModRefsWbMachine depPaths).bind fun dRes =>
+                    PosixMachine.doneOr (A := Except Bytes FastEvalResult) <|
+                      match dRes with
+                      | .error e => .inl (.error e)
+                      | .ok depMods =>
+                        .inr <|
+                          (readRawPathWbMachine mainAbs).bind fun mRes =>
+                            PosixMachine.doneOr (A := Except Bytes FastEvalResult) <|
+                              match mRes with
+                              | .error e => .inl (.error e)
+                              | .ok mainBytes =>
+                                let callM : PosixMachine CoreCaps (WbOracleState .fastEval) (Except Bytes FastEvalResult) :=
+                                  (runOverUnixOracle hIo hNet env.kernelSock (.evalFast depMods (.inline mainBytes) declName)).map fun
+                                    | .ok (.ok fe)   => Except.ok fe
+                                    | .ok (.error e) => Except.error e
+                                    | .error e       => Except.error e
+                                .inr callM
+
+/-- Verify a node/workspace Lean 4 module (`src/*.lean` or `spec/*.lean`) via host-bound `lojita-kerneld`
+    with automatic topological local `import` dependency resolution -> `Except Bytes ModSeal`. -/
+def wbVerifyMod (ws : ScopedWorkspace) (relFile : String) (extraDeps : List String := []) :=
+  WorkbenchM.mk (wbVerifyModMachine ws.hostEnv (ascii relFile) (extraDeps.map ascii))
+
+/-- Evaluate a closed pure Lean 4 declaration via host-bound `lojita-kerneld evalFast`
+    with automatic topological local `import` dependency resolution -> `Except Bytes FastEvalResult`. -/
+def wbEvalClosed (ws : ScopedWorkspace) (relFile declName : String) (extraDeps : List String := []) :=
+  WorkbenchM.mk (wbEvalClosedMachine ws.hostEnv (ascii relFile) (ascii declName) (extraDeps.map ascii))
+
+private def clockMsWbFree : FreeSys CoreCaps Nat := do
+  let r : Ret Nat ← FreeSys.call (PolyOp.getAttr (.clock false)).toSys hClock
+  match r with
+  | .ok ns => return ns / 1000000
+  | _      => return 0
+
+private def clockNsWbFree : FreeSys CoreCaps Nat := do
+  let r : Ret Nat ← FreeSys.call (PolyOp.getAttr (.clock false)).toSys hClock
+  match r with
+  | .ok ns => return ns
+  | _      => return 0
+
+private def isWouldBlockWb {α : Type} : Ret α → Bool
+  | .wouldBlock _    => true
+  | .err .EAGAIN     => true
+  | .err (.other 11) => true
+  | .err (.other 115) => true
+  | _                => false
+
+private def writeAllUntilWbMachine (fd : Fd) (data : Bytes) (deadlineMs : Nat) :=
+  (PosixMachine.ofFree (A := Unit) do
+    let _ ← FreeSys.call (PolyOp.setAttr (.nonblock fd true)).toSys hIo
+    return ()
+  ).bind fun () =>
+    loopMach data fun rem =>
+      PosixMachine.ofFree (A := Bytes ⊕ Ret Unit) do
+        if rem.isEmpty then
+          return .inr (.ok ())
+        else
+          let now ← clockMsWbFree
+          if now >= deadlineMs then
+            return .inr (.err .ETIMEDOUT)
+          else
+            let chunk := rem.take 16384
+            let wRes : Ret Nat ←
+              FreeSys.call (PolyOp.mutate (.stream fd chunk.toByteArray none)).toSys hIo
+            match wRes with
+            | .ok n =>
+              if n == 0 then return .inr (.err .EIO)
+              else return .inl (rem.drop n)
+            | .err .EINTR => return .inl rem
+            | other =>
+              if isWouldBlockWb other then
+                let now2 ← clockMsWbFree
+                if now2 >= deadlineMs then return .inr (.err .ETIMEDOUT)
+                else
+                  let slice := max 1 (min 250 (deadlineMs - now2))
+                  let _ ← FreeSys.call (PolyOp.await (.poll [{ fd := fd, events := 4 }] (some slice) false)).toSys hIo
+                  return .inl rem
+              else
+                match other with
+                | .err e => return .inr (.err e)
+                | _      => return .inr (.err .EIO)
+
+private def readExactUntilWbMachine (fd : Fd) (need : Nat) (deadlineMs : Nat) :=
+  (PosixMachine.ofFree (A := Unit) do
+    let _ ← FreeSys.call (PolyOp.setAttr (.nonblock fd true)).toSys hIo
+    return ()
+  ).bind fun () =>
+    loopMach (([] : Bytes), need) fun (accRev, left) =>
+      PosixMachine.ofFree (A := (Bytes × Nat) ⊕ Ret Bytes) do
+        if left == 0 then
+          return .inr (.ok accRev.reverse)
+        else
+          let now ← clockMsWbFree
+          if now >= deadlineMs then
+            return .inr (.err .ETIMEDOUT)
+          else
+            let rRes : Ret ByteArray ←
+              FreeSys.call (PolyOp.observe (.stream fd (min left 16384) none)).toSys hIo
+            match rRes with
+            | .ok ba =>
+              let ch := ba.data.toList
+              if ch.isEmpty then return .inr (.err .EIO)
+              else return .inl (ch.reverse ++ accRev, left - ch.length)
+            | .err .EINTR => return .inl (accRev, left)
+            | other =>
+              if isWouldBlockWb other then
+                let now2 ← clockMsWbFree
+                if now2 >= deadlineMs then return .inr (.err .ETIMEDOUT)
+                else
+                  let slice := max 1 (min 250 (deadlineMs - now2))
+                  let _ ← FreeSys.call (PolyOp.await (.poll [{ fd := fd, events := 1 }] (some slice) false)).toSys hIo
+                  return .inl (accRev, left)
+              else
+                match other with
+                | .err e => return .inr (.err e)
+                | _      => return .inr (.err .EIO)
+
+private def exchangeUnixFrameWbMachine (sockPath payload : Bytes) (timeoutMs : Nat := 15000) :=
+  let maxFrame : Nat := 16777216
+  let effTimeout := if timeoutMs == 0 then 15000 else min timeoutMs 60000
+  PosixMachine.doneOr (A := Except Bytes Bytes) <|
+    if sockPath.isEmpty then
+      .inl (.error (ascii "WB_UNIX_SOCK_EMPTY"))
+    else if payload.length > maxFrame then
+      .inl (.error (ascii "WB_FRAME_TOO_LARGE"))
+    else
+      .inr <|
+        (PosixMachine.ofFree (A := Except Bytes (Fd × Bool × Nat)) do
+          let t0 ← clockMsWbFree
+          let dl := t0 + effTimeout
+          let sRes : Ret Fd ← FreeSys.call (PolyOp.acquire (.socket .unix .stream true true)).toSys hNet
+          match sRes with
+          | .ok fd =>
+            let cRes : Ret Unit ← FreeSys.call (PolyOp.setAttr (.sockConnect fd (.addr (.unix sockPath)))).toSys hNet
+            match cRes with
+            | .ok () => return .ok (fd, true, dl)
+            | other =>
+              if isWouldBlockWb other then return .ok (fd, false, dl)
+              else
+                let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo
+                return .error (ascii "WB_SOCK_CONNECT_ERR")
+          | _ => return .error (ascii "WB_SOCK_OPEN_ERR")
+        ).bind fun connRes =>
+          PosixMachine.doneOr (A := Except Bytes Bytes) <|
+            match connRes with
+            | .error e => .inl (.error e)
+            | .ok (fd, alreadyConn, dl) =>
+              .inr <|
+                (PosixMachine.doneOr (A := Except Bytes Unit) <|
+                  if alreadyConn then .inl (.ok ())
+                  else
+                    .inr <|
+                      (loopMach () fun () =>
+                        PosixMachine.ofFree (A := Unit ⊕ Except Bytes Unit) do
+                          let now ← clockMsWbFree
+                          if now >= dl then return .inr (.error (ascii "WB_SOCK_CONNECT_TIMEOUT"))
+                          else
+                            let slice := max 1 (min 250 (dl - now))
+                            let pRes : Ret (List Nat) ←
+                              FreeSys.call (PolyOp.await (.poll [{ fd := fd, events := 4 }] (some slice) false)).toSys hIo
+                            match pRes with
+                            | .err .EINTR | .wouldBlock _ | .ok [] => return .inl ()
+                            | .err _ => return .inr (.error (ascii "WB_SOCK_CONNECT_POLL_ERR"))
+                            | .ok (m :: _) =>
+                              if m == 0 then return .inl ()
+                              else
+                                let se : Ret Nat ← FreeSys.call (PolyOp.observe (.sockError fd)).toSys hNet
+                                match se with
+                                | .ok 0 => return .inr (.ok ())
+                                | _     => return .inr (.error (ascii "WB_SOCK_CONNECT_ASYNC_ERR"))
+                      )
+                ).bind fun readyRes =>
+                  (PosixMachine.doneOr (A := Except Bytes Bytes) <|
+                    match readyRes with
+                    | .error e => .inl (.error e)
+                    | .ok () =>
+                      .inr <|
+                        (writeAllUntilWbMachine fd (packChunk payload) dl).bind fun wRes =>
+                          PosixMachine.doneOr (A := Except Bytes Bytes) <|
+                            match wRes with
+                            | .ok () =>
+                              .inr <|
+                                (readExactUntilWbMachine fd 4 dl).bind fun hdrRes =>
+                                  PosixMachine.doneOr (A := Except Bytes Bytes) <|
+                                    match hdrRes with
+                                    | .ok hdrBs =>
+                                      match readU32be hdrBs with
+                                      | some (len, _) =>
+                                        if len > maxFrame then
+                                          .inl (.error (ascii "WB_REPLY_FRAME_TOO_LARGE"))
+                                        else
+                                          .inr <|
+                                            (readExactUntilWbMachine fd len dl).map fun
+                                              | .ok body => .ok body
+                                              | _        => .error (ascii "WB_REPLY_READ_ERR")
+                                      | none => .inl (.error (ascii "WB_REPLY_BAD_HDR"))
+                                    | _ => .inl (.error (ascii "WB_REPLY_HDR_TIMEOUT"))
+                            | _ => .inl (.error (ascii "WB_SEND_FRAME_ERR"))
+                  ).bind fun finalRes =>
+                    PosixMachine.ofFree (A := Except Bytes Bytes) do
+                      let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo
+                      return finalRes
+
+private def sanitizeCkptWb (bs : Bytes) : Bytes :=
+  bs.map fun b => if b == 10 || b == 13 || b == 0 then 32 else b
+
+/-- Push an authenticated milestone or `ModSeal` checkpoint to the parent's `CheckpointServer`
+    without exposing `LOJITA_CHECKPOINT_REPORT_KEY` to user workbench code. -/
+def wbReportCheckpoint (ws : ScopedWorkspace) (message : String)
+    (modName : String := "") (snapHash : String := "") (timeoutMs : Nat := 15000) :=
+  let env := ws.hostEnv
+  let msgClean := sanitizeCkptWb (ascii message)
+  WorkbenchM.mk <|
+    PosixMachine.doneOr (A := Except Bytes Bytes) <|
+      if msgClean.isEmpty then
+        .inl (.error (ascii "WB_CHECKPOINT_EMPTY_MESSAGE"))
+      else if env.checkpointSock.isEmpty || env.checkpointKey.isEmpty then
+        .inl (.ok (ascii "NO_CHECKPOINT_CHANNEL"))
+      else
+        let taskPart := if env.taskKey.isEmpty then [] else ascii " task=" ++ sanitizeCkptWb env.taskKey
+        let modPart  := if modName.isEmpty then [] else ascii " mod=" ++ sanitizeCkptWb (ascii modName)
+        let snapPart := if snapHash.isEmpty then [] else ascii " snap=" ++ sanitizeCkptWb (ascii snapHash)
+        let entry :=
+          ascii "CKPT role=" ++ sanitizeCkptWb env.roleId ++
+          taskPart ++ modPart ++ snapPart ++
+          ascii " msg=" ++ msgClean
+        let reqPayload := packChunk env.checkpointKey ++ [0] ++ packChunk entry
+        .inr <|
+          (exchangeUnixFrameWbMachine env.checkpointSock reqPayload timeoutMs).map fun
+            | .error e => .error e
+            | .ok (1 :: rest) =>
+              match unpackChunk rest with
+              | some (okBs, _) => .ok okBs
+              | none           => .ok rest
+            | .ok (0 :: rest) =>
+              match unpackChunk rest with
+              | some (errBs, _) => .error (ascii "CHECKPOINT_DENIED: " ++ errBs)
+              | none            => .error (ascii "CHECKPOINT_DENIED")
+            | .ok _ => .error (ascii "CHECKPOINT_BAD_REPLY")
+
+/-- Exchange one framed `Ownership.Spec` `LoopServer` request/reply (`encodeVal`/`decodeVal`)
+    strictly over a parent-authorized `SharedCtx Θ` `AF_UNIX` endpoint (`LOJITA_SHARED_ENDPOINTS`). -/
+def wbCallSharedFrame (ws : ScopedWorkspace) (endpointName : String)
+    (reqPayload : Bytes) (timeoutMs : Nat := 15000) :=
+  let key := ascii endpointName
+  WorkbenchM.mk <|
+    PosixMachine.doneOr (A := Except Bytes Bytes) <|
+      match ws.hostEnv.sharedEndpoints.find? (fun p => p.1 == key) with
+      | none =>
+        .inl (.error (ascii "SHARED_ENDPOINT_NOT_GRANTED: " ++ key))
+      | some (_, sockPath) =>
+        .inr (exchangeUnixFrameWbMachine sockPath reqPayload timeoutMs)
+
+private def writeChunkAllWbMachine (fd : Fd) (chunk : ByteArray) :=
+  loopMach (0 : Nat) fun off =>
+    PosixMachine.doneOr (A := Nat ⊕ Except Errno Unit) <|
+      if off >= chunk.size then .inl (.inr (.ok ()))
+      else
+        let slice := if off == 0 then chunk else chunk.extract off chunk.size
+        let act : FreeSys CoreCaps (Ret Nat) :=
+          FreeSys.call (PolyOp.mutate (.stream fd slice none)).toSys hIo
+        .inr <|
+          (PosixMachine.ofFree act).map fun
+            | .ok n => if n == 0 then .inr (.error .EIO) else .inl (off + n)
+            | .err .EINTR => .inl off
+            | .err e => .inr (.error e)
+            | .wouldBlock _ => .inr (.error .EAGAIN)
+
+private def copyExecWbMachine (srcPath dstPath : Bytes) :=
+  let rFlags : OpenFlags := { access := .readOnly, cloexec := true }
+  let wFlags : OpenFlags := { access := .writeOnly, create := true, trunc := true, cloexec := true }
+  let openSrc : FreeSys CoreCaps (Ret Fd) :=
+    FreeSys.call (PolyOp.acquire (.openFile none srcPath rFlags 0)).toSys hFs
+  let openDst : FreeSys CoreCaps (Ret Fd) :=
+    FreeSys.call (PolyOp.acquire (.openFile none dstPath wFlags 0o755)).toSys hFs
+  (PosixMachine.ofFree openSrc).bind fun sRes =>
+    PosixMachine.doneOr (A := Except Bytes Unit) <|
+      match sRes with
+      | .ok sfd =>
+        .inr <|
+          (PosixMachine.ofFree openDst).bind fun dRes =>
+            eitherMach <|
+              match dRes with
+              | .ok dfd =>
+                .inr <|
+                  (loopMach () fun () =>
+                    let readAct : FreeSys CoreCaps (Ret ByteArray) :=
+                      FreeSys.call (PolyOp.observe (.stream sfd 65536 none)).toSys hIo
+                    (PosixMachine.ofFree readAct).bind fun rRes =>
+                      PosixMachine.doneOr (A := Unit ⊕ Except Bytes Unit) <|
+                        match rRes with
+                        | .err .EINTR => .inl (.inl ())
+                        | .ok chunk =>
+                          if chunk.size == 0 then .inl (.inr (.ok ()))
+                          else
+                            .inr <|
+                              (writeChunkAllWbMachine dfd chunk).map fun
+                                | .ok ()  => .inl ()
+                                | .error _ => .inr (.error (ascii "WB_CAS_WRITE_FAILED"))
+                        | _ => .inl (.inr (.error (ascii "WB_CAS_READ_FAILED")))
+                  ).bind fun cRes =>
+                    PosixMachine.ofFree (A := Except Bytes Unit) do
+                      let _ ← FreeSys.call (PolyOp.release (.fd sfd)).toSys hIo
+                      let _ ← FreeSys.call (PolyOp.release (.fd dfd)).toSys hIo
+                      let _ ← FreeSys.call (PolyOp.setAttr (.chmod (.atPath none dstPath) 0o755)).toSys hFs
+                      return cRes
+              | _ =>
+                .inl <| PosixMachine.ofFree (A := Except Bytes Unit) do
+                  let _ ← FreeSys.call (PolyOp.release (.fd sfd)).toSys hIo
+                  return .error (ascii "WB_CAS_STAGE_OPEN_FAILED")
+      | _ => .inl (.error (ascii "WB_CAS_BLOB_NOT_FOUND: " ++ srcPath))
+
+private def wbRunMountedToolMachine (env : ScopedHostEnv) (toolKey : Bytes)
+    (cliArgs : List Bytes) (timeoutMs : Nat) :=
+  let capMs := if timeoutMs == 0 then 15000 else min timeoutMs 60000
+  PosixMachine.doneOr (A := Except Bytes (Nat × Bytes × Bytes)) <|
+    match env.mountedTools.find? (fun p => p.1 == toolKey) with
+    | none =>
+      .inl (.error (ascii "MOUNTED_TOOL_NOT_GRANTED: " ++ toolKey))
+    | some (_, pinnedBin) =>
+      .inr <|
+        (PosixMachine.ofFree clockNsWbFree).bind fun stampNs =>
+          let stamp := natToBytes stampNs
+          let scratchDir := joinOsPath env.nodeDir (ascii ".node/scratch")
+          let isCas := hasPrefixBytes (ascii "cas:") pinnedBin
+          let execPath :=
+            if isCas then joinOsPath scratchDir (ascii ".wb_ext_" ++ stamp)
+            else if pinnedBin.head? == some slashByte then pinnedBin
+            else joinOsPath env.workspaceDir pinnedBin
+          (PosixMachine.doneOr (A := Except Bytes Unit) <|
+            if !isCas then .inl (.ok ())
+            else
+              let blobPath := joinOsPath (joinOsPath env.casDir (ascii "blob")) (pinnedBin.drop 4)
+              .inr (copyExecWbMachine blobPath execPath)
+          ).bind fun stageRes =>
+            PosixMachine.doneOr (A := Except Bytes (Nat × Bytes × Bytes)) <|
+              match stageRes with
+              | .error e => .inl (.error e)
+              | .ok () =>
+                let outPath := joinOsPath scratchDir (ascii ".wb_ext_out_" ++ stamp)
+                let errPath := joinOsPath scratchDir (ascii ".wb_ext_err_" ++ stamp)
+                .inr <|
+                  (PosixMachine.ofFree (A := Except Bytes Fd) do
+                    let rFlags : OpenFlags := { access := .readOnly, cloexec := true }
+                    let wFlags : OpenFlags := { access := .writeOnly, create := true, trunc := true, cloexec := true }
+                    let iRes : Ret Fd ← FreeSys.call (PolyOp.acquire (.openFile none (ascii "/dev/null") rFlags 0)).toSys hFs
+                    let oRes : Ret Fd ← FreeSys.call (PolyOp.acquire (.openFile none outPath wFlags 0o600)).toSys hFs
+                    let eRes : Ret Fd ← FreeSys.call (PolyOp.acquire (.openFile none errPath wFlags 0o600)).toSys hFs
+                    match iRes, oRes, eRes with
+                    | .ok ifd, .ok ofd, .ok efd =>
+                      let spec : SpawnSpec := {
+                        program         := execPath
+                        argv            := execPath :: cliArgs
+                        envOverride     := some [
+                          (ascii "LOJITA_NODE_DIR", env.nodeDir),
+                          (ascii "PATH", ascii "/usr/bin:/bin")
+                        ]
+                        cwd             := some scratchDir
+                        fdMap           := [(ifd, 0), (ofd, 1), (efd, 2)]
+                        newProcessGroup := true
+                      }
+                      let chRes : Ret Fd ← FreeSys.call (PolyOp.acquire (.spawnChild spec)).toSys hProc
+                      let _ ← FreeSys.call (PolyOp.release (.fd ifd)).toSys hIo
+                      let _ ← FreeSys.call (PolyOp.release (.fd ofd)).toSys hIo
+                      let _ ← FreeSys.call (PolyOp.release (.fd efd)).toSys hIo
+                      match chRes with
+                      | .ok cfd => return .ok cfd
+                      | _       => return .error (ascii "MOUNTED_TOOL_SPAWN_FAILED: " ++ toolKey)
+                    | ri, ro, re =>
+                      match ri with | .ok fd => let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo; pure () | _ => pure ()
+                      match ro with | .ok fd => let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo; pure () | _ => pure ()
+                      match re with | .ok fd => let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo; pure () | _ => pure ()
+                      return .error (ascii "MOUNTED_TOOL_IO_OPEN_FAILED")
+                  ).bind fun spRes =>
+                    eitherMach <|
+                      match spRes with
+                      | .error e =>
+                        .inl <| PosixMachine.ofFree (A := Except Bytes (Nat × Bytes × Bytes)) do
+                          if isCas then
+                            let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none execPath false))).toSys hFs
+                            pure ()
+                          let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none outPath false))).toSys hFs
+                          let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none errPath false))).toSys hFs
+                          return .error e
+                      | .ok cfd =>
+                        let pollOp : SysOp := (PolyOp.await (.poll [{ fd := cfd, events := 1 }] (some capMs) false)).toSys
+                        .inr <|
+                          (PosixMachine.unfold (none : Option Bool) fun
+                            | some d => .done d
+                            | none =>
+                              .ask pollOp hIo fun (pRes : Ret (List Nat)) =>
+                                match pRes with
+                                | .err .EINTR => none
+                                | .ok (m :: _) => some (m != 0)
+                                | _ => some false
+                          ).bind fun finished =>
+                            (PosixMachine.ofFree (A := Bool × Nat) do
+                              if !finished then
+                                let _ ← FreeSys.call (PolyOp.mutate (.signalChild cfd 9 true)).toSys hProc
+                                pure ()
+                              let rRes : Ret (Option ChildReap) ←
+                                FreeSys.call (PolyOp.observe (.childReap cfd false)).toSys hProc
+                              let _ ← FreeSys.call (PolyOp.release (.fd cfd)).toSys hIo
+                              let code :=
+                                match rRes with
+                                | .ok (some cr) =>
+                                  match cr.status with
+                                  | .exited c   => c
+                                  | .signaled s => 128 + s
+                                | _ => 1
+                              return (finished, code)
+                            ).bind fun (finished, code) =>
+                              (readRawPathWbMachine outPath).bind fun oRead =>
+                                (readRawPathWbMachine errPath).bind fun eRead =>
+                                  PosixMachine.ofFree (A := Except Bytes (Nat × Bytes × Bytes)) do
+                                    if isCas then
+                                      let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none execPath false))).toSys hFs
+                                      pure ()
+                                    let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none outPath false))).toSys hFs
+                                    let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink none errPath false))).toSys hFs
+                                    if !finished then
+                                      return .error (ascii "MOUNTED_TOOL_TIMEOUT: " ++ toolKey)
+                                    else
+                                      let outBs := (match oRead with | .ok b => b | _ => []).take 1048576
+                                      let errBs := (match eRead with | .ok b => b | _ => []).take 1048576
+                                      return .ok (code, outBs, errBs)
+
+/-- Invoke a parent-mounted external/runtime-bootstrapped CLI tool (`cas:<sha256>` or sealed closure binary)
+    inside `$LOJITA_NODE_DIR/.node/scratch/`, returning `Except Bytes (exitCode × stdout × stderr)`. -/
+def wbRunMountedTool (ws : ScopedWorkspace) (toolName : String)
+    (cliArgs : List String := []) (timeoutMs : Nat := 15000) :=
+  WorkbenchM.mk (wbRunMountedToolMachine ws.hostEnv (ascii toolName) (cliArgs.map ascii) timeoutMs)
 
 end LojitaSys.Scope.ScopedFs

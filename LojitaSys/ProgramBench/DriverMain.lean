@@ -37,7 +37,8 @@ structure RunOpts where
   maxTasks    : Nat   := 0
   maxNewTasks : Nat   := 0
   onlyIid     : Bytes := []
-  closureHash : Bytes := b "98d8954dfe0d3f56988ce74a04887f58fe1c030f4266233b0f5590866d524587"
+  closureHash : Bytes := b "df9ab2a433b4ca191e582c940dac7c092c6db681da8617ba152c6cad08d5333f"
+  backend     : Bytes := b "codex"
   model       : Bytes := b "gpt-6.3-astra"
   keepImage   : Bool  := false
   deriving Repr, DecidableEq, Inhabited
@@ -83,6 +84,8 @@ private def parseRunOptsAux (acc : RunOpts) : (xs : List Bytes) → RunOpts
           parseRunOptsAux { acc with onlyIid := v } tl2
         else if k == b "--closure" then
           parseRunOptsAux { acc with closureHash := v } tl2
+        else if k == b "--backend" then
+          parseRunOptsAux { acc with backend := v } tl2
         else if k == b "--model" then
           parseRunOptsAux { acc with model := v } tl2
         else
@@ -228,8 +231,8 @@ private def spawnSolveChildFree (ws : Bytes) (opts : RunOpts) (it : QueueItem) :
     b "--sock", joinPath ws (b ".lojita/kerneld.sock"),
     b "--cas", joinPath ws (b ".lojita/cas"),
     b "--closure", opts.closureHash,
-    b "--child-role", b "root_meta",
-    b "--backend", b "codex",
+    b "--child-role", b "root",
+    b "--backend", opts.backend,
     b "--mode", b "fresh",
     b "--model", opts.model,
     b "--dep", b "Ownership/Base.lean",
@@ -660,7 +663,7 @@ private def usageMsg : Bytes := b <| String.intercalate "\n" [
   "  pkg-eval <iid>                Run package -> eval without touching git/summary (parallel-safe)",
   "  publish  <iid> [--keep-image] Append results.jsonl, push full logs to github, reclaim image",
   "  finish   <iid> [--keep-image] Run pkg-eval -> publish sequentially",
-  "  run      [--min-tier N] [--max-tier N] [--slots N] [--eval-slots E] [--max-tasks K] [--max-new-tasks K] [--only IID] [--closure H] [--model M] [--keep-image]",
+  "  run      [--min-tier N] [--max-tier N] [--slots N] [--eval-slots E] [--max-tasks K] [--max-new-tasks K] [--only IID] [--closure H] [--backend B] [--model M] [--keep-image]",
   ""
 ]
 

@@ -2,67 +2,21 @@ import LojitaCtx.Ambient
 import Lojita.Kernel.ResidentImport
 import Lojita.Kernel.AxiomGuard
 import Lojita.Kernel.GroundEval
+import LojitaSys.Cache.Spec
+import LojitaSys.Resource.ElementSpec
+import LojitaSys.Lean4d.NixConfig
 import LojitaDaemonNext.ExtCount
 import LojitaDaemonNext.KernelLimitsNext
 import LojitaDaemonNext.KernelGuardNext
 import LojitaDaemonNext.SyntaxTriageNext
 import LojitaDaemonNext.ElabGuardNext
 import LojitaDaemonNext.CompileGuardNext
+import LojitaDaemonNext.NixCacheBridge
 
 namespace LojitaDaemonNext.DriverNext
 open Lean Elab Lojita.Kernel LojitaDaemonNext.Kernel
-
-private structure ModuleKey where
-  mod          : LeanMod
-  dependencies : Array String
-  deriving BEq, Hashable
-
-/-- Bounded true-LRU cache with O(1) hit/touch via monotonic logical ticks.
-    Keeps frequently reused foundational modules pinned while bounding resident memory. -/
-private structure LruCache (α β : Type) [BEq α] [Hashable α] where
-  capacity : Nat := 32
-  tick     : Nat := 0
-  entries  : Std.HashMap α (Nat × β) := {}
-
-private def LruCache.empty {α β : Type} [BEq α] [Hashable α] (cap : Nat := 32) :
-    LruCache α β :=
-  { capacity := max 1 cap, tick := 0, entries := {} }
-
-private def LruCache.get? {α β : Type} [BEq α] [Hashable α]
-    (c : LruCache α β) (k : α) : Option β × LruCache α β :=
-  match c.entries[k]? with
-  | none => (none, c)
-  | some (_, v) =>
-    let t := c.tick + 1
-    (some v, { c with tick := t, entries := c.entries.insert k (t, v) })
-
-private def LruCache.insert {α β : Type} [BEq α] [Hashable α]
-    (c : LruCache α β) (k : α) (v : β) : LruCache α β :=
-  let t := c.tick + 1
-  if c.entries.contains k || c.entries.size < c.capacity then
-    { c with tick := t, entries := c.entries.insert k (t, v) }
-  else
-    let victim? := c.entries.fold (init := (none : Option (α × Nat))) fun acc ek (et, _) =>
-      match acc with
-      | none => some (ek, et)
-      | some (_, bestT) => if et < bestT then some (ek, et) else acc
-    let entries' := match victim? with
-      | some (vk, _) => c.entries.erase vk
-      | none => c.entries
-    { c with tick := t, entries := entries'.insert k (t, v) }
-
-private def LruCache.evictOldestHalf {α β : Type} [BEq α] [Hashable α]
-    (c : LruCache α β) : LruCache α β :=
-  if c.entries.size <= 2 then
-    { c with entries := {} }
-  else
-    let pairs := c.entries.fold (init := (#[] : Array (Nat × α × β))) fun acc k (t, v) =>
-      acc.push (t, k, v)
-    let sorted := pairs.qsort fun a b => a.1 > b.1
-    let keepN := sorted.size / 2
-    let kept := (sorted.extract 0 keepN).foldl (init := ({} : Std.HashMap α (Nat × β))) fun m (t, k, v) =>
-      m.insert k (t, v)
-    { c with entries := kept }
+open LojitaSys.Cache.Spec LojitaSys.Resource.ElementSpec LojitaSys.Lean4d.NixConfig
+open LojitaDaemonNext.NixCacheBridge
 
 private structure CompiledModEntry where
   md      : ModuleData
@@ -74,40 +28,84 @@ private structure Resident where
   imports          : ImportState
   base             : Environment
   extCount         : Nat × Nat := (0, 0)
-  cacheCap         : Nat := 128
+  cacheCfg         : CacheConfig := {}
+  evictPolicy      : EvictPolicyKind := .deadDraftFirstLfuLru
+  evictStrat       : EvictStrategy Snapshot := evictDeadDraftFirstLfuLru
+  diskMaxBytes     : Nat := defaultLean4dConfig.poolCap.diskBytes
   worldRunnerReady : Bool := false
-  ambientEnvs      : LruCache (Array Name) Environment := {}
-  modules          : LruCache ModuleKey Snapshot := {}
-  parents          : LruCache (Array Name × Array String) Environment := {}
-  compiledMods     : LruCache String CompiledModEntry := {}
-  irMods           : LruCache String ModuleData := {}
+  /-- Primary Nix-style content-addressed DAG store (key = contentHash, explicit deps,
+      liveHeads, dead-draft reclamation, leaf-only closure-preserving GC via pluggable `EvictStrategy`). -/
+  modules          : CaStore Snapshot := CaStore.empty
+  /-- Satellite maps pruned in strict lockstep with `modules` evictions. -/
+  ambientEnvs      : Std.HashMap (Array Name) Environment := {}
+  parents          : Std.HashMap (Array Name × Array String) Environment := {}
+  compiledMods     : Std.HashMap String CompiledModEntry := {}
+  irMods           : Std.HashMap String ModuleData := {}
+  /-- CompactedRegions backing L2 disk `.olean` artifacts (deduped by `"e:"/"i:" ++ contentHash`). -/
+  diskRegions      : Std.HashMap String (ModuleData × CompactedRegion) := {}
+  stats            : CacheStats := {}
   preludeAudit     : PreludeAudit := default
 
 private initialize session : IO.Ref (Option Resident) ← IO.mkRef none
 private initialize driverLock : Std.Mutex Unit ← Std.Mutex.new ()
 private initialize nextSnapshotId : IO.Ref Nat ← IO.mkRef 1
+private initialize customEvictStrategyRef : IO.Ref (Option (String × EvictStrategy Snapshot)) ← IO.mkRef none
+
+/-- Register a NixOS-generation-linked custom `EvictStrategy Snapshot` at daemon boot. -/
+def registerCustomEvictStrategy (name : String) (strat : EvictStrategy Snapshot) : IO Unit :=
+  customEvictStrategyRef.set (some (name, strat))
+
+def registeredCustomEvictNameIO : IO (Option String) := do
+  return (← customEvictStrategyRef.get).map Prod.fst
 
 private def isAmbientName (n : Name) : Bool :=
   LojitaCtx.Ambient.isContextRoot n.getRoot.toString
 
-private def readCacheCap : IO Nat := do
-  match ← IO.getEnv "LOJITA_CACHE_CAP" with
-  | some s => return max 1 (s.trimAscii.toString.toNat?.getD 128)
-  | none   => return 128
-
-private def preloadMathlibEnabled : IO Bool := do
-  match ← IO.getEnv "LOJITA_PRELOAD_MATHLIB" with
-  | some s => return s.trimAscii.toString == "1"
-  | none   => return false
+private def pruneSatellites (r : Resident) (evicted : List ContentKey) : Resident :=
+  if evicted.isEmpty then r
+  else
+    let evSet : Std.HashSet String := evicted.foldl (fun s k => s.insert k) {}
+    let irMods' := evicted.foldl (fun m k => m.erase k) r.irMods
+    let compiledMods' := evicted.foldl (fun m k => m.erase k) r.compiledMods
+    let parents' := r.parents.fold (init := ({} : Std.HashMap (Array Name × Array String) Environment)) fun acc k v =>
+      if k.2.any (fun h => evSet.contains h) then acc else acc.insert k v
+    { r with
+      irMods       := irMods'
+      compiledMods := compiledMods'
+      parents      := parents'
+      stats        := { r.stats with leavesEvicted := r.stats.leavesEvicted + evicted.length }
+    }
 
 private def slimBaseImports : Array Import :=
   LojitaCtx.Ambient.preloadModules.toArray.map fun m => { module := m.toName }
 
-private def bootPreloadImportsIO : IO (Array Import) := do
-  if ← preloadMathlibEnabled then
-    return slimBaseImports.push { module := `Mathlib }
-  else
-    return slimBaseImports
+private def dedupSortedNames (xs : Array Name) : Array Name := Id.run do
+  let sorted := xs.qsort Name.quickLt
+  let mut out : Array Name := #[]
+  for n in sorted do
+    if out.back? != some n then
+      out := out.push n
+  return out
+
+private def extraBootAmbientsIO : IO (Array Name) := do
+  match ← IO.getEnv "LOJITA_PRELOAD_AMBIENTS" with
+  | some s =>
+    let t := s.trimAscii.toString
+    if t.isEmpty || t == "none" || t == "0" then
+      return #[]
+    let mut acc : Array Name := #[]
+    for tok in t.splitOn "," do
+      let m := tok.trimAscii.toString
+      if !m.isEmpty && m != "none" then
+        acc := acc.push m.toName
+    return dedupSortedNames acc
+  | none =>
+    match ← IO.getEnv "LOJITA_PRELOAD_MATHLIB" with
+    | some s => return if s.trimAscii.toString == "1" then #[`Mathlib] else #[]
+    | none   => return #[]
+
+private def snapshotWeight (snap : Snapshot) : Nat :=
+  max 1 (snap.constants.size + snap.images.size * 16 + snap.extraAmbient.size * 256)
 
 private def moduleRelPath (n : Name) (ext : String) : System.FilePath :=
   let comps := n.components.map fun
@@ -199,52 +197,72 @@ private def packageSearchPaths (lib : System.FilePath) : IO (List System.FilePat
   return out
 
 private def start (lib : System.FilePath) : IO Resident := do
-  initKernelLimits 64 8192
-  let cap ← readCacheCap
-  let bootImps ← bootPreloadImportsIO
+  initKernelLimits 64 3072
+  let elabOpts ← readElabOptions
+  let cacheCfg ← loadCacheConfigIO
+  let evictPolicy ← loadEvictPolicyIO
+  let customEvict? ← customEvictStrategyRef.get
+  let evictStrat ← match resolveEvictStrategy customEvict? evictPolicy with
+    | .ok st   => pure st
+    | .error e => throw (IO.userError s!"[lojita-lean4d] FATAL: {e}")
+  let diskMaxBytes ← loadDiskL2MaxBytesIO
+  let extraPreloads ← extraBootAmbientsIO
+  let bootImps := slimBaseImports ++ extraPreloads.map ({ module := · })
   let lib ← IO.FS.realPath lib
   let pkgPaths ← packageSearchPaths lib
-  let (state, base) ← withImportLock <| withImporting do
+  let (state, base, initAmbEnvs) ← withImportLock <| withImporting do
     searchPathRef.set (lib :: pkgPaths ++ (← getBuiltinSearchPath toolchainRoot))
     unsafe enableInitializersExecution
-    -- Preload & finalize full Mathlib (if enabled) ONCE into `state` so all `.olean`s are mmap'd
-    -- and all global `EnvExtension`s are registered upfront; then slice `state` down to ONLY
-    -- `slimBaseImports` when building `base` so `finalizeImport` never drags unused Mathlib modules!
     let (_, state) ← (importModulesCore bootImps).run
-    if bootImps.size > slimBaseImports.size then
-      let _ ← finalizeImport state bootImps safeElabOptions (trustLevel := 0)
+    let mut ambMap : Std.HashMap (Array Name) Environment := {}
+    if !extraPreloads.isEmpty then
+      let fullEnv ← finalizeImport state bootImps elabOpts (trustLevel := 0)
         (leakEnv := false) (loadExts := true)
+      ambMap := ambMap.insert extraPreloads fullEnv
+      -- Pre-warm each individual preloaded root (e.g. #[`Mathlib], #[`Lean]) for <1 ms hits
+      if extraPreloads.size > 1 then
+        for m in extraPreloads do
+          let imps1 := slimBaseImports.push { module := m }
+          let sliced1 := sliceImportState state imps1
+          let env1 ← finalizeImport sliced1 imps1 elabOpts (trustLevel := 0)
+            (leakEnv := false) (loadExts := true)
+          ambMap := ambMap.insert #[m] env1
     let slimState := sliceImportState state slimBaseImports
-    let env ← finalizeImport slimState slimBaseImports safeElabOptions (trustLevel := 0)
+    let env ← finalizeImport slimState slimBaseImports elabOpts (trustLevel := 0)
       (leakEnv := false) (loadExts := true)
-    return (state, env)
+    return (state, env, ambMap)
   let extCount ← getEnvExtensionCount
   let r : Resident := {
-    lib, imports := state, base, extCount, cacheCap := cap
-    ambientEnvs  := LruCache.empty (min 32 cap)
-    modules      := LruCache.empty cap
-    parents      := LruCache.empty (min 128 cap)
-    compiledMods := LruCache.empty (cap * 2)
-    irMods       := LruCache.empty (cap * 2)
+    lib, imports := state, base, extCount, cacheCfg, evictPolicy, evictStrat, diskMaxBytes
+    modules      := CaStore.empty
+    ambientEnvs  := initAmbEnvs
+    parents      := {}
+    compiledMods := {}
+    irMods       := {}
+    diskRegions  := {}
+    stats        := {}
   }
   session.set (some r)
   return r
 
-/-- RSS-driven cache eviction: if resident RSS exceeds `LOJITA_CACHE_HIGH_WATER_MB`,
-    evict the coldest half of all LRU caches so byte footprint stays bounded regardless of entry size. -/
+/-- Nix-style DAG-aware RSS cache GC: if resident RSS exceeds `cacheCfg.highWaterMiB`,
+    peels ONLY certified `EvictCandidate`s via pluggable `evictPolicy` (`applyEvictStrategy`)
+    down to `evictTargetPct`, never evicting an upstream dependency of any live cached module
+    and NEVER touching L2 disk artifacts, pruning satellites in lockstep. -/
 private def evictCacheIfOverWater : IO Unit := do
-  let highWaterKB := (← readCacheHighWaterMB 4096) * 1024
-  let rssKB ← readProcessRssKB
-  if rssKB > highWaterKB then
-    if let some r ← session.get then
-      session.set (some {
-        r with
-        ambientEnvs  := r.ambientEnvs.evictOldestHalf
-        modules      := r.modules.evictOldestHalf
-        parents      := r.parents.evictOldestHalf
-        compiledMods := r.compiledMods.evictOldestHalf
-        irMods       := r.irMods.evictOldestHalf
-      })
+  if let some r ← session.get then
+    let highWaterKB := r.cacheCfg.highWaterMiB * 1024
+    let rssKB ← readProcessRssKB
+    if rssKB > highWaterKB then
+      let target := max 1 ((r.modules.size * r.cacheCfg.evictTargetPct) / 100)
+      let (mods', evicted) := gcToTargetWithStrategy r.evictStrat r.modules target
+      let r' := pruneSatellites { r with modules := mods' } evicted
+      let r'' :=
+        if evicted.isEmpty && r'.parents.size > 32 then
+          { r' with parents := {} }
+        else
+          r'
+      session.set (some r'')
 
 private def resident : IO Resident := do
   if let some r ← session.get then return r
@@ -255,12 +273,23 @@ private def ioChecked {α : Type} (x : Except String α) : IO α :=
   | .ok a    => pure a
   | .error e => throw (IO.userError e)
 
+private def ioPurityChecked {α : Type} (modName : String) (x : Except String α) : IO α :=
+  match x with
+  | .ok a    => pure a
+  | .error e =>
+    throw (IO.userError (toString ({
+      kind   := .purityRejected
+      stage  := "axiom_audit"
+      decl   := modName
+      detail := e : KernelFault
+    })))
+
 private def coreCtx (env : Environment) (opts : Options := safeElabOptions) : Core.Context := {
   fileName      := env.mainModule.toString
   fileMap       := default
   options       := opts
   maxHeartbeats := Core.getMaxHeartbeats opts
-  maxRecDepth   := 2048
+  maxRecDepth   := maxRecDepth.get opts
 }
 
 private def importedImages (deps : Array Snapshot) : Array (Name × ModuleData) :=
@@ -287,21 +316,22 @@ private def syncResidentExtensions : IO Resident := do
   let cur ← getEnvExtensionCount
   if cur == r.extCount then
     return r
+  let elabOpts ← readElabOptions
   let newBase ← withImportLock <| withImporting do
     unsafe enableInitializersExecution
     let slimState := sliceImportState r.imports slimBaseImports
-    finalizeImport slimState slimBaseImports safeElabOptions (trustLevel := 0)
+    finalizeImport slimState slimBaseImports elabOpts (trustLevel := 0)
       (leakEnv := false) (loadExts := true)
   let cur2 ← getEnvExtensionCount
   let r' : Resident := {
     r with
     base         := newBase
     extCount     := cur2
-    ambientEnvs  := LruCache.empty (min 32 r.cacheCap)
-    parents      := LruCache.empty (min 128 r.cacheCap)
-    modules      := LruCache.empty r.cacheCap
-    compiledMods := LruCache.empty (r.cacheCap * 2)
-    irMods       := LruCache.empty (r.cacheCap * 2)
+    ambientEnvs  := {}
+    parents      := {}
+    modules      := CaStore.empty
+    compiledMods := {}
+    irMods       := {}
   }
   session.set (some r')
   return r'
@@ -326,19 +356,21 @@ private def ensureAmbientLoaded (mods : Array Name) : IO Resident := do
 private def ambientBaseEnv (extraAmbient : Array Name) : IO Environment := do
   let r ← syncResidentExtensions
   if extraAmbient.isEmpty then return r.base
-  let (hit?, amb') := r.ambientEnvs.get? extraAmbient
-  if let some env := hit? then
-    session.set (some { r with ambientEnvs := amb' })
+  if let some env := r.ambientEnvs[extraAmbient]? then
     return env
   let r ← ensureAmbientLoaded extraAmbient
+  let elabOpts ← readElabOptions
   let imports := slimBaseImports ++ extraAmbient.map ({ module := · })
   let env ← withImportLock <| withImporting do
     unsafe enableInitializersExecution
     let sliced := sliceImportState r.imports imports
-    finalizeImport sliced imports safeElabOptions (trustLevel := 0)
+    finalizeImport sliced imports elabOpts (trustLevel := 0)
       (leakEnv := false) (loadExts := true)
   let rSynced ← syncResidentExtensions
-  session.set <| some { rSynced with ambientEnvs := rSynced.ambientEnvs.insert extraAmbient env }
+  let amb' :=
+    if rSynced.ambientEnvs.size >= 32 then ({} : Std.HashMap (Array Name) Environment).insert extraAmbient env
+    else rSynced.ambientEnvs.insert extraAmbient env
+  session.set <| some { rSynced with ambientEnvs := amb' }
   return env
 
 private def installGrammarResolver : IO Unit :=
@@ -358,7 +390,7 @@ private def installGrammarResolver : IO Unit :=
 
 def preload (lib : System.FilePath := ".lake/build/lib/lean") : IO Unit :=
   driverLock.atomically do
-    initKernelLimits 64 8192
+    initKernelLimits 64 3072
     if let some r ← session.get then
       unless (← IO.FS.realPath lib) == r.lib do
         throw (IO.userError "resident library path changed")
@@ -374,18 +406,23 @@ private def parentEnv (extraAmbient : Array Name) (deps : Array Snapshot) : IO E
   let r ← syncResidentExtensions
   let depHashes := deps.map (·.contentHash)
   let key := (extraAmbient, depHashes)
-  let (hit?, parents') := r.parents.get? key
-  if let some env := hit? then
-    session.set (some { r with parents := parents' })
+  if let some env := r.parents[key]? then
     return env
   let r ← ensureAmbientLoaded extraAmbient
+  let elabOpts ← readElabOptions
   let baseRoots := slimBaseImports ++ extraAmbient.map ({ module := · })
   let imports := baseRoots ++ deps.map (fun d => { module := d.mod.modName.toLeanName })
   let env ← withImportLock <| withImporting do
     unsafe enableInitializersExecution
     let sliced := sliceImportState r.imports baseRoots
-    importResidentImages sliced (importedImages deps) imports safeElabOptions
-  session.set <| some { r with parents := r.parents.insert key env }
+    importResidentImages sliced (importedImages deps) imports elabOpts
+  let rLatest ← resident
+  let parents' :=
+    if rLatest.parents.size >= max 64 rLatest.cacheCfg.maxEntries then
+      ({} : Std.HashMap (Array Name × Array String) Environment).insert key env
+    else
+      rLatest.parents.insert key env
+  session.set <| some { rLatest with parents := parents' }
   return env
 
 private def contextClosure (base : Environment) (imports : List ImportSpec)
@@ -423,17 +460,85 @@ private def explicitAxioms (m : LeanMod) (cmds : Array Syntax) : NameSet := Id.r
         names := names.insert (m.modName.toLeanName ++ member[1][1][0].getId)
   return names
 
+private def tryLoadSnapshotFromDiskL2 (r : Resident) (m : LeanMod) (deps : Array Snapshot)
+    (contentHash : String) (depHashes : Array String) : IO (Option Snapshot) := do
+  if !r.cacheCfg.enableDiskL2 || r.cacheCfg.diskStoreDir.isEmpty then
+    return none
+  let diskDir := System.FilePath.mk r.cacheCfg.diskStoreDir
+  let slotName := m.modName.dotName
+  let regionKey := "e:" ++ contentHash
+  let canMap := r.diskRegions.contains regionKey || r.diskRegions.size < r.cacheCfg.maxMappedRegions
+  if !canMap then
+    return none
+  let loaded? ← match r.diskRegions[regionKey]? with
+    | some (mdCached, _) =>
+      -- Metadata still verified from disk to guarantee toolchain/deps match
+      let metaPath := diskDir / "meta" / s!"{contentHash}.meta"
+      if !(← metaPath.pathExists) then pure none
+      else
+        let txt ← IO.FS.readFile metaPath
+        match parseDiskMeta txt with
+        | some dm =>
+          if dm.key == contentHash && dm.toolchain == toolchainRoot.toString &&
+             dm.slotName == slotName && dm.deps == depHashes.toList then
+            pure (some (dm, mdCached, none))
+          else pure none
+        | none => pure none
+    | none =>
+      match ← loadElabFromDisk diskDir toolchainRoot.toString contentHash slotName depHashes.toList with
+      | some (dm, md, reg) => pure (some (dm, md, some reg))
+      | none => pure none
+  let some (dm, md, newReg?) := loaded? | return none
+  let extraAmbient := decodeNameArray dm.extraAmbient
+  let _ ← ensureAmbientLoaded extraAmbient
+  let r2 ← resident
+  let modLeanName := m.modName.toLeanName
+  let images := (importedImages deps).push (modLeanName, md)
+  -- Zero-cost lazy placeholder env: intermediate deps only supply `images` to downstream `parentEnv`;
+  -- full `Environment` is materialized on-demand via `ensureSnapshotEnv` only when needed (`evalFast`/`entryOwner`).
+  let env := r2.base.setMainModule modLeanName
+  let id ← nextSnapshotId.modifyGet fun i => (i, i + 1)
+  let snap : Snapshot := {
+    id, contentHash, mod := m, env
+    axioms         := decodeNameSet dm.axioms
+    declaredAxioms := decodeNameSet dm.declaredAxioms
+    constants      := decodeNameArray dm.constants
+    contextModules := decodeNameSet dm.contextModules
+    extraAmbient
+    images
+    fromDiskL2     := true
+  }
+  let r3 ← resident
+  let diskRegions' := match newReg? with
+    | some reg => r3.diskRegions.insert regionKey (md, reg)
+    | none     => r3.diskRegions
+  let caEntry : CaEntry Snapshot := {
+    key := contentHash, slotName, deps := depHashes.toList, sizeWeight := snapshotWeight snap, val := snap
+  }
+  let (mods', evicted) := putWithStrategy r3.evictStrat r3.modules caEntry
+    r3.cacheCfg.maxEntries r3.cacheCfg.maxDeadDraftsPerSlot
+  let r4 := pruneSatellites { r3 with modules := mods', diskRegions := diskRegions' } evicted
+  session.set (some { r4 with stats := { r4.stats with l2DiskHits := r4.stats.l2DiskHits + 1 } })
+  return some snap
+
 private def elaborate (m : LeanMod) (deps : Array Snapshot) : IO Snapshot := do
   let r ← syncResidentExtensions
+  let src := renderLeanMod m
   let depHashes := deps.map (·.contentHash)
-  let key : ModuleKey := { mod := m, dependencies := depHashes }
-  let (hit?, mods') := r.modules.get? key
-  if let some snap := hit? then
-    session.set (some { r with modules := mods' })
-    return snap
+  let depHashStr := String.intercalate "," depHashes.toList
+  let contentHash := sha256HexStr s!"LOJITA_MOD_V2|{toolchainRoot}|{src}|{depHashStr}"
+  -- L1: Nix content-addressed RAM DAG cache (touches transitive deps AFTER leaf!)
+  let (hit?, mods') := r.modules.getAndTouch contentHash
+  if let some entry := hit? then
+    session.set (some { r with modules := mods', stats := { r.stats with l1Hits := r.stats.l1Hits + 1 } })
+    return entry.val
+  -- L2: Shared cross-worker Nix content-addressed disk store (survives OOM restarts & worker hops)
+  if let some diskSnap ← tryLoadSnapshotFromDiskL2 r m deps contentHash depHashes then
+    return diskSnap
+  -- L1 & L2 Miss: Elaborate, typecheck, audit axioms, persist to L2, commit to L1 DAG store
+  let r ← syncResidentExtensions
   let extraAmbient := extraAmbientOf r.base m.imports deps
   let ambBase ← ambientBaseEnv extraAmbient
-  let src := renderLeanMod m
   let (parsed, cmds) ← ioChecked ((readEnvelopeWithEnv ambBase src).mapError toString)
   unless parsed.modName == m.modName && parsed.imports.map (·.imod) == m.imports.map (·.imod) do
     throw (IO.userError "namespaceEnvelope: inconsistent module metadata")
@@ -443,34 +548,60 @@ private def elaborate (m : LeanMod) (deps : Array Snapshot) : IO Snapshot := do
   let staged := deps.any (fun d => d.axioms.any (!trustedBaseAxioms.contains ·)) || !explicit.isEmpty
   let elabRes ← elabCommandsGuarded (base.setMainModule parsed.modName.toLeanName) src cmds staged
   let env := elabRes.env
+  let modStr := parsed.modName.dotName
+  recordStageProgress "axiom_audit" modStr 0
   let constants := env.checked.get.constants.foldStage2 (fun a n _ => a.push n) #[]
   let r ← resident
-  let (axs, preludeAudit) ← ioChecked (auditRoots env constants (some ambBase) r.preludeAudit)
+  let (axs, preludeAudit) ← ioPurityChecked modStr (auditRoots env constants (some ambBase) r.preludeAudit)
   if staged then
     for n in constants do
       if isNoncomputable env n && (env.find? n).any (· matches .defnInfo _) then
-        let (footprint, _) ← ioChecked (auditRoots env #[n] none preludeAudit)
+        let (footprint, _) ← ioPurityChecked modStr (auditRoots env #[n] none preludeAudit)
         let pending ← (do
           for ax in footprint do
             unless trustedBaseAxioms.contains ax || (← Meta.isProp (← getConstInfo ax).type) do
               return true
           return false : MetaM Bool).run' |>.toIO' (coreCtx env) { env }
         unless pending do
-          throw (IO.userError s!"NONCOMPUTABLE_VIOLATION: {n}")
+          throw (IO.userError (toString ({
+            kind   := .purityRejected
+            stage  := "axiom_audit"
+            decl   := n.toString
+            detail := s!"NONCOMPUTABLE_VIOLATION: {n}" : KernelFault
+          })))
   let declared := constants.foldl (init := ({} : NameSet)) fun acc n =>
     if explicit.contains (privateToUserName n) && (env.find? n).any (· matches .axiomInfo _)
       then acc.insert n else acc
-  ioChecked (verifyContextImports env base constants ctxMods)
+  ioPurityChecked modStr (verifyContextImports env base constants ctxMods)
   let r ← resident
-  let images := (importedImages deps).push (env.mainModule, ← mkModuleData env)
+  let modData ← mkModuleData env
+  let images := (importedImages deps).push (env.mainModule, modData)
   let id ← nextSnapshotId.modifyGet fun i => (i, i + 1)
-  let depHashStr := String.intercalate "," depHashes.toList
-  let contentHash := sha256HexStr s!"LOJITA_MOD_V2|{toolchainRoot}|{src}|{depHashStr}"
   let snap : Snapshot := {
     id, contentHash, mod := parsed, env, axioms := axs, declaredAxioms := declared
-    constants, contextModules := ctxMods, extraAmbient, images, largeFuelDefs := elabRes.largeFuelDefs
+    constants, contextModules := ctxMods, extraAmbient, images, fromDiskL2 := false
   }
-  session.set (some { r with preludeAudit, modules := r.modules.insert key snap })
+  -- Persist verified pure artifact into shared L2 Nix disk store (never cache staged axiom stubs)
+  if !staged && r.cacheCfg.enableDiskL2 && !r.cacheCfg.diskStoreDir.isEmpty then
+    let dm : DiskMeta := {
+      key            := contentHash
+      slotName       := modStr
+      deps           := depHashes.toList
+      toolchain      := toolchainRoot.toString
+      axioms         := encodeNameSet axs
+      declaredAxioms := encodeNameSet declared
+      constants      := encodeNameArray constants
+      contextModules := encodeNameSet ctxMods
+      extraAmbient   := encodeNameArray extraAmbient
+    }
+    saveElabToDisk (System.FilePath.mk r.cacheCfg.diskStoreDir) dm modData r.diskMaxBytes
+  let caEntry : CaEntry Snapshot := {
+    key := contentHash, slotName := modStr, deps := depHashes.toList, sizeWeight := snapshotWeight snap, val := snap
+  }
+  let (mods', evicted) := putWithStrategy r.evictStrat r.modules caEntry
+    r.cacheCfg.maxEntries r.cacheCfg.maxDeadDraftsPerSlot
+  let r' := pruneSatellites { r with preludeAudit, modules := mods' } evicted
+  session.set (some { r' with stats := { r'.stats with misses := r'.stats.misses + 1 } })
   return snap
 
 private abbrev Bundle := NameMap Snapshot
@@ -516,7 +647,7 @@ private def checkBundleOrdered (mods : List LeanMod) (staged : List QName) :
     (fun acc q => acc ++ ((snaps.find? q.toLeanName).map (·.declaredAxioms)).getD {})
     ({} : NameSet)
   for (_, s) in snaps do
-    ioChecked (auditAxioms s.axioms allowed)
+    ioPurityChecked s.mod.modName.dotName (auditAxioms s.axioms allowed)
   return (snaps, topo)
 
 private def checkBundle (mods : List LeanMod) (staged : List QName) : IO Bundle :=
@@ -528,25 +659,49 @@ private def checked (deps children : List LeanMod) (m : LeanMod) (spec : Bool) :
   unless spec do
     for d in deps do
       if let some snap := snaps.find? d.modName.toLeanName then
-        ioChecked (auditAxioms snap.axioms {})
+        ioPurityChecked d.modName.dotName (auditAxioms snap.axioms {})
   let some s := snaps.find? m.modName.toLeanName
     | throw (IO.userError "missing main module")
   return s
 
 def checkClosedModule (deps : List LeanMod) (main : LeanMod) : IO Snapshot :=
   driverLock.atomically do
-    evictCacheIfOverWater
-    let snap ← checked deps [] main false
-    evictCacheIfOverWater
-    return snap
+    try
+      evictCacheIfOverWater
+      let snap ← checked deps [] main false
+      evictCacheIfOverWater
+      return snap
+    finally
+      clearStageProgress
 
 abbrev checkModule := checkClosedModule
 
+private def tryLoadIrFromDiskL2 (rCur : Resident) (key : ContentKey) :
+    IO (Option (ModuleData × Resident)) := do
+  if !rCur.cacheCfg.enableDiskL2 || rCur.cacheCfg.diskStoreDir.isEmpty then
+    return none
+  let regionKey := "i:" ++ key
+  if let some (mdCached, _) := rCur.diskRegions[regionKey]? then
+    return some (mdCached, rCur)
+  if rCur.diskRegions.size >= rCur.cacheCfg.maxMappedRegions then
+    return none
+  let diskDir := System.FilePath.mk rCur.cacheCfg.diskStoreDir
+  match ← loadIrFromDisk diskDir key with
+  | none => return none
+  | some (md, reg) =>
+    let rNext := {
+      rCur with
+      diskRegions := rCur.diskRegions.insert regionKey (md, reg)
+      irMods      := rCur.irMods.insert key md
+    }
+    return some (md, rNext)
+
 /-- Materialize a complete IR-compiled `Environment` for `main` and all its transitive user
-    dependencies (`topoSnaps`), caching compiled `ModuleData` in `r.irMods` so repeated evaluations
-    are fast and upstream user functions always have valid IR (zero LCNF missing-IR panics). -/
+    dependencies (`topoSnaps`), reusing L1 RAM `irMods`/`compiledMods` and L2 Nix disk IR store
+    so repeated evaluations & cross-worker calls never re-run LCNF unnecessarily. -/
 private def materializeIrEnvForEval (topoSnaps : Array Snapshot) (mainName : Name) :
     IO Environment := do
+  let cgOpts ← readCodeGenOptions
   let mut rCur ← resident
   let mut irImages : NameMap (Array (Name × ModuleData)) := {}
   let mut mainCompiledEnv? : Option Environment := none
@@ -557,36 +712,30 @@ private def materializeIrEnvForEval (topoSnaps : Array Snapshot) (mainName : Nam
       if isAmbientName imp.imod.toLeanName then none
       else some imp.imod.toLeanName
     let upImgs := dedupImages (userDeps.toArray.flatMap fun dn => (irImages.find? dn).getD #[])
-    let (irHit?, ir') := rCur.irMods.get? snap.contentHash
-    rCur := { rCur with irMods := ir' }
-    let (cmHit?, cm') := rCur.compiledMods.get? snap.contentHash
-    rCur := { rCur with compiledMods := cm' }
-    let cachedMd? : Option ModuleData := irHit? <|> cmHit?.map (·.md)
-    if !isMain then
-      match cachedMd? with
-      | some md =>
-        let allImgs := dedupImages (upImgs.push (modName, md))
-        irImages := irImages.insert modName allImgs
+    let l1Md? : Option ModuleData :=
+      rCur.irMods[snap.contentHash]? <|> (rCur.compiledMods[snap.contentHash]?.map (·.md))
+    let cachedMd? ← match l1Md? with
+      | some md => pure (some md)
       | none =>
-        let envForIr ← if userDeps.isEmpty then
-            materializeIrOnly snap.env
-          else do
-            let baseRoots := slimBaseImports ++ snap.extraAmbient.map ({ module := · })
-            let imports := baseRoots ++ userDeps.toArray.map ({ module := · })
-            let base ← withImportLock <| withImporting do
-              unsafe enableInitializersExecution
-              let sliced := sliceImportState rCur.imports baseRoots
-              importResidentImages sliced upImgs imports codeGenOptions
-            let src := renderLeanMod snap.mod
-            let (_, cmds) ← ioChecked ((readEnvelopeWithEnv base src).mapError toString)
-            let elabRes ← elabCommandsGuarded (base.setMainModule modName) src cmds false codeGenOptions
-            pure elabRes.env
-        let md ← mkModuleData envForIr
-        rCur := { rCur with irMods := rCur.irMods.insert snap.contentHash md }
-        let allImgs := dedupImages (upImgs.push (modName, md))
-        irImages := irImages.insert modName allImgs
-    else
-      let envForIr ← if userDeps.isEmpty then
+        match ← tryLoadIrFromDiskL2 rCur snap.contentHash with
+        | some (md, rNext) =>
+          rCur := rNext
+          pure (some md)
+        | none => pure none
+    match cachedMd? with
+    | some md =>
+      let allImgs := dedupImages (upImgs.push (modName, md))
+      irImages := irImages.insert modName allImgs
+      if isMain then
+        let baseRoots := slimBaseImports ++ snap.extraAmbient.map ({ module := · })
+        let imports := baseRoots ++ #[{ module := modName }]
+        let env0 ← withImportLock <| withImporting do
+          unsafe enableInitializersExecution
+          let sliced := sliceImportState rCur.imports baseRoots
+          importResidentImages sliced allImgs imports cgOpts
+        mainCompiledEnv? := some (env0.setMainModule modName)
+    | none =>
+      let envForIr ← if userDeps.isEmpty && !snap.fromDiskL2 then
           materializeIrOnly snap.env
         else do
           let baseRoots := slimBaseImports ++ snap.extraAmbient.map ({ module := · })
@@ -594,52 +743,77 @@ private def materializeIrEnvForEval (topoSnaps : Array Snapshot) (mainName : Nam
           let base ← withImportLock <| withImporting do
             unsafe enableInitializersExecution
             let sliced := sliceImportState rCur.imports baseRoots
-            importResidentImages sliced upImgs imports codeGenOptions
+            importResidentImages sliced upImgs imports cgOpts
           let src := renderLeanMod snap.mod
           let (_, cmds) ← ioChecked ((readEnvelopeWithEnv base src).mapError toString)
-          let elabRes ← elabCommandsGuarded (base.setMainModule modName) src cmds false codeGenOptions
+          let elabRes ← elabCommandsGuarded (base.setMainModule modName) src cmds false (some cgOpts)
           pure elabRes.env
       let md ← mkModuleData envForIr
+      if rCur.cacheCfg.enableDiskL2 && !rCur.cacheCfg.diskStoreDir.isEmpty then
+        saveIrToDisk (System.FilePath.mk rCur.cacheCfg.diskStoreDir) snap.contentHash md rCur.diskMaxBytes
       rCur := { rCur with irMods := rCur.irMods.insert snap.contentHash md }
-      mainCompiledEnv? := some envForIr
+      let allImgs := dedupImages (upImgs.push (modName, md))
+      irImages := irImages.insert modName allImgs
+      if isMain then
+        mainCompiledEnv? := some envForIr
   session.set (some rCur)
   let some compiledEnv := mainCompiledEnv?
     | throw (IO.userError s!"EVAL_FAST_INTERNAL: missing compiled environment for {mainName}")
   return compiledEnv
 
+private def ensureSnapshotEnv (snap : Snapshot) : IO Environment := do
+  if !snap.fromDiskL2 then
+    return snap.env
+  let r ← ensureAmbientLoaded snap.extraAmbient
+  let elabOpts ← readElabOptions
+  let modLeanName := snap.mod.modName.toLeanName
+  let baseRoots := slimBaseImports ++ snap.extraAmbient.map ({ module := · })
+  let imports := baseRoots ++ #[{ module := modLeanName }]
+  let env0 ← withImportLock <| withImporting do
+    unsafe enableInitializersExecution
+    let sliced := sliceImportState r.imports baseRoots
+    importResidentImages sliced snap.images imports elabOpts
+  return env0.setMainModule modLeanName
+
 def evalFastDecl (deps : List LeanMod) (main : LeanMod) (decl : QName) :
     IO (String × String) := driverLock.atomically do
-  evictCacheIfOverWater
-  let mods := deps ++ [main]
-  let (snaps, topoSnaps) ← checkBundleOrdered mods []
-  for d in deps do
-    if let some snap := snaps.find? d.modName.toLeanName then
-      ioChecked (auditAxioms snap.axioms {})
-  let some snap := snaps.find? main.modName.toLeanName
-    | throw (IO.userError "missing main module")
-  let n := decl.toLeanName
-  let some info := snap.env.checked.get.find? n
-    | throw (IO.userError s!"EVAL_FAST_DECL_MISSING: {decl}")
-  unless info.levelParams.isEmpty do
-    throw (IO.userError s!"EVAL_FAST_UNSUPPORTED: {decl} must be universe-monomorphic")
-  let some val := info.value?
-    | throw (IO.userError s!"EVAL_FAST_UNSUPPORTED: {decl} has no defining body")
-  -- Channel A1: Zero-compile pure heap ground evaluator (< 1 ms)
-  if let some g := evalGround? snap.env val then
-    return ("ground", g.prettyShort)
-  -- Channel A2: Full-type bounded IR bytecode evaluator (Nat, Bool, String, Int, Char, UInt*, Repr/ToString)
-  let compiledEnv ← materializeIrEnvForEval topoSnaps main.modName.toLeanName
-  let res ← evalClosedExprBounded compiledEnv n
-  evictCacheIfOverWater
-  match res with
-  | .ok v    => return ("bytecode", v)
-  | .error e => throw (IO.userError (toString e))
+  try
+    evictCacheIfOverWater
+    let mods := deps ++ [main]
+    let (snaps, topoSnaps) ← checkBundleOrdered mods []
+    for d in deps do
+      if let some snap := snaps.find? d.modName.toLeanName then
+        ioPurityChecked d.modName.dotName (auditAxioms snap.axioms {})
+    let some snap := snaps.find? main.modName.toLeanName
+      | throw (IO.userError "missing main module")
+    let snapEnv ← ensureSnapshotEnv snap
+    let n := decl.toLeanName
+    let some info := snapEnv.checked.get.find? n
+      | throw (IO.userError s!"EVAL_FAST_DECL_MISSING: {decl}")
+    unless info.levelParams.isEmpty do
+      throw (IO.userError s!"EVAL_FAST_UNSUPPORTED: {decl} must be universe-monomorphic")
+    let some val := info.value?
+      | throw (IO.userError s!"EVAL_FAST_UNSUPPORTED: {decl} has no defining body")
+    -- Channel A1: Zero-compile pure heap ground evaluator (< 1 ms)
+    recordStageProgress "eval_ground" decl.dotName 0
+    if let some g := evalGround? snapEnv val then
+      return ("ground", g.prettyShort)
+    -- Channel A2: Full-type bounded IR bytecode evaluator
+    let compiledEnv ← materializeIrEnvForEval topoSnaps main.modName.toLeanName
+    let res ← evalClosedExprBounded compiledEnv n
+    evictCacheIfOverWater
+    match res with
+    | .ok v    => return ("bytecode", v)
+    | .error e => throw (IO.userError (toString e))
+  finally
+    clearStageProgress
 
 private def entryOwner (bundle : Bundle) (entry : QName) : IO Snapshot := do
   let n := entry.toLeanName
   let some (_, owner) := bundle.toList.find? (fun (_, s) => s.constants.contains n)
     | throw (IO.userError s!"ENTRY_MISSING: {entry}")
-  (checkEntryType owner n).run' |>.toIO' (coreCtx owner.env) { env := owner.env }
+  let ownerEnv ← ensureSnapshotEnv owner
+  (checkEntryType owner n).run' |>.toIO' (coreCtx ownerEnv) { env := ownerEnv }
   return owner
 
 private structure PendingObjBuild where
@@ -663,220 +837,250 @@ private structure ExeBuildPlan where
   extCountBefore : Nat × Nat
 
 def compileVerifiedExeWithReport (deps : List LeanMod) (entry : QName)
-    (outBin : System.FilePath) (ccTimeoutSec : Nat := 30) :
+    (outBin : System.FilePath) (ccTimeoutSec? : Option Nat := none) :
     IO (Array (Name × String)) := do
-  IO.FS.withTempDir fun dir => do
-    -- Phase A: Lean elaboration + LCNF/IR + emitC under `driverLock` (releases lock before `cc` / link!)
-    let plan : ExeBuildPlan ← driverLock.atomically do
-      let r0 ← resident
-      if !r0.worldRunnerReady then
-        let rPre ← ensureAmbientLoaded #[`Lojita.Runtime.WorldRunner]
-        let wrRoots := slimBaseImports.push { module := `Lojita.Runtime.WorldRunner }
-        let _ ← withImportLock <| withImporting do
-          unsafe enableInitializersExecution
-          let sliced := sliceImportState rPre.imports wrRoots
-          finalizeImport sliced wrRoots safeElabOptions (trustLevel := 0) (leakEnv := false) (loadExts := true)
-        let rSynced ← syncResidentExtensions
-        session.set (some { rSynced with worldRunnerReady := true })
-      let (bundle, topoSnaps) ← checkBundleOrdered deps []
-      let owner ← entryOwner bundle entry
-      let r ← resident
-      let lib := r.lib / ".."
-      let objCacheDir := r.lib / ".." / ".." / "obj-cache"
-      IO.FS.createDirAll objCacheDir
-
-      let mut rCur := r
-      let mut cachedObjs : Array (Option (String × String)) := #[]
-      let mut toBuild : Array PendingObjBuild := #[]
-      let mut compiledImages : NameMap (Array (Name × ModuleData)) := {}
-      let mut userModNames : NameSet := {}
-      for (snap, idx) in topoSnaps.zipIdx do
-        let modName := snap.env.mainModule
-        userModNames := userModNames.insert modName
-        let userDeps := snap.mod.imports.filterMap fun imp =>
-          if isAmbientName imp.imod.toLeanName then none
-          else some imp.imod.toLeanName
-        let upImgs := dedupImages (userDeps.toArray.flatMap fun dn => (compiledImages.find? dn).getD #[])
-        let (hitEntry?, cm') := rCur.compiledMods.get? snap.contentHash
-        rCur := { rCur with compiledMods := cm' }
-        let hit? ← match hitEntry? with
-          | some e =>
-            if ← e.objPath.pathExists then pure (some e) else pure none
-          | none => pure none
-        match hit? with
-        | some e =>
-          let allImgs := dedupImages (upImgs.push (modName, e.md))
-          compiledImages := compiledImages.insert modName allImgs
-          cachedObjs := cachedObjs.push (some (e.objPath.toString, e.optTag))
-        | none =>
-          let persistObj := objCacheDir / s!"mod-{snap.contentHash}.o"
-          let diskHit ← persistObj.pathExists
-          if diskHit then
-            let envForC ← if userDeps.isEmpty then do
-                materializeIrOnly snap.env
-              else do
-                let baseRoots := slimBaseImports ++ snap.extraAmbient.map ({ module := · })
-                let imports := baseRoots ++ userDeps.toArray.map ({ module := · })
-                let base ← withImportLock <| withImporting do
-                  unsafe enableInitializersExecution
-                  let sliced := sliceImportState rCur.imports baseRoots
-                  importResidentImages sliced upImgs imports codeGenOptions
-                let src := renderLeanMod snap.mod
-                let (_, cmds) ← ioChecked ((readEnvelopeWithEnv base src).mapError toString)
-                let elabRes ← elabCommandsGuarded (base.setMainModule modName) src cmds false codeGenOptions
-                pure elabRes.env
-            let md ← mkModuleData envForC
-            let allImgs := dedupImages (upImgs.push (modName, md))
-            compiledImages := compiledImages.insert modName allImgs
-            rCur := { rCur with compiledMods := rCur.compiledMods.insert snap.contentHash {
-              md, objPath := persistObj, optTag := "cached"
-            } }
-            cachedObjs := cachedObjs.push (some (persistObj.toString, "cached"))
+  let ccTimeoutSec ← match ccTimeoutSec? with
+    | some t => pure t
+    | none   => readEnvNat "LOJITA_CC_TIMEOUT_SEC" 60 5
+  let cgOpts ← readCodeGenOptions
+  try
+    IO.FS.withTempDir fun dir => do
+      -- Phase A: Lean elaboration + LCNF/IR + emitC under `driverLock` (releases lock before `cc` / link!)
+      let plan : ExeBuildPlan ← driverLock.atomically do
+        let r0 ← resident
+        if !r0.worldRunnerReady then
+          let rPre ← ensureAmbientLoaded #[`Lojita.Runtime.WorldRunner]
+          let wrRoots := slimBaseImports.push { module := `Lojita.Runtime.WorldRunner }
+          let _ ← withImportLock <| withImporting do
+            unsafe enableInitializersExecution
+            let sliced := sliceImportState rPre.imports wrRoots
+            finalizeImport sliced wrRoots (← readElabOptions) (trustLevel := 0) (leakEnv := false) (loadExts := true)
+          let rSynced ← syncResidentExtensions
+          session.set (some { rSynced with worldRunnerReady := true })
+        let (bundle, topoSnaps) ← checkBundleOrdered deps []
+        let owner ← entryOwner bundle entry
+        let r ← resident
+        let lib := r.lib / ".."
+        let objCacheDir :=
+          if r.cacheCfg.enableDiskL2 && !r.cacheCfg.diskStoreDir.isEmpty then
+            System.FilePath.mk r.cacheCfg.diskStoreDir / "obj"
           else
-            let cPath := dir / s!"module-{idx}.c"
-            let envForC ← if userDeps.isEmpty then do
-                let (compiledEnv, _, _) ← materializeAndEmitC snap.env cPath
-                pure compiledEnv
-              else do
-                let baseRoots := slimBaseImports ++ snap.extraAmbient.map ({ module := · })
-                let imports := baseRoots ++ userDeps.toArray.map ({ module := · })
-                let base ← withImportLock <| withImporting do
-                  unsafe enableInitializersExecution
-                  let sliced := sliceImportState rCur.imports baseRoots
-                  importResidentImages sliced upImgs imports codeGenOptions
-                let src := renderLeanMod snap.mod
-                let (_, cmds) ← ioChecked ((readEnvelopeWithEnv base src).mapError toString)
-                let elabRes ← elabCommandsGuarded (base.setMainModule modName) src cmds false codeGenOptions
-                let cSrc ← (Compiler.LCNF.emitC modName).toIO' (coreCtx elabRes.env codeGenOptions) { env := elabRes.env }
-                IO.FS.writeFile cPath cSrc
-                pure elabRes.env
-            let md ← mkModuleData envForC
-            let allImgs := dedupImages (upImgs.push (modName, md))
+            r.lib / ".." / ".." / "obj-cache"
+        IO.FS.createDirAll objCacheDir
+
+        let mut rCur := r
+        let mut cachedObjs : Array (Option (String × String)) := #[]
+        let mut toBuild : Array PendingObjBuild := #[]
+        let mut compiledImages : NameMap (Array (Name × ModuleData)) := {}
+        let mut userModNames : NameSet := {}
+        for (snap, idx) in topoSnaps.zipIdx do
+          let modName := snap.env.mainModule
+          userModNames := userModNames.insert modName
+          let userDeps := snap.mod.imports.filterMap fun imp =>
+            if isAmbientName imp.imod.toLeanName then none
+            else some imp.imod.toLeanName
+          let upImgs := dedupImages (userDeps.toArray.flatMap fun dn => (compiledImages.find? dn).getD #[])
+          let hitEntry? := rCur.compiledMods[snap.contentHash]?
+          let hit? ← match hitEntry? with
+            | some e =>
+              if ← e.objPath.pathExists then pure (some e) else pure none
+            | none => pure none
+          match hit? with
+          | some e =>
+            let allImgs := dedupImages (upImgs.push (modName, e.md))
             compiledImages := compiledImages.insert modName allImgs
-            cachedObjs := cachedObjs.push none
-            toBuild := toBuild.push { idx, contentHash := snap.contentHash, md, cPath }
+            cachedObjs := cachedObjs.push (some (e.objPath.toString, e.optTag))
+          | none =>
+            let persistObj := objCacheDir / s!"mod-{snap.contentHash}.o"
+            let diskHit ← persistObj.pathExists
+            if diskHit then
+              let cachedIrMd? ← match rCur.irMods[snap.contentHash]? with
+                | some md => pure (some md)
+                | none =>
+                  match ← tryLoadIrFromDiskL2 rCur snap.contentHash with
+                  | some (md, rNext) =>
+                    rCur := rNext
+                    pure (some md)
+                  | none => pure none
+              let md ← match cachedIrMd? with
+                | some md => pure md
+                | none =>
+                  let envForC ← if userDeps.isEmpty && !snap.fromDiskL2 then do
+                      materializeIrOnly snap.env
+                    else do
+                      let baseRoots := slimBaseImports ++ snap.extraAmbient.map ({ module := · })
+                      let imports := baseRoots ++ userDeps.toArray.map ({ module := · })
+                      let base ← withImportLock <| withImporting do
+                        unsafe enableInitializersExecution
+                        let sliced := sliceImportState rCur.imports baseRoots
+                        importResidentImages sliced upImgs imports cgOpts
+                      let src := renderLeanMod snap.mod
+                      let (_, cmds) ← ioChecked ((readEnvelopeWithEnv base src).mapError toString)
+                      let elabRes ← elabCommandsGuarded (base.setMainModule modName) src cmds false (some cgOpts)
+                      pure elabRes.env
+                  let md' ← mkModuleData envForC
+                  if rCur.cacheCfg.enableDiskL2 && !rCur.cacheCfg.diskStoreDir.isEmpty then
+                    saveIrToDisk (System.FilePath.mk rCur.cacheCfg.diskStoreDir) snap.contentHash md' rCur.diskMaxBytes
+                  pure md'
+              let allImgs := dedupImages (upImgs.push (modName, md))
+              compiledImages := compiledImages.insert modName allImgs
+              rCur := { rCur with compiledMods := rCur.compiledMods.insert snap.contentHash {
+                md, objPath := persistObj, optTag := "cached"
+              } }
+              cachedObjs := cachedObjs.push (some (persistObj.toString, "cached"))
+            else
+              let cPath := dir / s!"module-{idx}.c"
+              let envForC ← if userDeps.isEmpty && !snap.fromDiskL2 then do
+                  let (compiledEnv, _, _) ← materializeAndEmitC snap.env cPath
+                  pure compiledEnv
+                else do
+                  let baseRoots := slimBaseImports ++ snap.extraAmbient.map ({ module := · })
+                  let imports := baseRoots ++ userDeps.toArray.map ({ module := · })
+                  let base ← withImportLock <| withImporting do
+                    unsafe enableInitializersExecution
+                    let sliced := sliceImportState rCur.imports baseRoots
+                    importResidentImages sliced upImgs imports cgOpts
+                  let src := renderLeanMod snap.mod
+                  let (_, cmds) ← ioChecked ((readEnvelopeWithEnv base src).mapError toString)
+                  let elabRes ← elabCommandsGuarded (base.setMainModule modName) src cmds false (some cgOpts)
+                  recordStageProgress "lcnf" modName.toString 0
+                  let cSrc ← (Compiler.LCNF.emitC modName).toIO' (coreCtx elabRes.env cgOpts) { env := elabRes.env }
+                  IO.FS.writeFile cPath cSrc
+                  pure elabRes.env
+              let md ← mkModuleData envForC
+              if rCur.cacheCfg.enableDiskL2 && !rCur.cacheCfg.diskStoreDir.isEmpty then
+                saveIrToDisk (System.FilePath.mk rCur.cacheCfg.diskStoreDir) snap.contentHash md rCur.diskMaxBytes
+              let allImgs := dedupImages (upImgs.push (modName, md))
+              compiledImages := compiledImages.insert modName allImgs
+              cachedObjs := cachedObjs.push none
+              toBuild := toBuild.push { idx, contentHash := snap.contentHash, md, cPath }
 
-      let ownerName := owner.env.mainModule
-      let ownerImgs := (compiledImages.find? ownerName).getD owner.images
-      let wrapperBaseRoots := slimBaseImports ++ owner.extraAmbient.map ({ module := · }) ++
-        #[{ module := `Lojita.Runtime.WorldRunner }]
-      let wrapperImports := slimBaseImports ++ owner.extraAmbient.map ({ module := · }) ++
-        #[{ module := ownerName }, { module := `Lojita.Runtime.WorldRunner }]
-      let mainBase ← withImportLock <| withImporting do
-        unsafe enableInitializersExecution
-        let sliced := sliceImportState rCur.imports wrapperBaseRoots
-        importResidentImages sliced ownerImgs wrapperImports codeGenOptions
-      let wrapper := s!"def main (args : List String) : IO UInt32 := Lojita.Runtime.WorldRunner.processMain {entry} args"
-      let cmd ← ioChecked (Parser.runParserCategory mainBase `command wrapper)
-      let mainRes ← elabCommandsGuarded (mainBase.setMainModule `Main) wrapper #[cmd] false codeGenOptions
-      let mainC := dir / "main.c"
-      let mainCSrc ← (Compiler.LCNF.emitC `Main).toIO' (coreCtx mainRes.env codeGenOptions) { env := mainRes.env }
-      IO.FS.writeFile mainC mainCSrc
+        let ownerName := owner.env.mainModule
+        let ownerImgs := (compiledImages.find? ownerName).getD owner.images
+        let wrapperBaseRoots := slimBaseImports ++ owner.extraAmbient.map ({ module := · }) ++
+          #[{ module := `Lojita.Runtime.WorldRunner }]
+        let wrapperImports := slimBaseImports ++ owner.extraAmbient.map ({ module := · }) ++
+          #[{ module := ownerName }, { module := `Lojita.Runtime.WorldRunner }]
+        let mainBase ← withImportLock <| withImporting do
+          unsafe enableInitializersExecution
+          let sliced := sliceImportState rCur.imports wrapperBaseRoots
+          importResidentImages sliced ownerImgs wrapperImports cgOpts
+        let wrapper := s!"def main (args : List String) : IO UInt32 := Lojita.Runtime.WorldRunner.processMain {entry} args"
+        let cmd ← ioChecked (Parser.runParserCategory mainBase `command wrapper)
+        let mainRes ← elabCommandsGuarded (mainBase.setMainModule `Main) wrapper #[cmd] false (some cgOpts)
+        let mainC := dir / "main.c"
+        recordStageProgress "lcnf" "Main" 0
+        let mainCSrc ← (Compiler.LCNF.emitC `Main).toIO' (coreCtx mainRes.env cgOpts) { env := mainRes.env }
+        IO.FS.writeFile mainC mainCSrc
 
-      let neededMods := mainRes.env.header.modules.map (·.module)
-      let usesLean := neededMods.any fun n => (`Lean).isPrefixOf n || (`Lake).isPrefixOf n
-      let usesPkg := neededMods.any fun n =>
-        let root := n.getRoot.toString
-        !(["Init", "Std", "Lean", "Lake", "LojitaCtx", "Lojita"].contains root) &&
-        !userModNames.contains n && n != `Main
-      let runtimeIrDir := r.lib / ".." / ".." / "ir" / "Lojita" / "Runtime"
-      let posixNativeObj := runtimeIrDir / "PosixNative.c.o.export"
-      let worldRunnerObj := runtimeIrDir / "WorldRunner.c.o.export"
-      let canSlimLink := !usesLean && !usesPkg &&
-        (← posixNativeObj.pathExists) && (← worldRunnerObj.pathExists)
+        let neededMods := mainRes.env.header.modules.map (·.module)
+        let usesLean := neededMods.any fun n => (`Lean).isPrefixOf n || (`Lake).isPrefixOf n
+        let usesPkg := neededMods.any fun n =>
+          let root := n.getRoot.toString
+          !(["Init", "Std", "Lean", "Lake", "LojitaCtx", "Lojita"].contains root) &&
+          !userModNames.contains n && n != `Main
+        let runtimeIrDir := r.lib / ".." / ".." / "ir" / "Lojita" / "Runtime"
+        let posixNativeObj := runtimeIrDir / "PosixNative.c.o.export"
+        let worldRunnerObj := runtimeIrDir / "WorldRunner.c.o.export"
+        let canSlimLink := !usesLean && !usesPkg &&
+          (← posixNativeObj.pathExists) && (← worldRunnerObj.pathExists)
 
-      session.set (some rCur)
-      return {
-        topoNames      := topoSnaps.map (·.env.mainModule)
-        cachedObjs
-        toBuild
-        mainC
-        neededMods
-        canSlimLink
-        rLib           := r.lib
-        lib
-        objCacheDir
-        posixNativeObj
-        worldRunnerObj
-        extCountBefore := rCur.extCount
-      }
+        session.set (some rCur)
+        return {
+          topoNames      := topoSnaps.map (·.env.mainModule)
+          cachedObjs
+          toBuild
+          mainC
+          neededMods
+          canSlimLink
+          rLib           := r.lib
+          lib
+          objCacheDir
+          posixNativeObj
+          worldRunnerObj
+          extCountBefore := rCur.extCount
+        }
 
-    -- Phase B: External `cc -c` (8-core LPT pool) + `cc -static` link OUTSIDE `driverLock`!
-    let allNewSources := (plan.toBuild.map (·.cPath)).push plan.mainC
-    let builtNew ← buildObjectsAdaptive allNewSources ccTimeoutSec
-    let mainObjPath := builtNew.back!.1
-    let mut finalModObjs : Array (String × String) := #[]
-    let mut newEntries : Array (String × CompiledModEntry) := #[]
-    let mut newIdx := 0
-    for cached? in plan.cachedObjs do
-      match cached? with
-      | some p => finalModObjs := finalModObjs.push p
-      | none =>
-        let some pb := plan.toBuild[newIdx]?
-          | throw (IO.userError "NATIVE_BUILD_ERROR: pending object index mismatch")
-        let (tmpObj, optTag) := builtNew[newIdx]!
-        newIdx := newIdx + 1
-        let persistObj := plan.objCacheDir / s!"mod-{pb.contentHash}.o"
-        if !(← persistObj.pathExists) then
-          let tmpStage := persistObj.addExtension s!"{← IO.Process.getPID}.{← IO.monoNanosNow}.tmp"
-          try
-            IO.FS.writeBinFile tmpStage (← IO.FS.readBinFile tmpObj)
-            IO.FS.rename tmpStage persistObj
-          finally
-            if ← tmpStage.pathExists then IO.FS.removeFile tmpStage
-        newEntries := newEntries.push (pb.contentHash, { md := pb.md, objPath := persistObj, optTag })
-        finalModObjs := finalModObjs.push (persistObj.toString, optTag)
+      -- Phase B: External `cc -c` (8-core LPT pool) + `cc -static` link OUTSIDE `driverLock`!
+      recordStageProgress "cc" entry.dotName 0
+      let allNewSources := (plan.toBuild.map (·.cPath)).push plan.mainC
+      let builtNew ← buildObjectsAdaptive allNewSources ccTimeoutSec
+      let mainObjPath := builtNew.back!.1
+      let mut finalModObjs : Array (String × String) := #[]
+      let mut newEntries : Array (String × CompiledModEntry) := #[]
+      let mut newIdx := 0
+      for cached? in plan.cachedObjs do
+        match cached? with
+        | some p => finalModObjs := finalModObjs.push p
+        | none =>
+          let some pb := plan.toBuild[newIdx]?
+            | throw (IO.userError "NATIVE_BUILD_ERROR: pending object index mismatch")
+          let (tmpObj, optTag) := builtNew[newIdx]!
+          newIdx := newIdx + 1
+          let persistObj := plan.objCacheDir / s!"mod-{pb.contentHash}.o"
+          if !(← persistObj.pathExists) then
+            let tmpStage := persistObj.addExtension s!"{← IO.Process.getPID}.{← IO.monoNanosNow}.tmp"
+            try
+              IO.FS.writeBinFile tmpStage (← IO.FS.readBinFile tmpObj)
+              IO.FS.rename tmpStage persistObj
+            finally
+              if ← tmpStage.pathExists then IO.FS.removeFile tmpStage
+          newEntries := newEntries.push (pb.contentHash, { md := pb.md, objPath := persistObj, optTag })
+          finalModObjs := finalModObjs.push (persistObj.toString, optTag)
 
-    let objPaths := (finalModObjs.map Prod.fst).push mainObjPath
-    let report := plan.topoNames.zipIdx.map fun (mn, idx) =>
-      (mn, (finalModObjs[idx]?.map Prod.snd).getD "-O2")
+      let objPaths := (finalModObjs.map Prod.fst).push mainObjPath
+      let report := plan.topoNames.zipIdx.map fun (mn, idx) =>
+        (mn, (finalModObjs[idx]?.map Prod.snd).getD "-O2")
 
-    let stage := outBin.addExtension s!"{← IO.Process.getPID}.{← IO.monoNanosNow}.tmp"
-    try
-      if plan.canSlimLink then
-        runCcBounded (#["-O2", "-static", "-Wl,--wrap=main"] ++ objPaths ++
-          #[plan.posixNativeObj.toString, plan.worldRunnerObj.toString] ++ #[
-          "-L", plan.lib.toString,
-          "-L", (toolchainRoot / "lib/lean").toString,
-          "-L", (toolchainRoot / "lib").toString,
-          "-Wl,--start-group",
-          "-llojita_LojitaCtx", "-lposix_host",
-          "-lStd", "-lInit", "-lleanrt", "-lcadical",
-          "-lc++", "-lc++abi", "-lunwind", "-lgmp", "-luv",
-          "-lpthread", "-ldl", "-lrt", "-lm", "-lc",
-          "-Wl,--end-group", "-Wl,--gc-sections",
-          "-o", stage.toString
-        ]) ccTimeoutSec
-      else
-        let pkgLibArgs ← match ← buildPkgDepsArchive plan.rLib plan.neededMods (dir / "libpkgdeps.a") ccTimeoutSec with
-          | some a => pure #[a]
-          | none   => pure #[]
-        runCcBounded (#["-O2", "-static", "-Wl,--wrap=main"] ++ objPaths ++ #[
-          "-L", plan.lib.toString,
-          "-L", (toolchainRoot / "lib/lean").toString,
-          "-L", (toolchainRoot / "lib").toString,
-          "-Wl,--start-group",
-          "-llojita_Lojita", "-llojita_LojitaCtx", "-lposix_host"
-        ] ++ pkgLibArgs ++ #[
-          "-lLake", "-lLean", "-lleancpp", "-lStd", "-lInit", "-lleanrt", "-lcadical",
-          "-lc++", "-lc++abi", "-lunwind", "-lgmp", "-luv",
-          "-lpthread", "-ldl", "-lrt", "-lm", "-lc",
-          "-Wl,--end-group", "-Wl,--gc-sections",
-          "-o", stage.toString
-        ]) ccTimeoutSec
-      IO.FS.rename stage outBin
-    finally
-      if ← stage.pathExists then IO.FS.removeFile stage
+      recordStageProgress "link" entry.dotName 0
+      let stage := outBin.addExtension s!"{← IO.Process.getPID}.{← IO.monoNanosNow}.tmp"
+      try
+        if plan.canSlimLink then
+          runCcBounded (#["-O2", "-static", "-Wl,--wrap=main"] ++ objPaths ++
+            #[plan.posixNativeObj.toString, plan.worldRunnerObj.toString] ++ #[
+            "-L", plan.lib.toString,
+            "-L", (toolchainRoot / "lib/lean").toString,
+            "-L", (toolchainRoot / "lib").toString,
+            "-Wl,--start-group",
+            "-llojita_LojitaCtx", "-lposix_host",
+            "-lStd", "-lInit", "-lleanrt", "-lcadical",
+            "-lc++", "-lc++abi", "-lunwind", "-lgmp", "-luv",
+            "-lpthread", "-ldl", "-lrt", "-lm", "-lc",
+            "-Wl,--end-group", "-Wl,--gc-sections",
+            "-o", stage.toString
+          ]) ccTimeoutSec
+        else
+          let pkgLibArgs ← match ← buildPkgDepsArchive plan.rLib plan.neededMods (dir / "libpkgdeps.a") ccTimeoutSec with
+            | some a => pure #[a]
+            | none   => pure #[]
+          runCcBounded (#["-O2", "-static", "-Wl,--wrap=main"] ++ objPaths ++ #[
+            "-L", plan.lib.toString,
+            "-L", (toolchainRoot / "lib/lean").toString,
+            "-L", (toolchainRoot / "lib").toString,
+            "-Wl,--start-group",
+            "-llojita_Lojita", "-llojita_LojitaCtx", "-lposix_host"
+          ] ++ pkgLibArgs ++ #[
+            "-lLake", "-lLean", "-lleancpp", "-lStd", "-lInit", "-lleanrt", "-lcadical",
+            "-lc++", "-lc++abi", "-lunwind", "-lgmp", "-luv",
+            "-lpthread", "-ldl", "-lrt", "-lm", "-lc",
+            "-Wl,--end-group", "-Wl,--gc-sections",
+            "-o", stage.toString
+          ]) ccTimeoutSec
+        IO.FS.rename stage outBin
+      finally
+        if ← stage.pathExists then IO.FS.removeFile stage
 
-    -- Phase C: Brief cache commit under `driverLock`
-    if !newEntries.isEmpty then
-      driverLock.atomically do
-        if let some rLatest ← session.get then
-          if rLatest.extCount == plan.extCountBefore then
-            let cmUpdated := newEntries.foldl (fun cm (h, e) => cm.insert h e) rLatest.compiledMods
-            session.set (some { rLatest with compiledMods := cmUpdated })
-        evictCacheIfOverWater
-    return report
+      -- Phase C: Brief cache commit under `driverLock`
+      if !newEntries.isEmpty then
+        driverLock.atomically do
+          if let some rLatest ← session.get then
+            if rLatest.extCount == plan.extCountBefore then
+              let cmUpdated := newEntries.foldl (fun cm (h, e) => cm.insert h e) rLatest.compiledMods
+              session.set (some { rLatest with compiledMods := cmUpdated })
+          evictCacheIfOverWater
+      return report
+  finally
+    clearStageProgress
 
 def compileVerifiedExe (deps : List LeanMod) (entry : QName)
     (outBin : System.FilePath) : IO Unit :=

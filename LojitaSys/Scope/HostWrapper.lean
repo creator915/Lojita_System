@@ -133,6 +133,7 @@ private def forbiddenCodeTokens : List Bytes :=
     ascii "PolyOp",
     ascii "PosixMachine",
     ascii "HostWrapper",
+    ascii "ScopedHostEnv",
     ascii "mintTrusted",
     ascii "fdTrusted",
     ascii "toPosixMachine",
@@ -413,6 +414,51 @@ private def closeFdFree (fd : Fd) : FreeSys CoreCaps Unit := do
   let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo
   return ()
 
+private def trimWsBytes (bs : Bytes) : Bytes :=
+  let d1 := bs.dropWhile isWsByte
+  (d1.reverse.dropWhile isWsByte).reverse
+
+private def splitByDelims (isDelim : UInt8 → Bool) (bs : Bytes) : List Bytes :=
+  let rec go (rem cur : Bytes) (acc : List Bytes) : List Bytes :=
+    match rem with
+    | [] => (cur.reverse :: acc).reverse
+    | b :: rest =>
+      if isDelim b then go rest [] (cur.reverse :: acc)
+      else go rest (b :: cur) acc
+  (go bs [] []).map trimWsBytes |>.filter (fun s => !s.isEmpty)
+
+private def parseKvEntries (bs : Bytes) : List (Bytes × Bytes) :=
+  let items := splitByDelims (fun b => b == 10 || b == 44) bs
+  items.filterMap fun item =>
+    let k := trimWsBytes (item.takeWhile (fun b => b != 61))
+    let rest := item.dropWhile (fun b => b != 61)
+    match rest with
+    | 61 :: vRaw =>
+      let v := trimWsBytes vRaw
+      if k.isEmpty || v.isEmpty then none else some (k, v)
+    | _ => none
+
+private def readScopedHostEnvFree (nodeDir : Bytes) : FreeSys CoreCaps ScopedHostEnv := do
+  let envRes : Ret (List (Bytes × Bytes)) ← FreeSys.call (PolyOp.getAttr .environ).toSys hEnv
+  let pairs : List (Bytes × Bytes) := match envRes with | .ok xs => xs | _ => []
+  let get (k : String) : Bytes :=
+    match pairs.find? (fun p => p.1 == ascii k) with
+    | some (_, v) => trimWsBytes v
+    | none        => []
+  return {
+    nodeDir         := nodeDir
+    workspaceDir    := get "LOJITA_WORKSPACE"
+    kernelSock      := get "LOJITA_KERNEL_SOCK"
+    casDir          := get "LOJITA_CAS_DIR"
+    roleId          := get "LOJITA_ROLE"
+    taskKey         := get "LOJITA_TASK_KEY"
+    worldPreludes   := splitByDelims (fun b => b == 44) (get "LOJITA_WORLD_PRELUDES")
+    checkpointSock  := get "LOJITA_CHECKPOINT_SOCK"
+    checkpointKey   := get "LOJITA_CHECKPOINT_REPORT_KEY"
+    sharedEndpoints := parseKvEntries (get "LOJITA_SHARED_ENDPOINTS")
+    mountedTools    := parseKvEntries (get "LOJITA_MOUNTED_TOOLS")
+  }
+
 /-- Open `$LOJITA_NODE_DIR/spec`, `$LOJITA_NODE_DIR/src`, and `$LOJITA_NODE_DIR/.node/scratch`
     with `O_RDONLY | O_DIRECTORY | O_CLOEXEC`, closing any already-opened descriptors on failure. -/
 def openScopedWorkspaceFree (nodeDir : Bytes) : FreeSys CoreCaps (Except Bytes ScopedWorkspace) := do
@@ -422,6 +468,7 @@ def openScopedWorkspaceFree (nodeDir : Bytes) : FreeSys CoreCaps (Except Bytes S
   let scratchDir := joinOsPath dotNodeDir (ascii "scratch")
   let _ ← mkdirIfMissingFree dotNodeDir
   let _ ← mkdirIfMissingFree scratchDir
+  let hostEnv ← readScopedHostEnvFree nodeDir
   match ← openDirFdFree specDir with
   | .error _ => return .error (ascii "OPEN_SPEC_DIR_FAILED: " ++ specDir)
   | .ok specFd =>
@@ -439,7 +486,7 @@ def openScopedWorkspaceFree (nodeDir : Bytes) : FreeSys CoreCaps (Except Bytes S
         let specCap    := ReadOnlyDirCap.mintTrusted hostAcquireGate specFd
         let srcCap     := ReadWriteDirCap.mintTrusted hostAcquireGate srcFd
         let scratchCap := ReadWriteDirCap.mintTrusted hostAcquireGate scratchFd
-        return .ok (ScopedWorkspace.mintTrusted hostAcquireGate specCap srcCap scratchCap)
+        return .ok (ScopedWorkspace.mintTrusted hostAcquireGate specCap srcCap scratchCap hostEnv)
 
 /-- Unconditionally close all three pinned directory descriptors of a `ScopedWorkspace`. -/
 def closeScopedWorkspaceFree (ws : ScopedWorkspace) : FreeSys CoreCaps Unit := do

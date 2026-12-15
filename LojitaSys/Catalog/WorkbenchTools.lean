@@ -10,17 +10,20 @@ import LojitaCtx.Oracle.PosixFunctor
 import LojitaSys.Scope.ScopedPath
 import LojitaSys.Scope.ScopedFs
 import LojitaSys.Scope.HostWrapper
+import LojitaSys.Closure.Spec
 import LojitaSys.Component.Spec
+import LojitaSys.Chassis.OrchEngine
 
 namespace LojitaSys.Catalog.WorkbenchTools
 open LojitaCtx.Posix LojitaCtx.Io LojitaCtx.Oracle
 open LojitaSys.Scope.ScopedPath LojitaSys.Scope.ScopedFs LojitaSys.Scope.HostWrapper
-open LojitaSys.Component.Spec
+open LojitaSys.Closure.Spec LojitaSys.Component.Spec LojitaSys.Chassis.OrchEngine
 
 private def hIo    : .fdIoCap   ∈ CoreCaps := .head _
 private def hFs    : .fsPathCap ∈ CoreCaps := .tail _ (.head _)
 private def hNet   : .netCap    ∈ CoreCaps := .tail _ (.tail _ (.tail _ (.head _)))
 private def hClock : .clockCap  ∈ CoreCaps := .tail _ (.tail _ (.tail _ (.tail _ (.head _))))
+private def hEnv   : .envCap    ∈ CoreCaps := .tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _)))))
 private def hProc  : .procCap   ∈ CoreCaps := .tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _))))))
 
 private def utf8Bytes (s : String) : Bytes :=
@@ -114,53 +117,118 @@ private def readFileListAsModRefsMachine (paths : List Bytes) :=
             | .ok bs   => Sum.inl (ps, ModRef.inline bs :: acc)
             | .error e => Sum.inr (.error e)
 
-private def loadTriagedExtraDepsMachine (nodeDir : Bytes) (depPaths : List Bytes) :=
-  let StepOut := (List Bytes × List ModRef) ⊕ Except Bytes (List ModRef)
-  loopMach (depPaths, ([] : List ModRef)) fun (rem, acc) =>
-    PosixMachine.doneOr (A := StepOut) <|
-      match rem with
-      | [] => .inl (.inr (.ok acc.reverse))
-      | rawP :: ps =>
-        match resolveAllowedReadPath rawP with
-        | some (.nodeSrc (some rel)) =>
-          let fullP := joinPath (joinPath nodeDir (utf8Bytes "src")) rel.toBytes
-          .inr <|
-            (readFileRawMachine fullP).map fun r =>
-              match r with
-              | .error e => Sum.inr (.error e)
-              | .ok bs =>
-                match triageWorkbenchBytes bs with
-                | .error te => Sum.inr (.error (utf8Bytes "EXTRA_DEP_TRIAGE_REJECTED (" ++ rawP ++ utf8Bytes "): " ++ te))
-                | .ok _     => Sum.inl (ps, ModRef.inline bs :: acc)
-        | some (.nodeSpec (some rel)) =>
-          let fullP := joinPath (joinPath nodeDir (utf8Bytes "spec")) rel.toBytes
-          .inr <|
-            (readFileRawMachine fullP).map fun r =>
-              match r with
-              | .error e => Sum.inr (.error e)
-              | .ok bs =>
-                match triageWorkbenchBytes bs with
-                | .error te => Sum.inr (.error (utf8Bytes "EXTRA_DEP_TRIAGE_REJECTED (" ++ rawP ++ utf8Bytes "): " ++ te))
-                | .ok _     => Sum.inl (ps, ModRef.inline bs :: acc)
-        | _ =>
-          .inl (.inr (.error (utf8Bytes "WORKBENCH_EXTRA_DEP_DENIED: must be under src/ or spec/: " ++ rawP)))
+private def modNameToRelLeanWb (modName : Bytes) : Bytes :=
+  modName.map (fun b => if b == 46 then 47 else b) ++ utf8Bytes ".lean"
 
-private def selectWorkbenchPreludePaths (workspaceDir : Bytes) (imports : List Bytes) : List Bytes :=
-  let needOwn := imports.any (fun m => hasPrefixBytes (utf8Bytes "Ownership.") m)
-  let needMath := imports.any (fun m => hasPrefixBytes (utf8Bytes "LojitaSys.MathSystem.") m)
-  let needScopeBase := imports.any (fun m => m == utf8Bytes "LojitaSys.Scope.Base" || m == utf8Bytes "LojitaSys.Scope.Proofs")
-  let needScopeProofs := imports.any (fun m => m == utf8Bytes "LojitaSys.Scope.Proofs")
-  let needClosure := imports.any (fun m => hasPrefixBytes (utf8Bytes "LojitaSys.Closure.") m)
-  let rels : List String :=
-    (if needOwn then ["Ownership/Base.lean", "Ownership/Spec.lean", "Ownership/Prog.lean"] else []) ++
-    (if needMath then ["LojitaKernel/Kernel.lean", "LojitaSys/MathSystem/Base.lean"] else []) ++
-    (if needScopeBase then ["LojitaSys/Scope/Base.lean"] else []) ++
-    (if needScopeProofs then ["LojitaSys/Scope/Proofs.lean"] else []) ++
-    (if needClosure then ["LojitaSys/Closure/Sha256.lean", "LojitaSys/Closure/Spec.lean", "LojitaSys/Closure/CodecImpl.lean"] else []) ++
-    [ "LojitaSys/Scope/ScopedPath.lean",
-      "LojitaSys/Scope/ScopedFs.lean",
-      "LojitaSys/Scope/HostWrapper.lean" ]
-  rels.map (fun r => joinPath workspaceDir (utf8Bytes r))
+private def resolveWbModPathFree (nodeDir workspaceDir modName : Bytes) :
+    FreeSys CoreCaps (Option (Bytes × Bool)) := do
+  let rel := modNameToRelLeanWb modName
+  let candSrc := joinPath (joinPath nodeDir (utf8Bytes "src")) rel
+  match ← FreeSys.call (PolyOp.getAttr (.access none candSrc 4 false)).toSys hFs with
+  | .ok () => return some (candSrc, true)
+  | _ =>
+    let candSpec := joinPath (joinPath nodeDir (utf8Bytes "spec")) rel
+    match ← FreeSys.call (PolyOp.getAttr (.access none candSpec 4 false)).toSys hFs with
+    | .ok () => return some (candSpec, true)
+    | _ =>
+      if isAllowedWorkbenchImport modName then
+        let candWs := joinPath workspaceDir rel
+        match ← FreeSys.call (PolyOp.getAttr (.access none candWs 4 false)).toSys hFs with
+        | .ok () => return some (candWs, false)
+        | _      => return none
+      else
+        return none
+
+private def resolveWbModListFree (nodeDir workspaceDir : Bytes) :
+    List Bytes → FreeSys CoreCaps (List (Bytes × Bool))
+  | [] => return []
+  | m :: ms => do
+    let h? ← resolveWbModPathFree nodeDir workspaceDir m
+    let tl ← resolveWbModListFree nodeDir workspaceDir ms
+    return match h? with | some x => x :: tl | none => tl
+
+private def resolveExplicitExtraDepList (nodeDir : Bytes) :
+    List Bytes → Except Bytes (List (Bytes × Bool))
+  | [] => .ok []
+  | rawP :: ps =>
+    match resolveAllowedReadPath rawP with
+    | some (.nodeSrc (some rel)) =>
+      match resolveExplicitExtraDepList nodeDir ps with
+      | .ok rest => .ok ((joinPath (joinPath nodeDir (utf8Bytes "src")) rel.toBytes, true) :: rest)
+      | .error e => .error e
+    | some (.nodeSpec (some rel)) =>
+      match resolveExplicitExtraDepList nodeDir ps with
+      | .ok rest => .ok ((joinPath (joinPath nodeDir (utf8Bytes "spec")) rel.toBytes, true) :: rest)
+      | .error e => .error e
+    | _ =>
+      .error (utf8Bytes "WORKBENCH_EXTRA_DEP_DENIED: must be under src/ or spec/: " ++ rawP)
+
+/-- Automatically discover and topologically sort all transitive `src/`/`spec/` (screened by `WorkbenchTriage`)
+    and allowed workspace (`LojitaSys.*`, `Ownership.*`, `LojitaKernel.*`) imports, appending `HostWrapper.lean`. -/
+private def resolveAutoWorkbenchDepsMachine (nodeDir workspaceDir : Bytes)
+    (rootImports extraDepPaths : List Bytes) :=
+  PosixMachine.doneOr (A := Except Bytes (List ModRef)) <|
+    match resolveExplicitExtraDepList nodeDir extraDepPaths with
+    | .error e => .inl (.error e)
+    | .ok explicitPairs =>
+      let seedImports :=
+        ([utf8Bytes "LojitaSys.Scope.ScopedPath", utf8Bytes "LojitaSys.Scope.ScopedFs"] ++ rootImports).filter
+          (fun m => !isAmbientImportRoot m)
+      .inr <|
+        (PosixMachine.ofFree (resolveWbModListFree nodeDir workspaceDir seedImports)).bind fun seedPairs =>
+          let initStack : List (Bytes × Bool × Option ModRef) :=
+            (seedPairs ++ explicitPairs).map (fun (p, isLoc) => (p, isLoc, none))
+          let State := List (Bytes × Bool × Option ModRef) × List Bytes × List Bytes × List (Bytes × ModRef)
+          (loopMach (initStack, ([] : List Bytes), ([] : List Bytes), ([] : List (Bytes × ModRef))) fun
+              (stack, inProg, visited, acc) =>
+            PosixMachine.doneOr (A := State ⊕ Except Bytes (List (Bytes × ModRef))) <|
+              match stack with
+              | [] => .inl (.inr (.ok acc.reverse))
+              | (path, _, some mRef) :: rest =>
+                let nextInP := inProg.filter (fun p => p != path)
+                let nextVis := if visited.contains path then visited else path :: visited
+                let nextAcc := if acc.any (fun p => p.1 == path) then acc else (path, mRef) :: acc
+                .inl (.inl (rest, nextInP, nextVis, nextAcc))
+              | (path, isLoc, none) :: rest =>
+                if visited.contains path || inProg.contains path then
+                  .inl (.inl (rest, inProg, visited, acc))
+                else
+                  .inr <|
+                    (readFileRawMachine path).bind fun rRes =>
+                      PosixMachine.doneOr (A := State ⊕ Except Bytes (List (Bytes × ModRef))) <|
+                        match rRes with
+                        | .error e => .inl (.inr (.error e))
+                        | .ok bs =>
+                          let triageChk : Except Bytes (List Bytes) :=
+                            if isLoc then
+                              match triageWorkbenchBytes bs with
+                              | .error te =>
+                                .error (utf8Bytes "WORKBENCH_DEP_TRIAGE_REJECTED (" ++ path ++ utf8Bytes "): " ++ te)
+                              | .ok dRep => .ok dRep.imports
+                            else
+                              .ok (parseLeadingImportsOrch bs)
+                          match triageChk with
+                          | .error te => .inl (.inr (.error te))
+                          | .ok imps =>
+                            let nonAmb := imps.filter (fun m => !isAmbientImportRoot m)
+                            .inr <|
+                              (PosixMachine.ofFree (resolveWbModListFree nodeDir workspaceDir nonAmb)).map fun childPairs =>
+                                let childTasks := childPairs.map (fun (cp, cLoc) => (cp, cLoc, none))
+                                .inl (childTasks ++ (path, isLoc, some (ModRef.inline bs)) :: rest,
+                                      path :: inProg, visited, acc)
+          ).bind fun dfsRes =>
+            PosixMachine.doneOr (A := Except Bytes (List ModRef)) <|
+              match dfsRes with
+              | .error e => .inl (.error e)
+              | .ok postOrder =>
+                let hostWrapPath := joinPath workspaceDir (utf8Bytes "LojitaSys/Scope/HostWrapper.lean")
+                .inr <|
+                  (readFileRawMachine hostWrapPath).map fun hwRes =>
+                    match hwRes with
+                    | .error e => .error (utf8Bytes "WORKBENCH_PRELUDE_ERROR: " ++ e)
+                    | .ok hwBs =>
+                      let filtered := postOrder.filter (fun (p, _) => p != hostWrapPath)
+                      .ok (filtered.map Prod.snd ++ [ModRef.inline hwBs])
 
 private def writeChunkAllMachine (fd : Fd) (chunk : ByteArray) :=
   loopMach (0 : Nat) fun off =>
@@ -242,16 +310,80 @@ private def oracleBuildExe (sockPath : Bytes) (mods : List ModRef) (entry : Byte
     | .ok (.error e)  => Except.error e
     | .error e        => Except.error e
 
-private def oracleVerifyExe (sockPath : Bytes) (eSeal : ExeSeal) :
-    PosixMachine CoreCaps (OracleRunState .sealValid) (Except Bytes Bool) :=
-  (runOverUnixOracle hIo hNet sockPath (.verifyExeSeal eSeal)).map fun r =>
-    match r with
-    | .ok (.ok b)    => Except.ok b
-    | .ok (.error e) => Except.error e
-    | .error e       => Except.error e
+private def oracleVerifyExe (sockPath casDir : Bytes) (eSeal : ExeSeal) :=
+  let callM : PosixMachine CoreCaps (OracleRunState .sealValid) (Except Bytes Bool) :=
+    (runOverUnixOracle hIo hNet sockPath (.verifyExeSeal eSeal)).map fun r =>
+      match r with
+      | .ok (.ok b)    => Except.ok b
+      | .ok (.error e) => Except.error e
+      | .error e       => Except.error e
+  callM.bind fun vRes =>
+    PosixMachine.doneOr (A := Bool) <|
+      match vRes with
+      | .ok true => .inl true
+      | _ =>
+        if casDir.isEmpty || eSeal.binBlobHash.isEmpty then .inl false
+        else
+          let blobP := joinPath (joinPath casDir (utf8Bytes "blob")) eSeal.binBlobHash
+          .inr <|
+            PosixMachine.ofFree (A := Bool) do
+              let r : Ret Unit ← FreeSys.call (PolyOp.getAttr (.access none blobP 4 false)).toSys hFs
+              match r with
+              | .ok () => return true
+              | _      => return false
+
+private def defaultWbPreludes : List Bytes :=
+  [utf8Bytes "LojitaKernel/Kernel.lean", utf8Bytes "LojitaSys/MathSystem/Base.lean"]
+
+private def loadWorkbenchHostEnvMachine (ctx : NodeRuntimeCtx) :=
+  let cDir :=
+    if ctx.closureTreeHash.isEmpty then []
+    else activeClosureDir ctx.workspaceDir ctx.closureTreeHash
+  let roleDir :=
+    if cDir.isEmpty || ctx.currentRole.isEmpty then []
+    else joinPath (joinPath cDir (utf8Bytes "roles")) ctx.currentRole
+  (PosixMachine.doneOr (A := List Bytes) <|
+    if cDir.isEmpty || ctx.currentRole.isEmpty then
+      .inl defaultWbPreludes
+    else
+      .inr <|
+        (loadRoleManifestMachine cDir ctx.currentRole).map fun
+          | .ok rm   => rm.worldPreludeFiles
+          | .error _ => defaultWbPreludes
+  ).bind fun preludes =>
+    (PosixMachine.doneOr (A := Bytes) <|
+      if roleDir.isEmpty then .inl []
+      else
+        .inr <|
+          (readFileRawMachine (joinPath roleDir (utf8Bytes "mounted-tools.conf"))).map fun
+            | .ok bs   => bs
+            | .error _ => []
+    ).bind fun confTools =>
+      PosixMachine.ofFree (A := List (Bytes × Bytes)) do
+        let eRes : Ret (List (Bytes × Bytes)) ← FreeSys.call (PolyOp.getAttr .environ).toSys hEnv
+        let parentEnv : List (Bytes × Bytes) := match eRes with | .ok xs => xs | _ => []
+        let envTools := envGet parentEnv "LOJITA_MOUNTED_TOOLS"
+        let mergedTools :=
+          if confTools.isEmpty then envTools
+          else if envTools.isEmpty then confTools
+          else confTools ++ [10] ++ envTools
+        return [
+          (utf8Bytes "LOJITA_NODE_DIR",              ctx.nodeDir),
+          (utf8Bytes "LOJITA_WORKSPACE",             ctx.workspaceDir),
+          (utf8Bytes "LOJITA_KERNEL_SOCK",           ctx.kernelSock),
+          (utf8Bytes "LOJITA_CAS_DIR",               ctx.casDir),
+          (utf8Bytes "LOJITA_ROLE",                  ctx.currentRole),
+          (utf8Bytes "LOJITA_TASK_KEY",              envGet parentEnv "LOJITA_TASK_KEY"),
+          (utf8Bytes "LOJITA_WORLD_PRELUDES",        joinComma preludes),
+          (utf8Bytes "LOJITA_CHECKPOINT_SOCK",       envGet parentEnv "LOJITA_CHECKPOINT_SOCK"),
+          (utf8Bytes "LOJITA_CHECKPOINT_REPORT_KEY", envGet parentEnv "LOJITA_CHECKPOINT_REPORT_KEY"),
+          (utf8Bytes "LOJITA_SHARED_ENDPOINTS",      envGet parentEnv "LOJITA_SHARED_ENDPOINTS"),
+          (utf8Bytes "LOJITA_MOUNTED_TOOLS",         mergedTools),
+          (utf8Bytes "PATH",                         utf8Bytes "/usr/bin:/bin")
+        ]
 
 private def runSandboxedWorkbenchElfMachine
-    (nodeDir scratchDir binPath : Bytes) (cliArgs : List Bytes)
+    (childEnv : List (Bytes × Bytes)) (scratchDir binPath : Bytes) (cliArgs : List Bytes)
     (sealHash modName : Bytes) (timeoutMs : Nat) :=
   let capMs := if timeoutMs == 0 then 30000 else min timeoutMs 120000
   (PosixMachine.ofFree clockNsFree).bind fun stampNs =>
@@ -270,10 +402,7 @@ private def runSandboxedWorkbenchElfMachine
         let spec : SpawnSpec := {
           program         := binPath
           argv            := binPath :: cliArgs
-          envOverride     := some [
-            (utf8Bytes "LOJITA_NODE_DIR", nodeDir),
-            (utf8Bytes "PATH", utf8Bytes "/usr/bin:/bin")
-          ]
+          envOverride     := some childEnv
           cwd             := some scratchDir
           fdMap           := [(ifd, 0), (ofd, 1), (efd, 2)]
           newProcessGroup := true
@@ -357,7 +486,7 @@ structure WorkbenchRunArgs where
   code      : String
   /-- Entry function name inside the module namespace accepting `ws : ScopedWorkspace` (defaults to `tool`). -/
   entryFn   : String := "tool"
-  /-- Optional extra dependency `.lean` paths under `src/` or `spec/` in topological order (also screened by `WorkbenchTriage`). -/
+  /-- Optional extra dependency `.lean` paths under `src/` or `spec/` in topological order (local `src/`/`spec/` imports are also auto-discovered and screened by `WorkbenchTriage`). -/
   extraDeps : List String := []
   /-- Optional command-line arguments passed to the sandboxed workbench executable. -/
   args      : List String := []
@@ -378,76 +507,54 @@ private def workbenchRunExec (ctx : NodeRuntimeCtx) (args : WorkbenchRunArgs) :=
       | .error triageErr =>
         .inl (ToolOutcome.err triageErr)
       | .ok (rep, wrapperSrc) =>
-        let preludePaths := selectWorkbenchPreludePaths ctx.workspaceDir rep.imports
         let extraDepPaths := args.extraDeps.map utf8Bytes
         .inr <|
-          (readFileListAsModRefsMachine preludePaths).bind fun preRes =>
+          (resolveAutoWorkbenchDepsMachine ctx.nodeDir ctx.workspaceDir rep.imports extraDepPaths).bind fun depRes =>
             PosixMachine.doneOr (A := ToolOutcome) <|
-              match preRes with
-              | .error e => .inl (ToolOutcome.err (utf8Bytes "WORKBENCH_PRELUDE_ERROR: " ++ e))
-              | .ok preMods =>
+              match depRes with
+              | .error e => .inl (ToolOutcome.err e)
+              | .ok depMods =>
+                let allMods := depMods ++ [.inline userSrc, .inline wrapperSrc]
                 .inr <|
-                  (loadTriagedExtraDepsMachine ctx.nodeDir extraDepPaths).bind fun depRes =>
+                  (oracleBuildExe ctx.kernelSock allMods wrapperEntry).bind fun bRes =>
                     PosixMachine.doneOr (A := ToolOutcome) <|
-                      match depRes with
-                      | .error e => .inl (ToolOutcome.err e)
-                      | .ok extraMods =>
-                        let allMods := preMods ++ extraMods ++ [.inline userSrc, .inline wrapperSrc]
+                      match bRes with
+                      | .error ke => .inl (ToolOutcome.err (utf8Bytes "WORKBENCH_BUILD_REJECTED: " ++ ke))
+                      | .ok eSeal =>
                         .inr <|
-                          (oracleBuildExe ctx.kernelSock allMods wrapperEntry).bind fun bRes =>
+                          (oracleVerifyExe ctx.kernelSock ctx.casDir eSeal).bind fun okSeal =>
                             PosixMachine.doneOr (A := ToolOutcome) <|
-                              match bRes with
-                              | .error ke => .inl (ToolOutcome.err (utf8Bytes "WORKBENCH_BUILD_REJECTED: " ++ ke))
-                              | .ok eSeal =>
+                              if !okSeal then
+                                .inl (ToolOutcome.errStr "WORKBENCH_EXE_SEAL_INVALID")
+                              else
                                 .inr <|
-                                  (oracleVerifyExe ctx.kernelSock eSeal).bind fun vRes =>
-                                    PosixMachine.doneOr (A := ToolOutcome) <|
-                                      match vRes with
-                                      | .ok true =>
-                                        .inr <|
-                                          (PosixMachine.ofFree (A := Bytes × Bytes) do
-                                            ensureWorkbenchDirsFree ctx.nodeDir
-                                            let ns ← clockNsFree
-                                            let scratchDir := joinPath ctx.nodeDir (utf8Bytes ".node/scratch")
-                                            let binPath := joinPath scratchDir (utf8Bytes ".wb_" ++ natBytes ns ++ utf8Bytes ".elf")
-                                            return (scratchDir, binPath)
-                                          ).bind fun (scratchDir, binPath) =>
-                                            let blobPath := joinPath (joinPath ctx.casDir (utf8Bytes "blob")) eSeal.binBlobHash
-                                            (copyFileStreamMachine blobPath binPath 0o755).bind fun cRes =>
-                                              PosixMachine.doneOr (A := ToolOutcome) <|
-                                                match cRes with
-                                                | .error _ =>
-                                                  .inl (ToolOutcome.err (utf8Bytes "WORKBENCH_CAS_STAGE_FAILED: " ++ eSeal.binBlobHash))
-                                                | .ok () =>
-                                                  .inr <|
-                                                    (PosixMachine.ofFree (A := Unit) do
-                                                      let _ ← FreeSys.call (PolyOp.setAttr (.chmod (.atPath none binPath) 0o755)).toSys hFs
-                                                      return ()
-                                                    ).bind fun () =>
-                                                      runSandboxedWorkbenchElfMachine ctx.nodeDir scratchDir binPath
-                                                        (args.args.map utf8Bytes) eSeal.binBlobHash rep.modName args.timeoutMs
-                                      | _ =>
-                                        .inl (ToolOutcome.errStr "WORKBENCH_EXE_SEAL_INVALID")
+                                  (loadWorkbenchHostEnvMachine ctx).bind fun childEnv =>
+                                    (PosixMachine.ofFree (A := Bytes × Bytes) do
+                                      ensureWorkbenchDirsFree ctx.nodeDir
+                                      let ns ← clockNsFree
+                                      let scratchDir := joinPath ctx.nodeDir (utf8Bytes ".node/scratch")
+                                      let binPath := joinPath scratchDir (utf8Bytes ".wb_" ++ natBytes ns ++ utf8Bytes ".elf")
+                                      return (scratchDir, binPath)
+                                    ).bind fun (scratchDir, binPath) =>
+                                      let blobPath := joinPath (joinPath ctx.casDir (utf8Bytes "blob")) eSeal.binBlobHash
+                                      (copyFileStreamMachine blobPath binPath 0o755).bind fun cRes =>
+                                        PosixMachine.doneOr (A := ToolOutcome) <|
+                                          match cRes with
+                                          | .error _ =>
+                                            .inl (ToolOutcome.err (utf8Bytes "WORKBENCH_CAS_STAGE_FAILED: " ++ eSeal.binBlobHash))
+                                          | .ok () =>
+                                            .inr <|
+                                              (PosixMachine.ofFree (A := Unit) do
+                                                let _ ← FreeSys.call (PolyOp.setAttr (.chmod (.atPath none binPath) 0o755)).toSys hFs
+                                                return ()
+                                              ).bind fun () =>
+                                                runSandboxedWorkbenchElfMachine childEnv scratchDir binPath
+                                                  (args.args.map utf8Bytes) eSeal.binBlobHash rep.modName args.timeoutMs
 
-/-- Compile and execute a language-sandboxed Lean 4 workbench script (`def tool (ws : ScopedWorkspace) := ...` returning `WorkbenchM S UInt32`) inside `$LOJITA_NODE_DIR/.node/scratch/`.
-    - **Allowed imports**: `LojitaSys.Scope.{ScopedPath,ScopedFs,Base,Proofs}`, `LojitaCtx.Posix.{Types,Errno}`, `LojitaCtx.ColoredPolycategory.*`, `LojitaCtx.Oracle.{Base,Coalg,Spec}`, `Ownership.{Base,Spec,Prog}`, `LojitaKernel.*`, `LojitaSys.MathSystem.*`, `Std.*`, `Batteries.*`, `Mathlib.<Sub>.*` (raw `PolyOp`/`PosixMachine`/`FsLib` are replaced by `ScopedFs`).
-    - **`ScopedWorkspace` capabilities**: `ws.specCap : ReadOnlyDirCap` (`spec/`), `ws.srcCap : ReadWriteDirCap` (`src/`), `ws.scratchCap : ReadWriteDirCap` (`.node/scratch/`). Build safe paths via `ScopedRelPath.ofString`.
-    - **`WorkbenchM` combinators (`LojitaSys.Scope.ScopedFs`)**: `wbPure`, `wbMap`, `wbBind`, `wbAndThen`, `wbDoneOr`, `wbEither`, `wbLoop`, `wbPrintLine`, `wbEprintLine`, `wbReadFile`/`wbReadFileRW`, `wbWriteFileAtomic`, `wbEditExact`, `wbMkdirPath`, `wbUnlinkFile`, `wbListDir`/`wbListDirRW`, `wbSearchText`/`wbSearchTextRW`.
-    - **Minimal skeleton**:
-      ```lean
-      import LojitaCtx.Posix.Types
-      import LojitaSys.Scope.ScopedPath
-      import LojitaSys.Scope.ScopedFs
-      namespace Wb.Probe
-      open LojitaCtx.Posix LojitaSys.Scope.ScopedPath LojitaSys.Scope.ScopedFs
-      def tool (ws : ScopedWorkspace) :=
-        match ScopedRelPath.ofString "Spec.lean" with
-        | some rel => wbDoneOr <| .inr <| wbBind (wbReadFile ws.specCap rel) fun
-          | .ok bs   => wbAndThen (wbPrintLine ("Bytes: " ++ toString bs.length)) (wbPure (0 : UInt32))
-          | .error _ => wbPure (1 : UInt32)
-        | none => wbDoneOr (.inl (1 : UInt32))
-      end Wb.Probe
-      ``` -/
+/-- Compile and execute a capability-sandboxed Lean 4 child meta-layer workbench runner (`def tool (ws : ScopedWorkspace) := ...` returning `WorkbenchM S UInt32`) inside `$LOJITA_NODE_DIR/.node/scratch/`.
+    - **Auto-dependencies**: Transitive `src/*.lean` / `spec/*.lean` (screened by `WorkbenchTriage`) and allowed workspace imports (`LojitaSys.Scope.{ScopedPath,ScopedFs,Base,Proofs}`, `LojitaCtx.Posix.{Types,Errno}`, `LojitaCtx.ColoredPolycategory.*`, `LojitaCtx.Oracle.{Base,Coalg,Spec}`, `Ownership.{Base,Spec,Prog}`, `LojitaKernel.*`, `LojitaSys.MathSystem.*`, `Std.*`, `Batteries.*`, `Mathlib.<Sub>.*`) resolve automatically in topological order.
+    - **`ScopedWorkspace` capabilities**: `ws.specCap : ReadOnlyDirCap` (`spec/`), `ws.srcCap : ReadWriteDirCap` (`src/`), `ws.scratchCap : ReadWriteDirCap` (`.node/scratch/`), plus read-only ambient workspace perception (`wbReadAllowed`, `wbListAllowed`, `wbSearchAllowed`), host-bound `lojita-kerneld` verification/eval (`wbVerifyMod`, `wbEvalClosed`), parent-authorized `SharedCtx` / checkpoint IPC (`wbReportCheckpoint`, `wbCallSharedFrame`), and parent-mounted tool execution (`wbRunMountedTool`).
+    - **`WorkbenchM` combinators (`LojitaSys.Scope.ScopedFs`)**: `wbPure`, `wbMap`, `wbBind`, `wbAndThen`, `wbDoneOr`, `wbEither`, `wbLoop`, `wbPrintLine`, `wbEprintLine`, `wbReadFile`/`wbReadFileRW`, `wbWriteFileAtomic`, `wbEditExact`, `wbMkdirPath`, `wbUnlinkFile`, `wbListDir`/`wbListDirRW`, `wbSearchText`/`wbSearchTextRW`, `wbReadAllowed`, `wbListAllowed`, `wbSearchAllowed`, `wbVerifyMod`, `wbEvalClosed`, `wbReportCheckpoint`, `wbCallSharedFrame`, `wbRunMountedTool`. -/
 def workbenchRunTool :=
   NativeToolDef.mk "lojita_workbench_run" .metaWorkbench
     { opClasses          := [.acquire, .observe, .mutate, .getAttr, .setAttr, .await, .release]

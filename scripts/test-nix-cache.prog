@@ -1,0 +1,40 @@
+# Pure Prog declarative assembly & test pipeline for Standalone Nix-Style Content-Addressed Cache Component (0% bash)
+echo === [Nix Cache Pipeline] 0. Verify formal Nix DAG cache specs & closure proofs ===
+ping
+assert-no-proc kerneld-nixcache
+
+verify LojitaSys/Closure/Sha256.lean
+verify --dep LojitaSys/Closure/Sha256.lean LojitaSys/Cache/Spec.lean
+verify --dep LojitaSys/Closure/Sha256.lean --dep LojitaSys/Cache/Spec.lean LojitaSys/Cache/Proofs.lean
+
+echo === [Nix Cache Pipeline] 1. Build standalone lojita-cache-ctl ELF & anti-thrash suite ELF ===
+rm-tree .lojita/lojita-cache-ctl.new
+build-exe --dep LojitaSys/Closure/Sha256.lean --dep LojitaSys/Cache/Spec.lean LojitaSys/Cache/CacheCtlMain.lean LojitaSys.Cache.CacheCtlMain.app .lojita/lojita-cache-ctl.new
+rm-tree .lojita/lojita-cache-ctl
+copy-exec .lojita/lojita-cache-ctl.new .lojita/lojita-cache-ctl
+rm-tree .lojita/lojita-cache-ctl.new
+
+rm-tree .lojita/test-nix-cache-suite.new
+build-exe --dep Ownership/Base.lean --dep Ownership/Spec.lean --dep Ownership/Prog.lean --dep Ownership/ModelFunctor.lean --dep Ownership/PosixLaws.lean --dep Ownership/PosixFunctor.lean scripts/NixCacheSuiteMain.lean Gen.NixCacheSuiteMain.app .lojita/test-nix-cache-suite.new
+rm-tree .lojita/test-nix-cache-suite
+copy-exec .lojita/test-nix-cache-suite.new .lojita/test-nix-cache-suite
+rm-tree .lojita/test-nix-cache-suite.new
+
+echo === [Nix Cache Pipeline] 2. Declaratively initialize isolated Nix store & cache.conf (max_entries=8) ===
+rm-tree .lojita/test-nix-cache
+run-exe --expect-rc 0 --expect-substr "OK_CACHE_INIT" .lojita/lojita-cache-ctl init /root/Documents/Codex/handoffs/CodeTransport-730010e3/lojita-slim-exp/.lojita/test-nix-cache/store .lojita/test-nix-cache/cache.conf --max-entries 8 --high-water-mib 2048 --max-dead-drafts 0 --disk-l2 1 --disk-max-entries 64 --routing slot_sticky
+run-exe --expect-rc 0 --expect-substr "max_entries=8" .lojita/lojita-cache-ctl show-config .lojita/test-nix-cache/cache.conf
+
+echo === [Nix Cache Pipeline] 3. Run live anti-thrashing, sticky-routing & post-OOM L2 disk reuse suite ===
+run-exe --expect-rc 0 --expect-substr "PASS=true" .lojita/test-nix-cache-suite
+
+echo === [Nix Cache Pipeline] 4. Inspect populated Nix disk store & run offline DAG leaf-peeling GC ===
+run-exe --expect-rc 0 --expect-substr "CACHE_STATUS" .lojita/lojita-cache-ctl status .lojita/test-nix-cache/store
+run-exe --expect-rc 0 --expect-substr "OK_CACHE_GC" .lojita/lojita-cache-ctl gc .lojita/test-nix-cache/store --max-entries 8
+run-exe --expect-rc 0 --expect-substr "meta=8" .lojita/lojita-cache-ctl status .lojita/test-nix-cache/store
+
+echo === [Nix Cache Pipeline] 5. Cleanup temporary test dir & verify 0 orphan processes ===
+assert-no-proc kerneld-nixcache
+rm-tree .lojita/test-nix-cache
+ping
+echo === [Nix Cache Pipeline] ALL CHECKS PASSED ===

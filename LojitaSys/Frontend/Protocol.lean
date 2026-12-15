@@ -205,7 +205,7 @@ def runInput? (body : Bytes) (defaultHash : String) : Option RunInput := do
     (r.branchMode == "solve" || r.branchMode == "refute") &&
     (r.sessionMode == "fresh" || r.sessionMode == "resume") &&
     (r.taskKey.isEmpty || (slug? r.taskKey).isSome) && validHash r.closureHash &&
-    (r.backend == "codex" || r.backend == "mock"))
+    (r.backend == "codex" || r.backend == "agy" || r.backend == "mock"))
   return r
 
 def obj (fs : List (String × JVal)) : JVal := .obj (fs.map (fun (k,v) => (utf8Bytes k,v)))

@@ -320,7 +320,10 @@ private def inspectRunningTelemetryFree (rec : AsyncJobRecord) (nowMs : Nat) :
       utf8 " remainingMs=" ++ natToBytes rem
   let srcCnt ← countDirFilesFree (joinPath rec.workDir (utf8 "src"))
   let ledgerSz ← statSizeFree (joinPath rec.workDir (utf8 ".node/ledger"))
-  let (evSz, evTail) ← readFileTailLineFree (joinPath rec.workDir (utf8 ".node/codex_events.jsonl"))
+  let (evSz0, evTail0) ← readFileTailLineFree (joinPath rec.workDir (utf8 ".node/codex_events.jsonl"))
+  let (evSz, evTail) ←
+    if evSz0 > 0 then pure (evSz0, evTail0)
+    else readFileTailLineFree (joinPath rec.workDir (utf8 ".node/agy_events.jsonl"))
   let (logSz, logTail) ←
     if evSz == 0 then readFileTailLineFree (joinPath rec.workDir (utf8 ".node/last.log")) 512
     else pure (0, [])

@@ -1,0 +1,109 @@
+# Pure Prog End-to-End Verification, Refutation Gate, Assembler Build & Dual-Line Recipe Derivation
+echo === [CatRecipes] 0. Ping resident lojita-kerneld & check hygiene ===
+ping
+assert-no-proc cat-dev-nodes
+
+# Frozen L0 dependencies
+set K1 LojitaKernel/Kernel.lean
+set K2 LojitaKernel/EquipmentProofs.lean
+set K3 LojitaKernel/Recipe.lean
+set O1 Ownership/Base.lean
+set O2 Ownership/Spec.lean
+set O3 Ownership/Prog.lean
+set O4 Ownership/ModelFunctor.lean
+set O5 Ownership/PosixLaws.lean
+set O6 Ownership/PosixFunctor.lean
+
+# Core LojitaSys dependencies
+set M1 LojitaSys/MathSystem/Base.lean
+set M2 LojitaSys/MathSystem/Proofs.lean
+set M3 LojitaSys/MathSystem/ConstructiveSys.lean
+set S1 LojitaSys/Scope/Base.lean
+set S3 LojitaSys/Scope/ScopedPath.lean
+set S4 LojitaSys/Scope/ScopedFs.lean
+set CL1 LojitaSys/Closure/Sha256.lean
+set CL2 LojitaSys/Closure/Spec.lean
+set CL3 LojitaSys/Closure/CodecImpl.lean
+set CP1 LojitaSys/Component/Spec.lean
+set CP2 LojitaSys/Component/Profile.lean
+set CP3 LojitaSys/Component/PromptMonoid.lean
+set CH1 LojitaSys/Chassis/JsonRpc.lean
+set CH2 LojitaSys/Chassis/LedgerSpec.lean
+set CH3 LojitaSys/Chassis/LedgerProofs.lean
+set CH3B LojitaSys/Chassis/ProtocolSpec.lean
+set CH3E LojitaSys/Chassis/BoundedIo.lean
+set CH4 LojitaSys/Chassis/CheckpointServer.lean
+set CH5 LojitaSys/Chassis/McpLoop.lean
+set CH6 LojitaSys/Chassis/OrchEngine.lean
+set CH10 LojitaSys/Chassis/AsyncJobs.lean
+
+# 1. Categorical Component & Recipe Algebra + Prompt Examples
+set PKG1 LojitaSys/Component/PkgSpec.lean
+set RCP1 LojitaSys/Component/RecipeSpec.lean
+set RCP2 LojitaSys/Component/RecipeProofs.lean
+set RCP3 LojitaSys/Component/RecipeDecide.lean
+set EX1 LojitaSys/Prompts/Examples/ConflictRefuteExample.lean
+set EX2 LojitaSys/Prompts/Examples/LiftCutoffExample.lean
+
+echo === [CatRecipes] 1. Verify Component Recipe Polycategory, Proofs, Decide & Examples ===
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CP1} --dep ${CP2} ${PKG1}
+verify --dep ${K1} --dep ${K2} --dep ${K3} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CP1} --dep ${CP2} --dep ${PKG1} ${RCP1}
+verify --dep ${K1} --dep ${K2} --dep ${K3} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CP1} --dep ${CP2} --dep ${PKG1} --dep ${RCP1} ${RCP2}
+verify --dep ${K1} --dep ${K2} --dep ${K3} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CP1} --dep ${CP2} --dep ${PKG1} --dep ${RCP1} --dep ${RCP2} ${RCP3}
+verify --dep ${K1} --dep ${K2} --dep ${K3} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CP1} --dep ${CP2} --dep ${PKG1} --dep ${RCP1} --dep ${RCP2} ${EX1}
+verify-refute --dep ${K1} --dep ${K2} --dep ${K3} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CP1} --dep ${CP2} --dep ${PKG1} --dep ${RCP1} --dep ${RCP2} ${EX1} LojitaSys.Prompts.Examples.ConflictRefuteExample.conflict_tool_name_refuted
+verify --dep ${K1} --dep ${K2} --dep ${K3} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CP1} --dep ${CP2} --dep ${PKG1} --dep ${RCP1} --dep ${RCP2} --dep ${EX1} ${EX2}
+
+# 2. Pluggable Certified Async Orchestrator (LojitaSys/Orch/)
+set ORG1 LojitaSys/Orch/SafetyGate.lean
+set OA1 LojitaSys/Orch/DefaultAsync/Spec.lean
+set OA2 LojitaSys/Orch/DefaultAsync/Proofs.lean
+set OA3 LojitaSys/Orch/DefaultAsync/ModelCheck.lean
+set EX3 LojitaSys/Prompts/Examples/OrchSafetyExample.lean
+set OA4 LojitaSys/Orch/DefaultAsync/Impl.lean
+set OA5 LojitaSys/Orch/DefaultAsync/Pkg.lean
+
+echo === [CatRecipes] 2. Verify Pluggable Orch/SafetyGate & Certified DefaultAsync (Spec/Proofs/ModelCheck/Impl/Pkg) ===
+verify --dep ${K1} --dep ${K2} --dep ${K3} ${ORG1}
+verify --dep ${K1} --dep ${K2} --dep ${K3} --dep ${ORG1} ${OA1}
+verify --dep ${K1} --dep ${K2} --dep ${K3} --dep ${ORG1} --dep ${OA1} ${OA2}
+verify-refute --dep ${K1} --dep ${K2} --dep ${K3} --dep ${ORG1} --dep ${OA1} ${OA2} LojitaSys.Orch.DefaultAsync.Proofs.refute_leak_childCtrl
+verify --dep ${K1} --dep ${K2} --dep ${K3} --dep ${ORG1} --dep ${OA1} ${OA3}
+verify --dep ${K1} --dep ${K2} --dep ${K3} --dep ${M1} --dep ${M2} --dep ${M3} --dep ${ORG1} --dep ${OA1} --dep ${OA2} --dep ${OA3} ${EX3}
+verify --dep ${K1} --dep ${K2} --dep ${K3} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${S4} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} --dep ${CH10} --dep ${ORG1} ${OA4}
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CP1} --dep ${CP2} --dep ${PKG1} ${OA5}
+
+# 3. External CLI Models, Thin 2-Tuple/3-Tuple Packages & Dual-Line System Recipes
+set EXT1 LojitaSys/Catalog/ExtAssemblerTool.lean
+set EXT2 LojitaSys/Catalog/ExtOrchCliTool.lean
+set EXT3 LojitaSys/Catalog/ExtLean4dAdminTools.lean
+set PKGP LojitaSys/Catalog/Pkgs/CorePurePkgs.lean
+set PKGE LojitaSys/Catalog/Pkgs/CoreExtPkgs.lean
+set RECA LojitaSys/Catalog/Recipes/SolverSystemRecipe.lean
+set RECB LojitaSys/Catalog/Recipes/Lean4dAdminRecipe.lean
+
+echo === [CatRecipes] 3. Verify External Tool Models, PurePkg/ExtPkg Catalogs & Dual-Line CertifiedSystemRecipes ===
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${CP1} ${EXT1}
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${CP1} ${EXT2}
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${CP1} ${EXT3}
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CP1} --dep ${CP2} --dep ${PKG1} ${PKGP}
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${CL1} --dep ${CL2} --dep ${CP1} --dep ${CP2} --dep ${PKG1} --dep ${EXT1} --dep ${EXT2} --dep ${EXT3} ${PKGE}
+verify --dep ${K1} --dep ${K2} --dep ${K3} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${CL1} --dep ${CL2} --dep ${CP1} --dep ${CP2} --dep ${PKG1} --dep ${RCP1} --dep ${RCP2} --dep ${RCP3} --dep ${EXT1} --dep ${EXT2} --dep ${EXT3} --dep ${PKGP} --dep ${PKGE} --dep ${OA5} ${RECA}
+verify --dep ${K1} --dep ${K2} --dep ${K3} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${S3} --dep ${CL1} --dep ${CL2} --dep ${CP1} --dep ${CP2} --dep ${PKG1} --dep ${RCP1} --dep ${RCP2} --dep ${RCP3} --dep ${EXT1} --dep ${EXT2} --dep ${EXT3} --dep ${PKGP} --dep ${PKGE} ${RECB}
+
+echo === [CatRecipes] 4. Rebuild Upgraded .lojita/lojita-assembler via .lojita/build-assembler ===
+run-exe --expect-rc 0 --expect-substr "OK build-assembler completed" .lojita/build-assembler
+
+echo === [CatRecipes] 5. Assemble Recipe Line A (SolverSystemRecipe.certifiedRecipe) & Verify Fast Cache Hit ===
+run-exe --expect-rc 0 --expect-substr "CLOSURE_HASH=" .lojita/lojita-assembler assemble ${RECA} LojitaSys.Catalog.Recipes.SolverSystemRecipe.certifiedRecipe --materialize
+run-exe --expect-rc 0 --expect-substr "CACHE_HIT=true" --expect-substr "BUILD_EXE_CALLS=0" .lojita/lojita-assembler assemble ${RECA} LojitaSys.Catalog.Recipes.SolverSystemRecipe.certifiedRecipe --materialize
+
+echo === [CatRecipes] 6. Assemble Recipe Line B (Lean4dAdminRecipe.certifiedRecipe) & Verify Fast Cache Hit ===
+run-exe --expect-rc 0 --expect-substr "CLOSURE_HASH=" .lojita/lojita-assembler assemble ${RECB} LojitaSys.Catalog.Recipes.Lean4dAdminRecipe.certifiedRecipe --materialize
+run-exe --expect-rc 0 --expect-substr "CACHE_HIT=true" --expect-substr "BUILD_EXE_CALLS=0" .lojita/lojita-assembler assemble ${RECB} LojitaSys.Catalog.Recipes.Lean4dAdminRecipe.certifiedRecipe --materialize
+
+echo === [CatRecipes] 7. Verify Legacy SystemProfile Backward Compatibility ===
+run-exe --expect-rc 0 --expect-substr "CLOSURE_HASH=" .lojita/lojita-assembler assemble LojitaSys/Catalog/Profiles/SelfBootstrapProfile.lean LojitaSys.Catalog.Profiles.SelfBootstrapProfile.profile --materialize
+run-exe --expect-rc 0 --expect-substr "CLOSURE_HASH=" .lojita/lojita-assembler assemble LojitaSys/Catalog/Profiles/RootWorldProfile.lean LojitaSys.Catalog.Profiles.RootWorldProfile.profile --materialize
+
+echo === [CatRecipes] ALL CATEGORICAL RECIPES VERIFIED, ASSEMBLER REBUILT & DUAL-LINE CLOSURES SEALED ===

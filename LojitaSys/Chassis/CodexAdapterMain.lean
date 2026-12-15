@@ -152,22 +152,25 @@ private def buildCombinedPrompt (skillOpt : Option Bytes) (promptBytes : Bytes)
     match skillOpt with
     | some sk => sk ++ utf8Bytes "\n---\n"
     | none    => []
+  let optCtxLine (k : String) : Bytes :=
+    let v := envGet env k
+    if v.isEmpty then [] else utf8Bytes ("- " ++ k ++ ": ") ++ v ++ [10]
   let ctx :=
-    utf8Bytes "## Runtime Context (Injected by LojitaSys)\n" ++
+    utf8Bytes "## Node Instance Context\n" ++
     utf8Bytes "- LOJITA_WORKSPACE: "    ++ envGet env "LOJITA_WORKSPACE"    ++ [10] ++
     utf8Bytes "- LOJITA_NODE_DIR: "     ++ envGet env "LOJITA_NODE_DIR"     ++ [10] ++
     utf8Bytes "- LOJITA_CLOSURE_HASH: " ++ envGet env "LOJITA_CLOSURE_HASH" ++ [10] ++
     utf8Bytes "- LOJITA_ROLE: "         ++ envGet env "LOJITA_ROLE"         ++ [10] ++
     utf8Bytes "- LOJITA_BRANCH_MODE: "  ++ envGet env "LOJITA_BRANCH_MODE"  ++ [10] ++
     utf8Bytes "- LOJITA_TASK_KEY: "     ++ envGet env "LOJITA_TASK_KEY"     ++ [10] ++
-    utf8Bytes "- LOJITA_SPEC_FILE: "    ++ envGet env "LOJITA_SPEC_FILE"    ++ [10] ++
-    utf8Bytes "- LOJITA_SPEC_GOAL: "    ++ envGet env "LOJITA_SPEC_GOAL"    ++ [10] ++
-    utf8Bytes "- LOJITA_WITNESS: "      ++ envGet env "LOJITA_WITNESS"      ++ [10] ++
-    utf8Bytes "- LOJITA_DEPS: "         ++ envGet env "LOJITA_DEPS"         ++ [10] ++
-    (let ck := envGet env "LOJITA_CHECKPOINT_SOCK"
-     if ck.isEmpty then []
-     else utf8Bytes "- LOJITA_CHECKPOINT_SOCK: " ++ ck ++ utf8Bytes " (mounted; push milestones via lojita_report_checkpoint)\n") ++
-    utf8Bytes "\n## Task Prompt\n"
+    optCtxLine "LOJITA_SPEC_FILE" ++
+    optCtxLine "LOJITA_SPEC_GOAL" ++
+    optCtxLine "LOJITA_WITNESS" ++
+    optCtxLine "LOJITA_DEPS" ++
+    optCtxLine "LOJITA_TASK_IMAGE" ++
+    optCtxLine "LOJITA_REF_ORACLE_BIN" ++
+    optCtxLine "LOJITA_CHECKPOINT_SOCK" ++
+    utf8Bytes "\n## Assigned Sequent Task\n"
   pre ++ ctx ++ promptBytes
 
 private def closureMcpConfigArgs (nodeDir workspace kernelSock casDir orchBin asmBin
@@ -244,7 +247,10 @@ private def buildCodexArgv (nodeDir workspace kernelSock casDir orchBin asmBin
     closureHash roleId roleDir codexHome reasoningEffort serviceTier cleanCatPath refOracleBin
     taskImage ckptSock reportKey
   if mode == utf8Bytes "resume" && !sessionRef.isEmpty then
-    [prog, utf8Bytes "exec", utf8Bytes "resume",
+    [prog, utf8Bytes "exec",
+     utf8Bytes "-C", nodeDir,
+     utf8Bytes "-s", utf8Bytes "read-only",
+     utf8Bytes "resume",
      utf8Bytes "--ignore-user-config", utf8Bytes "--ignore-rules",
      utf8Bytes "--skip-git-repo-check"] ++
     mcpArgs ++

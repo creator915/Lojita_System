@@ -1,11 +1,17 @@
 import Lean
 import Lojita.Kernel.KernelLimits
+import LojitaSys.Component.Spec
 import LojitaSys.Component.Profile
+import LojitaSys.Component.PkgSpec
+import LojitaSys.Component.RecipeSpec
 
 namespace LojitaAssembler.EnvLoader
-open Lean System LojitaSys.Component.Profile
+open Lean Meta System
+open LojitaSys.Component.Spec LojitaSys.Component.Profile
+open LojitaSys.Component.PkgSpec LojitaSys.Component.RecipeSpec
 
-/-- Result of loading a `SystemProfile` and importing all referenced `DeclRef` modules into a `Lean.Environment`. -/
+/-- Result of loading a `CertifiedSystemRecipe` / `AssembledSystem` (or legacy `SystemProfile`)
+    and importing all referenced `DeclRef` and `VerifiedExampleRef` modules into a `Lean.Environment`. -/
 structure LoadedProfileEnv where
   workspace      : FilePath
   toolchainRoot  : FilePath
@@ -14,6 +20,7 @@ structure LoadedProfileEnv where
   profileModName : Name
   profileDecl    : Name
   profile        : SystemProfile
+  assembledSys?  : Option AssembledSystem := none
   env            : Environment
   dynFileMap     : Std.HashMap Name FilePath
   dynWorkDir?    : Option FilePath
@@ -208,8 +215,7 @@ private def getMtimeNano? (p : FilePath) : IO (Option Int) := do
   catch _ =>
     return none
 
-/-- Compile any missing or stale `.olean`s in topological order for `roots`
-    (static workspace modules go to `.lake/build/lojitasys/`, dynamic files go to `dynBuildDir`). -/
+/-- Compile any missing or stale `.olean`s in topological order for `roots`. -/
 def ensureOleansForRoots (ws tcRoot dynBuildDir dynStageDir : FilePath)
     (dynFileMap : Std.HashMap Name FilePath) (roots : List Name) : IO Unit := do
   let topo ← collectLocalDepsTopo ws dynFileMap roots
@@ -285,7 +291,7 @@ partial def registerDirLeanFiles (dir : FilePath)
       catch _ => pure ()
   return m
 
-/-- Resolve a path referenced in `worldPreludeFiles` / `objServiceSpecs` relative to workspace or profile/node dirs. -/
+/-- Resolve a path referenced in `worldPreludeFiles` / `objServiceSpecs` / `verifiedExamples` relative to workspace or profile/node dirs. -/
 def resolveProfileRefPath? (ws profileFile : FilePath) (rawPath : String) : IO (Option FilePath) := do
   let fp := FilePath.mk rawPath
   if fp.isAbsolute then
@@ -307,6 +313,60 @@ def resolveProfileRefPath? (ws profileFile : FilePath) (rawPath : String) : IO (
       return some (← IO.FS.realPath cand)
   return none
 
+private def dedupStrings (xs : List String) : List String :=
+  xs.foldl (fun acc x => if x.isEmpty || acc.contains x then acc else acc ++ [x]) []
+
+private def dedupDeclRefs (xs : List DeclRef) : List DeclRef :=
+  xs.foldl (fun acc x => if acc.contains x then acc else acc ++ [x]) []
+
+/-- Lower an `AssembledSystem` (derived from a `CertifiedSystemRecipe`) into its concrete
+    `SystemProfile` manifest image (zero `customGlobalPrompt`). -/
+def lowerAssembledSystemToProfile (sys : AssembledSystem) : Except String SystemProfile := do
+  let mut roleSpecs : List RoleSpec := []
+  let mut activations : List ServiceActivationEntry := []
+  for ar in sys.roles do
+    let some ms0 := firstMathSys? ar.mountedPkgs
+      | throw s!"ROLE_MISSING_MATHSYS: role `{ar.roleId}` in `{sys.systemName}` mounts no package declaring a `MathSysPkg`"
+    let mut objImps := ms0.allowedObjImports
+    let mut preludes := ms0.worldPreludeFiles
+    let mut hasMain := false
+    for pkg in ar.mountedPkgs do
+      match pkg with
+      | .pure p =>
+        objImps := dedupStrings (objImps ++ p.allowedObjImports)
+        preludes := dedupStrings (preludes ++ p.worldPreludeFiles)
+        hasMain := hasMain || p.deliverableHasMain
+        for act in p.serviceActivations do
+          if !activations.any (fun e => e.serviceId == act.serviceId) then
+            activations := activations ++ [act]
+      | .ext _ => pure ()
+    let mergedMs : MathSysPkg := {
+      ms0 with
+      allowedObjImports := objImps
+      worldPreludeFiles := preludes
+    }
+    let toolRefs := dedupDeclRefs (ar.mountedPkgs.foldl (fun acc pkg =>
+      acc ++ pkg.toolBindings.map (·.decl)) [])
+    roleSpecs := roleSpecs ++ [{
+      roleId            := ar.roleId
+      allowedScopeKinds := ar.ceilingScopes
+      metaTools         := toolRefs
+      objectEnv         := { mathSys := mergedMs, deliverableHasMain := hasMain }
+      allowedChildRoles := ar.allowedChildRoles
+      defaultBackend    := ar.defaultBackend
+      defaultTimeoutMs  := ar.defaultTimeoutMs
+    }]
+  return {
+    profileName                := sys.systemName
+    roles                      := roleSpecs
+    rootRole                   := sys.rootRole
+    defaultLeafRole            := sys.defaultLeafRole
+    serviceActivations         := activations
+    maxConcurrency             := sys.maxConcurrency
+    enableEmpiricalObservation := true
+    customGlobalPrompt         := ""
+  }
+
 /-- Collect all `DeclRef.moduleName`s referenced across all roles in a `SystemProfile`. -/
 def collectProfileDeclRefModules (prof : SystemProfile) : List Name := Id.run do
   let mut out : List Name := []
@@ -321,6 +381,54 @@ def collectProfileDeclRefModules (prof : SystemProfile) : List Name := Id.run do
       out := addMod hl.moduleName out
   return out
 
+/-- Collect all `DeclRef` and `VerifiedExampleRef` module names referenced across an `AssembledSystem`. -/
+def collectAssembledExtraModules (ws profileFile : FilePath) (sys : AssembledSystem) :
+    IO (List Name × List (Name × FilePath)) := do
+  let mut mods : List Name := []
+  let mut dynPairs : List (Name × FilePath) := []
+  let addMod (s : String) (xs : List Name) : List Name :=
+    let n := parseDotName s
+    if n.isAnonymous || xs.contains n then xs else xs ++ [n]
+  let mut examplePaths : List String := []
+  let collectSlot (sl : PromptSlot) (mAcc : List Name) (eAcc : List String) : List Name × List String :=
+    let m1 := sl.exportedDecls.foldl (fun a d => addMod d.moduleName a) mAcc
+    let e1 := sl.verifiedExamples.foldl (fun a ex =>
+      if ex.leanFile.isEmpty || a.contains ex.leanFile then a else a ++ [ex.leanFile]) eAcc
+    (m1, e1)
+  for ar in sys.roles do
+    let (m0, e0) := collectSlot ar.commonSystemPrompt mods examplePaths
+    mods := m0
+    examplePaths := e0
+    for pkg in ar.mountedPkgs do
+      let (m1, e1) := collectSlot pkg.prompt mods examplePaths
+      mods := m1
+      examplePaths := e1
+      for tb in pkg.toolBindings do
+        mods := addMod tb.decl.moduleName mods
+      for md in pkg.modelDecls do
+        mods := addMod md.moduleName mods
+      for gt in pkg.compileTimeGates do
+        mods := addMod gt.moduleName mods
+      if let some ms := pkg.mathSys? then
+        mods := addMod ms.mathSystemDecl.moduleName mods
+        for hl in ms.highlightedDecls do
+          mods := addMod hl.moduleName mods
+  for exRel in examplePaths do
+    if let some resolved ← resolveProfileRefPath? ws profileFile exRel then
+      let exSrc ← IO.FS.readFile resolved
+      let exMod := extractDeclaredModName resolved exSrc
+      mods := if mods.contains exMod then mods else mods ++ [exMod]
+      let canonPath := ws / modNameToRelPath exMod "lean"
+      let sameAsCanon ←
+        if ← canonPath.pathExists then
+          pure ((← IO.FS.realPath canonPath) == resolved)
+        else pure false
+      if !sameAsCanon then
+        dynPairs := dynPairs ++ [(exMod, resolved)]
+    else
+      throw (IO.userError s!"MISSING_VERIFIED_EXAMPLE_FILE: `{exRel}` not found")
+  return (mods, dynPairs)
+
 /-- Clean up any temporary dynamic `.olean` build directory created during `loadProfileAndEnv`. -/
 def cleanupLoadedEnv (loaded : LoadedProfileEnv) : IO Unit := do
   if let some d := loaded.dynWorkDir? then
@@ -329,8 +437,25 @@ def cleanupLoadedEnv (loaded : LoadedProfileEnv) : IO Unit := do
         IO.FS.removeDirAll d
     catch _ => pure ()
 
-/-- Load `profileFile`, evaluate `profileDeclName : SystemProfile`, dynamically compile/import all
-    referenced `DeclRef` and `worldPreludeFiles` modules, and return a ready `LoadedProfileEnv`. -/
+private def evalCertifiedRecipeSystem (env : Environment) (fileName : String) (decl : Name) :
+    IO AssembledSystem := do
+  let opts : Options := ({} : Options).set `maxHeartbeats (400000 : Nat)
+  let ctx : Core.Context := {
+    fileName      := fileName
+    fileMap       := default
+    options       := opts
+    maxHeartbeats := Core.getMaxHeartbeats opts
+    maxRecDepth   := 4096
+  }
+  let act : MetaM AssembledSystem := do
+    let projExpr ← Meta.mkAppM ``CertifiedSystemRecipe.extractSystem #[mkConst decl]
+    unsafe Meta.evalExpr AssembledSystem (mkConst ``AssembledSystem) projExpr
+  let (sys, _) ← (act.run' {} {}).toIO ctx { env := env }
+  return sys
+
+/-- Load `profileFile`, evaluate `CertifiedSystemRecipe` / `AssembledSystem` (or legacy `SystemProfile`),
+    dynamically compile/import all referenced `DeclRef`, `VerifiedExampleRef`, and `worldPreludeFiles`
+    modules, and return a ready `LoadedProfileEnv`. -/
 def loadProfileAndEnv (ws : FilePath) (profileFileArg : FilePath) (profileDeclStr : String)
     (extraSrcDirs : List FilePath := []) (extraLeanFiles : List FilePath := []) :
     IO LoadedProfileEnv := do
@@ -353,7 +478,6 @@ def loadProfileAndEnv (ws : FilePath) (profileFileArg : FilePath) (profileDeclSt
     let dynBuildDir := dynWorkDir / "olean"
     let dynStageDir := dynWorkDir / "src"
 
-    -- Index any extra source dirs / extra lean files and dynamic profile file (if not at canonical ws path)
     let mut dynMap : Std.HashMap Name FilePath := {}
     let canonicalWsPath := ws / modNameToRelPath profileModName "lean"
     let isCanonicalWs ←
@@ -373,17 +497,32 @@ def loadProfileAndEnv (ws : FilePath) (profileFileArg : FilePath) (profileDeclSt
         let fSrc ← IO.FS.readFile fAbs
         dynMap := dynMap.insert (extractDeclaredModName fAbs fSrc) fAbs
 
-    -- Pass 1: Compile and import the profile module itself so we can evaluate `SystemProfile`
+    -- Pass 1: Compile and import the recipe/profile module itself
     ensureOleansForRoots ws tcRoot dynBuildDir dynStageDir dynMap [profileModName]
     let sp ← computeSearchPaths ws tcRoot [dynBuildDir]
     Lean.searchPathRef.set sp
     unsafe Lean.enableInitializersExecution
     let env1 ← Lean.importModules #[{ module := profileModName }] {} (trustLevel := 0) (loadExts := true)
-    let prof : SystemProfile ← IO.ofExcept <|
-      unsafe env1.evalConstCheck SystemProfile Options.empty
-        ``LojitaSys.Component.Profile.SystemProfile profileDecl
+    let some declInfo := env1.find? profileDecl
+      | throw (IO.userError s!"UNKNOWN_PROFILE_DECL: `{profileDeclStr}` not found in `{profileModName}`")
 
-    -- Register any dynamic worldPreludeFiles / objServiceSpecs referenced by the evaluated profile!
+    let (prof, assembledSys?) ←
+      if declInfo.type.isConstOf ``CertifiedSystemRecipe then do
+        let sys ← evalCertifiedRecipeSystem env1 profileFile.toString profileDecl
+        let p ← IO.ofExcept (lowerAssembledSystemToProfile sys |>.mapError IO.userError)
+        pure (p, some sys)
+      else if declInfo.type.isConstOf ``AssembledSystem then do
+        let sys ← IO.ofExcept <|
+          unsafe env1.evalConstCheck AssembledSystem Options.empty ``AssembledSystem profileDecl
+        let p ← IO.ofExcept (lowerAssembledSystemToProfile sys |>.mapError IO.userError)
+        pure (p, some sys)
+      else do
+        let p ← IO.ofExcept <|
+          unsafe env1.evalConstCheck SystemProfile Options.empty
+            ``LojitaSys.Component.Profile.SystemProfile profileDecl
+        pure (p, none)
+
+    -- Register any dynamic worldPreludeFiles / objServiceSpecs referenced by the evaluated profile
     for r in prof.roles do
       for wp in r.objectEnv.mathSys.worldPreludeFiles ++ r.objectEnv.objServiceSpecs do
         if wp.endsWith ".lean" then
@@ -400,13 +539,20 @@ def loadProfileAndEnv (ws : FilePath) (profileFileArg : FilePath) (profileDeclSt
               if let some wDir := resolved.parent then
                 dynMap ← registerDirLeanFiles wDir dynMap
 
-    -- Pass 2: Compile any missing/stale `.olean`s for ALL `DeclRef.moduleName`s in the profile
-    let declMods := collectProfileDeclRefModules prof
+    let mut extraSysMods : List Name := []
+    if let some sys := assembledSys? then
+      let (eMods, eDyn) ← collectAssembledExtraModules ws profileFile sys
+      extraSysMods := eMods
+      for (mName, mPath) in eDyn do
+        dynMap := dynMap.insert mName mPath
+
+    -- Pass 2: Compile any missing/stale `.olean`s for ALL referenced modules
+    let baseMods := collectProfileDeclRefModules prof
+    let mergedMods := extraSysMods.foldl (fun acc m => if acc.contains m then acc else acc ++ [m]) baseMods
     let allRoots :=
-      if declMods.contains profileModName then declMods else profileModName :: declMods
+      if mergedMods.contains profileModName then mergedMods else profileModName :: mergedMods
     ensureOleansForRoots ws tcRoot dynBuildDir dynStageDir dynMap allRoots
 
-    -- Import the unified reflection Environment covering profile + all referenced DeclRef modules
     let sp2 ← computeSearchPaths ws tcRoot [dynBuildDir]
     Lean.searchPathRef.set sp2
     let alreadyLoaded := allRoots.all fun m => (env1.getModuleIdx? m).isSome
@@ -425,6 +571,7 @@ def loadProfileAndEnv (ws : FilePath) (profileFileArg : FilePath) (profileDeclSt
       profileModName := profileModName
       profileDecl    := profileDecl
       profile        := prof
+      assembledSys?  := assembledSys?
       env            := env2
       dynFileMap     := dynMap
       dynWorkDir?    := some dynWorkDir

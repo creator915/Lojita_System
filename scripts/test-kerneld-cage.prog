@@ -1,0 +1,20 @@
+# Pure Prog declarative test pipeline for lojita-kerneld cgroup v2 isolation, zero-false-positive & chaos suite (0% bash)
+echo === [Kerneld Cage Test] 0. Ping resident lojita-kerneld ===
+ping
+assert-no-proc kerneld-chaos
+
+echo === [Kerneld Cage Test] 1. Build sealed chaos & zero-false-positive suite ELF ===
+rm-tree .lojita/test-kerneld-chaos.new
+build-exe --dep Ownership/Base.lean --dep Ownership/Spec.lean --dep Ownership/Prog.lean --dep Ownership/ModelFunctor.lean --dep Ownership/PosixLaws.lean --dep Ownership/PosixFunctor.lean scripts/KerneldChaosSuiteMain.lean Gen.KerneldChaosSuiteMain.app .lojita/test-kerneld-chaos.new
+rm-tree .lojita/test-kerneld-chaos
+copy-exec .lojita/test-kerneld-chaos.new .lojita/test-kerneld-chaos
+rm-tree .lojita/test-kerneld-chaos.new
+
+echo === [Kerneld Cage Test] 2. Run 31-case isolated 4 GiB cgroup v2 chaos, cbv & purity suite ===
+run-exe --expect-rc 0 --expect-substr "PASSED=31 FAILED=0" .lojita/test-kerneld-chaos
+
+echo === [Kerneld Cage Test] 3. Verify orphan hygiene & clean temporary chaos log ===
+assert-no-proc kerneld-chaos
+rm-tree .lojita/kerneld-chaos.log
+ping
+echo === [Kerneld Cage Test] ALL 31/31 PASSED & RESIDENT DAEMON HEALTHY ===
