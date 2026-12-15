@@ -447,7 +447,7 @@ private def buildAndRunWorldMachine (ctx : NodeRuntimeCtx)
                             utf8 "SEAL=" ++ es.binBlobHash ++
                             utf8 " ENTRY=" ++ es.entry ++
                             (if keepRel.isEmpty then [] else utf8 " BIN=" ++ keepAbs) ++ [10]
-                          return { isError := baseOut.isError, text := sealHdr ++ baseOut.text }
+                          return { isError := baseOut.isError, text := sealHdr ++ baseOut.textBytes }
 
 private def worldRunExec (ctx : NodeRuntimeCtx) (args : WorldRunArgs) :=
   let wd := if args.cwd.isEmpty then ctx.nodeDir else resolveAbs ctx.nodeDir (utf8 args.cwd)

@@ -125,7 +125,7 @@ private def parseYamlField (raw : Bytes) (key : String) : Bytes :=
 
 private def jField? (jv : JVal) (k : String) : Option JVal :=
   match jv with
-  | .obj fs => (fs.find? (fun p => p.1 == b k)).map Prod.snd
+  | .obj fs => (fs.find? (fun p => p.1 == k)).map Prod.snd
   | _       => none
 
 private def countActiveTestsInJson (raw : Bytes) : Nat :=

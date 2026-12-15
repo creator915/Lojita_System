@@ -11,28 +11,64 @@ import LojitaSys.Scope.Base
 namespace LojitaSys.Component.Spec
 open LojitaCtx.Posix LojitaCtx.Oracle Ownership.Spec LojitaSys.Scope.Base
 
-/-- Runtime environment context bound once at MCP process startup for a specific node instance. -/
+/-- Runtime environment context bound at MCP process startup (and overlaid per-session when
+    multiplexed under a shared `codex app-server` via host-injected `params._meta.threadId`). -/
 structure NodeRuntimeCtx where
-  nodeDir          : Bytes
-  workspaceDir     : Bytes
-  kernelSock       : Bytes
-  casDir           : Bytes
-  closureTreeHash  : Bytes
-  currentRole      : Bytes
-  orchBinPath      : Bytes
-  assemblerBinPath : Bytes
+  nodeDir             : Bytes
+  workspaceDir        : Bytes
+  kernelSock          : Bytes
+  casDir              : Bytes
+  closureTreeHash     : Bytes
+  currentRole         : Bytes
+  orchBinPath         : Bytes
+  assemblerBinPath    : Bytes
+  sessionRegistryDir  : Bytes := []
+  taskKey             : Bytes := []
+  checkpointSock      : Bytes := []
+  checkpointReportKey : Bytes := []
+  taskImage           : Bytes := []
+  refOracleBin        : Bytes := []
   deriving Repr, DecidableEq, Inhabited
 
-/-- Structured MCP tool outcome (`isError = true` surfaces domain error text cleanly to the agent). -/
+private def decodeUtf8LossySpec (ba : ByteArray) : String :=
+  match String.fromUTF8? ba with
+  | some s => s
+  | none =>
+    let rec go (i : Nat) (acc : ByteArray) : ByteArray :=
+      if h : i < ba.size then
+        let b := ba[i]
+        let safe := if b < 128 then b else 63
+        go (i + 1) (acc.push safe)
+      else acc
+    termination_by ba.size - i
+    (String.fromUTF8? (go 0 (ByteArray.emptyWithCapacity ba.size))).getD ""
+
+/-- Structured MCP tool outcome (`isError = true` surfaces domain error text cleanly to the agent).
+    `fastStr?` stores compact contiguous UTF-8 (`String` / `ByteArray`) without allocating `List UInt8`. -/
 structure ToolOutcome where
-  isError : Bool
-  text    : Bytes
+  isError  : Bool
+  text     : Bytes := []
+  fastStr? : Option String := none
   deriving Repr, DecidableEq, Inhabited
 
-def ToolOutcome.ok (text : Bytes) : ToolOutcome := ⟨false, text⟩
-def ToolOutcome.err (text : Bytes) : ToolOutcome := ⟨true, text⟩
-def ToolOutcome.okStr (s : String) : ToolOutcome := ⟨false, s.toUTF8.data.toList⟩
-def ToolOutcome.errStr (s : String) : ToolOutcome := ⟨true, s.toUTF8.data.toList⟩
+def ToolOutcome.ok (text : Bytes) : ToolOutcome := { isError := false, text := text }
+def ToolOutcome.err (text : Bytes) : ToolOutcome := { isError := true, text := text }
+def ToolOutcome.okStr (s : String) : ToolOutcome := { isError := false, fastStr? := some s }
+def ToolOutcome.errStr (s : String) : ToolOutcome := { isError := true, fastStr? := some s }
+def ToolOutcome.okBA (ba : ByteArray) : ToolOutcome :=
+  { isError := false, fastStr? := some (decodeUtf8LossySpec ba) }
+def ToolOutcome.errBA (ba : ByteArray) : ToolOutcome :=
+  { isError := true, fastStr? := some (decodeUtf8LossySpec ba) }
+
+def ToolOutcome.toByteArray (o : ToolOutcome) : ByteArray :=
+  match o.fastStr? with
+  | some s => s.toUTF8
+  | none   => o.text.toByteArray
+
+def ToolOutcome.textBytes (o : ToolOutcome) : Bytes :=
+  match o.fastStr? with
+  | some s => s.toUTF8.data.toList
+  | none   => o.text
 
 /-- Lexical scope classification of a pluggable `ToolPkg`. -/
 inductive ToolScopeKind where

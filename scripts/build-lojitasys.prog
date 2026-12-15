@@ -5,6 +5,8 @@ ping
 # Frozen L0 dependencies
 set K1 LojitaKernel/Kernel.lean
 set K2 LojitaKernel/ComputableRefute.lean
+set K3 LojitaKernel/EquipmentProofs.lean
+set K4 LojitaKernel/Recipe.lean
 set O1 Ownership/Base.lean
 set O2 Ownership/Spec.lean
 set O3 Ownership/Prog.lean
@@ -59,6 +61,8 @@ verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${CL1} 
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CP1} --dep ${CP2} ${CP3}
 
 # L3: Chassis
+set CH0A LojitaSys/Chassis/ChassisRecipeSpec.lean
+set CH0B LojitaSys/Chassis/ChassisRecipeProofs.lean
 set CH1 LojitaSys/Chassis/JsonRpc.lean
 set CH2 LojitaSys/Chassis/LedgerSpec.lean
 set CH3 LojitaSys/Chassis/LedgerProofs.lean
@@ -70,13 +74,19 @@ set CH4 LojitaSys/Chassis/CheckpointServer.lean
 set CH5 LojitaSys/Chassis/McpLoop.lean
 set CH6 LojitaSys/Chassis/OrchEngine.lean
 set CH7 LojitaSys/Chassis/OrchMain.lean
+set CH7B LojitaSys/Chassis/CodexAppClient.lean
 set CH8 LojitaSys/Chassis/CodexAdapterMain.lean
 set CH8B LojitaSys/Chassis/AgyNodeHookMain.lean
 set CH8C LojitaSys/Chassis/AgyAdapterMain.lean
 set CH9 LojitaSys/Chassis/MockAdapterMain.lean
 set CH10 LojitaSys/Chassis/AsyncJobs.lean
 
-echo === [LojitaSys Build] 4. Verify L3 Chassis (14 modules, incl. Formal Deadlock Proofs) ===
+echo === [LojitaSys Build] 4. Verify L3 Chassis (17 modules, incl. Categorical Recipes & Formal Deadlock Proofs) ===
+verify --dep ${K1} --dep ${K3} --dep ${K4} --dep ${M1} --dep ${M2} ${CH0A}
+verify --dep ${K1} --dep ${K3} --dep ${K4} --dep ${M1} --dep ${M2} --dep ${CH0A} ${CH0B}
+verify-refute --dep ${K1} --dep ${K3} --dep ${K4} --dep ${M1} --dep ${M2} --dep ${CH0A} ${CH0B} LojitaSys.Chassis.ChassisRecipeProofs.refute_dropping_frame_functor
+verify-refute --dep ${K1} --dep ${K3} --dep ${K4} --dep ${M1} --dep ${M2} --dep ${CH0A} ${CH0B} LojitaSys.Chassis.ChassisRecipeProofs.refute_per_node_instance_spawn
+verify-refute --dep ${K1} --dep ${K3} --dep ${K4} --dep ${M1} --dep ${M2} --dep ${CH0A} ${CH0B} LojitaSys.Chassis.ChassisRecipeProofs.refute_session_dir_collision
 verify ${CH1}
 verify --dep ${O1} --dep ${O2} ${CH2}
 verify --dep ${O1} --dep ${O2} --dep ${CH2} ${CH3}
@@ -88,7 +98,8 @@ verify --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} -
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CP1} --dep ${CH1} --dep ${CH3B} --dep ${CH3E} ${CH5}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} ${CH6}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CH7}
-verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CH8}
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CH7B}
+verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} --dep ${CH7B} ${CH8}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CP1} --dep ${CH1} --dep ${CH3B} --dep ${CH3E} --dep ${CH5} ${CH8B}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CH8C}
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CH9}
@@ -147,7 +158,7 @@ copy-exec .lojita/lojita-sys-orch.new .lojita/lojita-sys-orch
 rm-tree .lojita/lojita-sys-orch.new
 
 rm-tree .lojita/adapter-codex.new
-build-exe --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} ${CH8} LojitaSys.Chassis.CodexAdapterMain.app .lojita/adapter-codex.new
+build-exe --dep ${K1} --dep ${O1} --dep ${O2} --dep ${O3} --dep ${O4} --dep ${O5} --dep ${O6} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CL3} --dep ${CP1} --dep ${CH1} --dep ${CH2} --dep ${CH3} --dep ${CH3B} --dep ${CH3E} --dep ${CH4} --dep ${CH5} --dep ${CH6} --dep ${CH7B} ${CH8} LojitaSys.Chassis.CodexAdapterMain.app .lojita/adapter-codex.new
 rm-tree .lojita/adapter-codex
 copy-exec .lojita/adapter-codex.new .lojita/adapter-codex
 rm-tree .lojita/adapter-codex.new

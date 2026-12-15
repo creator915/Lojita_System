@@ -459,12 +459,15 @@ private def readModRefInline (p : FilePath) : IO ModRef := do
   return .inline ba.data.toList
 
 private def coreChassisRoots : List Name := [
+  `LojitaSys.Chassis.ChassisRecipeSpec,
+  `LojitaSys.Chassis.ChassisRecipeProofs,
   `LojitaSys.Chassis.ProtocolSpec,
   `LojitaSys.Chassis.ProtocolProofs,
   `LojitaSys.Chassis.ProtocolModelCheck,
   `LojitaSys.Chassis.BoundedIo,
   `LojitaSys.Chassis.McpLoop,
   `LojitaSys.Chassis.OrchMain,
+  `LojitaSys.Chassis.CodexAppClient,
   `LojitaSys.Chassis.CodexAdapterMain,
   `LojitaSys.Chassis.AgyNodeHookMain,
   `LojitaSys.Chassis.AgyAdapterMain,

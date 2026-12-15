@@ -940,7 +940,7 @@ private def buildAndRunOwnershipHostMachine (ctx : NodeRuntimeCtx)
                   utf8 "SEAL=" ++ es.binBlobHash ++
                   utf8 " ENTRY=" ++ es.entry ++
                   (if keepBin.isEmpty then [] else utf8 " BIN=" ++ targetBin) ++ [10]
-                return { isError := baseOut.isError, text := sealHdr ++ baseOut.text }
+                return { isError := baseOut.isError, text := sealHdr ++ baseOut.textBytes }
 
 private def agyOwnershipRunExec (ctx : NodeRuntimeCtx) (args : AgyOwnershipRunArgs) :=
   let wd := if args.cwd.isEmpty then ctx.workspaceDir else resolveAbs ctx.workspaceDir (utf8 args.cwd)

@@ -96,6 +96,14 @@ private def ensureTestbedRootFree (nodeDir : Bytes) : FreeSys CoreCaps (Except B
     | .error _ => return .error (utf8Bytes "MKDIR_FAILED: " ++ testbed)
     | .ok ()   => return .ok testbed
 
+private def baToBytesDeliv (ba : ByteArray) : Bytes :=
+  let rec go : Nat → Bytes → Bytes
+    | 0, acc => acc
+    | k + 1, acc =>
+      if h : k < ba.size then go k (ba[k] :: acc)
+      else go k acc
+  go ba.size []
+
 private def readFileRawMachine (path : Bytes) :=
   let flags : OpenFlags := { access := .readOnly, cloexec := true }
   let openAct : FreeSys CoreCaps (Ret Fd) :=
@@ -105,11 +113,11 @@ private def readFileRawMachine (path : Bytes) :=
       match oRes with
       | .ok fd =>
         .inr <|
-          (readAll hIo { fd := fd }).bind fun (rRes, _) =>
+          (readFdAllMachineBA fd).bind fun rRes =>
             PosixMachine.ofFree (A := Except Bytes Bytes) do
               let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo
               match rRes with
-              | .ok bs => return .ok bs
+              | .ok ba => return .ok (baToBytesDeliv ba)
               | _      => return .error (utf8Bytes "READ_FAILED: " ++ path)
       | _ => .inl (.error (utf8Bytes "OPEN_READ_FAILED: " ++ path))
 

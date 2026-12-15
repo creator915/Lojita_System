@@ -41,15 +41,15 @@ private def lookupEnv (env : List (Bytes × Bytes)) (k : String) : Bytes :=
   | some (_, v) => v
   | none        => []
 
-private def resolveOracleTargetFree : FreeSys CoreCaps (Except Bytes Bytes) := do
+private def resolveOracleTargetFree (ctx : NodeRuntimeCtx) : FreeSys CoreCaps (Except Bytes Bytes) := do
   let eRes : Ret (List (Bytes × Bytes)) ← FreeSys.call (PolyOp.getAttr .environ).toSys hEnv
   let env := match eRes with | .ok xs => xs | _ => []
-  let taskImg := lookupEnv env "LOJITA_TASK_IMAGE"
+  let taskImg := if !ctx.taskImage.isEmpty then ctx.taskImage else lookupEnv env "LOJITA_TASK_IMAGE"
   if !taskImg.isEmpty then
     -- Container cleanroom mode executes `/workspace/executable` directly inside `LOJITA_TASK_IMAGE`.
     return .ok (utf8 "/workspace/executable")
   else
-    let cand := lookupEnv env "LOJITA_REF_ORACLE_BIN"
+    let cand := if !ctx.refOracleBin.isEmpty then ctx.refOracleBin else lookupEnv env "LOJITA_REF_ORACLE_BIN"
     if cand.isEmpty then
       return .error (utf8 "REF_ORACLE_NOT_CONFIGURED: neither LOJITA_TASK_IMAGE nor LOJITA_REF_ORACLE_BIN is set by host")
     else
@@ -119,7 +119,7 @@ private def toProbeReq (a : RefOracleArgs) : CleanroomProbeRequest where
 
 private def probeRefOracleRun (ctx : NodeRuntimeCtx) (args : RefOracleArgs) :=
   (PosixMachine.ofFree (A := Except Bytes (Bytes × Bytes)) do
-    match ← resolveOracleTargetFree with
+    match ← resolveOracleTargetFree ctx with
     | .error e => return .error e
     | .ok exeAbs =>
       match ← ensureOracleTmpRootFree ctx.nodeDir with

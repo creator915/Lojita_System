@@ -405,6 +405,14 @@ def writeFileRawMachine (path content : Bytes) (mode : FileMode := 0o644) :=
               | _      => return .error (utf8 "WRITE_INPUT_FILE_FAILED: " ++ path)
       | _ => .inl (.error (utf8 "OPEN_INPUT_FILE_FAILED: " ++ path))
 
+private def baToBytesWd (ba : ByteArray) : Bytes :=
+  let rec go : Nat → Bytes → Bytes
+    | 0, acc => acc
+    | k + 1, acc =>
+      if h : k < ba.size then go k (ba[k] :: acc)
+      else go k acc
+  go ba.size []
+
 def readFileRawMachine (path : Bytes) :=
   let flags : OpenFlags := { access := .readOnly, cloexec := true }
   let openAct : FreeSys CoreCaps (Ret Fd) :=
@@ -414,12 +422,12 @@ def readFileRawMachine (path : Bytes) :=
       match oRes with
       | .ok fd =>
         .inr <|
-          (readAll hIo { fd := fd }).bind fun (rRes, _) =>
+          (LojitaSys.Chassis.JsonRpc.readAllFdMachineBA hIo fd).bind fun ba? =>
             PosixMachine.ofFree (A := Except Bytes Bytes) do
               let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo
-              match rRes with
-              | .ok bs => return .ok bs
-              | _      => return .error (utf8 "READ_OUTPUT_FILE_FAILED: " ++ path)
+              match ba? with
+              | some ba => return .ok (baToBytesWd ba)
+              | none    => return .error (utf8 "READ_OUTPUT_FILE_FAILED: " ++ path)
       | _ => .inl (.error (utf8 "OPEN_OUTPUT_FILE_FAILED: " ++ path))
 
 private def applyPostMetaFree (fullPath : Bytes) (isSymlink : Bool)
@@ -757,59 +765,59 @@ def rmTreeWorkdirFree (root : Bytes) : FreeSys CoreCaps Unit := do
 
 /- ## 5. JSON Serialization of In-Container Fixture Plan (`/opt/lojita_probe/plan.json`) -/
 
-private def jStr (s : String) : JVal := .str (utf8 s)
-private def jNat (n : Nat) : JVal := .num (natBytes n)
+private def jStr (s : String) : JVal := .str s
+private def jNat (n : Nat) : JVal := .num (toString n)
 
 private def encodeGitOpJson (g : GitFixtureOp) : JVal :=
   .obj [
-    (utf8 "op",     jStr g.op),
-    (utf8 "dirRel", jStr g.dirRel),
-    (utf8 "arg1",   jStr g.arg1),
-    (utf8 "arg2",   jStr g.arg2)
+    ("op",     jStr g.op),
+    ("dirRel", jStr g.dirRel),
+    ("arg1",   jStr g.arg1),
+    ("arg2",   jStr g.arg2)
   ]
 
 private def encodeMockRouteJson (r : MockHttpRoute) : JVal :=
   .obj [
-    (utf8 "path",        jStr r.path),
-    (utf8 "method",      jStr r.method),
-    (utf8 "status",      jNat r.status),
-    (utf8 "contentType", jStr r.contentType),
-    (utf8 "headers",     .arr (r.headers.map jStr)),
-    (utf8 "body",        jStr r.body),
-    (utf8 "isBase64",    .bool r.isBase64),
-    (utf8 "delayMs",     jNat r.delayMs)
+    ("path",        jStr r.path),
+    ("method",      jStr r.method),
+    ("status",      jNat r.status),
+    ("contentType", jStr r.contentType),
+    ("headers",     .arr (r.headers.map jStr)),
+    ("body",        jStr r.body),
+    ("isBase64",    .bool r.isBase64),
+    ("delayMs",     jNat r.delayMs)
   ]
 
 private def encodeLoopbackProbeJson (p : LoopbackProbe) : JVal :=
   .obj [
-    (utf8 "delayMs",         jNat p.delayMs),
-    (utf8 "port",            jNat p.port),
-    (utf8 "request",         jStr p.request),
-    (utf8 "isBase64",        .bool p.isBase64),
-    (utf8 "readTimeoutMs",   jNat p.readTimeoutMs),
-    (utf8 "stopTargetAfter", .bool p.stopTargetAfter)
+    ("delayMs",         jNat p.delayMs),
+    ("port",            jNat p.port),
+    ("request",         jStr p.request),
+    ("isBase64",        .bool p.isBase64),
+    ("readTimeoutMs",   jNat p.readTimeoutMs),
+    ("stopTargetAfter", .bool p.stopTargetAfter)
   ]
 
 private def encodeTimedFsJson (ev : TimedFsEvent) : JVal :=
   .obj [
-    (utf8 "delayMs",  jNat ev.delayMs),
-    (utf8 "op",       jStr ev.op),
-    (utf8 "path",     jStr ev.path),
-    (utf8 "destPath", jStr ev.destPath),
-    (utf8 "content",  jStr ev.content),
-    (utf8 "isBase64", .bool ev.isBase64)
+    ("delayMs",  jNat ev.delayMs),
+    ("op",       jStr ev.op),
+    ("path",     jStr ev.path),
+    ("destPath", jStr ev.destPath),
+    ("content",  jStr ev.content),
+    ("isBase64", .bool ev.isBase64)
   ]
 
 def serializeProbePlanJson (role : ProbeRole) (req : CleanroomProbeRequest) (capMs : Nat) : Bytes :=
   renderJVal <| .obj [
-    (utf8 "targetExe",      jStr (cleanroomTargetExe role)),
-    (utf8 "targetArgs",     .arr (req.args.map jStr)),
-    (utf8 "timeoutMs",      jNat capMs),
-    (utf8 "gitOps",         .arr (req.gitOps.map encodeGitOpJson)),
-    (utf8 "mockHttpPort",   jNat req.mockHttpPort),
-    (utf8 "mockHttpRoutes", .arr (req.mockHttpRoutes.map encodeMockRouteJson)),
-    (utf8 "loopbackProbes", .arr (req.loopbackProbes.map encodeLoopbackProbeJson)),
-    (utf8 "timedFsEvents",  .arr (req.timedFsEvents.map encodeTimedFsJson))
+    ("targetExe",      jStr (cleanroomTargetExe role)),
+    ("targetArgs",     .arr (req.args.map jStr)),
+    ("timeoutMs",      jNat capMs),
+    ("gitOps",         .arr (req.gitOps.map encodeGitOpJson)),
+    ("mockHttpPort",   jNat req.mockHttpPort),
+    ("mockHttpRoutes", .arr (req.mockHttpRoutes.map encodeMockRouteJson)),
+    ("loopbackProbes", .arr (req.loopbackProbes.map encodeLoopbackProbeJson)),
+    ("timedFsEvents",  .arr (req.timedFsEvents.map encodeTimedFsJson))
   ]
 
 /- ## 6. Unified Cleanroom Container + PTY + Binary-IO Execution Engine -/
@@ -914,7 +922,7 @@ def runCleanroomProbeMachine (ctx : NodeRuntimeCtx) (tbRoot : Bytes) (role : Pro
     let ns ← clockNsFree
     let eRes : Ret (List (Bytes × Bytes)) ← FreeSys.call (PolyOp.getAttr .environ).toSys hEnv
     let env := match eRes with | .ok xs => xs | _ => []
-    let taskImg := lookupEnvBytes env "LOJITA_TASK_IMAGE"
+    let taskImg := if !ctx.taskImage.isEmpty then ctx.taskImage else lookupEnvBytes env "LOJITA_TASK_IMAGE"
     let initBin? ← if req.needsFixtureInit then resolveProbeInitBinFree ctx else pure none
     return (ns, taskImg, initBin?)
   ).bind fun (ns, taskImg, initBin?) =>

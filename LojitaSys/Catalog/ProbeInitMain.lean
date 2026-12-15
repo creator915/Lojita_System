@@ -45,17 +45,17 @@ private structure ProbePlan where
 
 private def jField? (jv : JVal) (k : String) : Option JVal :=
   match jv with
-  | .obj fs => (fs.find? (fun p => p.1 == b k)).map Prod.snd
+  | .obj fs => (fs.find? (fun p => p.1 == k)).map Prod.snd
   | _       => none
 
 private def jStrD (jv : JVal) (k : String) (d : String := "") : String :=
   match jField? jv k with
-  | some (.str s) => bytesToStr s
+  | some (.str s) => s
   | _             => d
 
 private def jNatD (jv : JVal) (k : String) (d : Nat := 0) : Nat :=
   match jField? jv k with
-  | some (.num raw) => (LojitaSys.Chassis.JsonRpc.parseNatBytes raw).getD d
+  | some (.num raw) => (LojitaSys.Chassis.JsonRpc.parseNatStr raw).getD d
   | _               => d
 
 private def jBoolD (jv : JVal) (k : String) (d : Bool := false) : Bool :=
@@ -65,7 +65,7 @@ private def jBoolD (jv : JVal) (k : String) (d : Bool := false) : Bool :=
 
 private def jStrList (jv : JVal) (k : String) : List String :=
   match jField? jv k with
-  | some (.arr xs) => xs.filterMap fun | .str s => some (bytesToStr s) | _ => none
+  | some (.arr xs) => xs.filterMap fun | .str s => some s | _ => none
   | _              => []
 
 private def parseGitOp (jv : JVal) : Option GitFixtureOp :=

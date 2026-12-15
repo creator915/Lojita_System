@@ -37,7 +37,9 @@ set CH5 LojitaSys/Chassis/McpLoop.lean
 set CH6 LojitaSys/Chassis/OrchEngine.lean
 set CH10 LojitaSys/Chassis/AsyncJobs.lean
 
-# 1. Categorical Component & Recipe Algebra + Prompt Examples
+# 1. Categorical Component & Recipe Algebra + Chassis Dual-Mechanism Recipes + Prompt Examples
+set CH0A LojitaSys/Chassis/ChassisRecipeSpec.lean
+set CH0B LojitaSys/Chassis/ChassisRecipeProofs.lean
 set PKG1 LojitaSys/Component/PkgSpec.lean
 set RCP1 LojitaSys/Component/RecipeSpec.lean
 set RCP2 LojitaSys/Component/RecipeProofs.lean
@@ -45,7 +47,12 @@ set RCP3 LojitaSys/Component/RecipeDecide.lean
 set EX1 LojitaSys/Prompts/Examples/ConflictRefuteExample.lean
 set EX2 LojitaSys/Prompts/Examples/LiftCutoffExample.lean
 
-echo === [CatRecipes] 1. Verify Component Recipe Polycategory, Proofs, Decide & Examples ===
+echo === [CatRecipes] 1. Verify Chassis Dual-Mechanism Recipes, Component Recipe Polycategory & Examples ===
+verify --dep ${K1} --dep ${K2} --dep ${K3} --dep ${M1} --dep ${M2} ${CH0A}
+verify --dep ${K1} --dep ${K2} --dep ${K3} --dep ${M1} --dep ${M2} --dep ${CH0A} ${CH0B}
+verify-refute --dep ${K1} --dep ${K2} --dep ${K3} --dep ${M1} --dep ${M2} --dep ${CH0A} ${CH0B} LojitaSys.Chassis.ChassisRecipeProofs.refute_dropping_frame_functor
+verify-refute --dep ${K1} --dep ${K2} --dep ${K3} --dep ${M1} --dep ${M2} --dep ${CH0A} ${CH0B} LojitaSys.Chassis.ChassisRecipeProofs.refute_per_node_instance_spawn
+verify-refute --dep ${K1} --dep ${K2} --dep ${K3} --dep ${M1} --dep ${M2} --dep ${CH0A} ${CH0B} LojitaSys.Chassis.ChassisRecipeProofs.refute_session_dir_collision
 verify --dep ${K1} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CP1} --dep ${CP2} ${PKG1}
 verify --dep ${K1} --dep ${K2} --dep ${K3} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CP1} --dep ${CP2} --dep ${PKG1} ${RCP1}
 verify --dep ${K1} --dep ${K2} --dep ${K3} --dep ${O1} --dep ${O2} --dep ${M1} --dep ${S1} --dep ${CL1} --dep ${CL2} --dep ${CP1} --dep ${CP2} --dep ${PKG1} --dep ${RCP1} ${RCP2}

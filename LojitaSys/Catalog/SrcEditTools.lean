@@ -23,10 +23,10 @@ structure WriteSrcArgs where
   deriving Repr, DecidableEq, Inhabited
 
 private def writeSrcRun (ctx : NodeRuntimeCtx) (args : WriteSrcArgs) :=
-  let body := utf8Bytes args.content
-  (writeSrcFileMachine ctx.nodeDir (utf8Bytes args.relPath) body).map fun
+  let bodyBA := args.content.toUTF8
+  (writeSrcFileMachineBA ctx.nodeDir (utf8Bytes args.relPath) bodyBA).map fun
     | .ok writtenRel =>
-      ToolOutcome.ok (utf8Bytes "WROTE " ++ writtenRel ++ utf8Bytes " (" ++ natBytes body.length ++ utf8Bytes " bytes)")
+      ToolOutcome.ok (utf8Bytes "WROTE " ++ writtenRel ++ utf8Bytes " (" ++ natBytes bodyBA.size ++ utf8Bytes " bytes)")
     | .error err =>
       ToolOutcome.err err
 
@@ -53,8 +53,8 @@ structure EditSrcArgs where
   deriving Repr, DecidableEq, Inhabited
 
 private def editSrcRun (ctx : NodeRuntimeCtx) (args : EditSrcArgs) :=
-  (editSrcFileMachine ctx.nodeDir (utf8Bytes args.relPath)
-    (utf8Bytes args.target) (utf8Bytes args.replacement) args.replaceAll).map fun
+  (editSrcFileMachineBA ctx.nodeDir (utf8Bytes args.relPath)
+    args.target.toUTF8 args.replacement.toUTF8 args.replaceAll).map fun
     | .ok (editedRel, cnt) =>
       ToolOutcome.ok (utf8Bytes "EDITED " ++ editedRel ++ utf8Bytes " (" ++ natBytes cnt ++ utf8Bytes " replacements)")
     | .error err =>

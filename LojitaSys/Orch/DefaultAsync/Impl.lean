@@ -537,17 +537,18 @@ private def orchWaitRunRaw (ctx : NodeRuntimeCtx) (args : OrchWaitArgs) :=
           (loadNodeStateMachine ctx.nodeDir).bind fun hostSt =>
             (syncRefutedSnapsMachine ctx.nodeDir hostSt.ledger.refuted).bind fun () =>
               let curSealCount := hostSt.ledger.solved.length + hostSt.ledger.refuted.length
-              let isTimeout := containsSubstr (utf8 "WAIT_TIMEOUT_STILL_RUNNING") waitOut.text
+              let waitText := waitOut.textBytes
+              let isTimeout := containsSubstr (utf8 "WAIT_TIMEOUT_STILL_RUNNING") waitText
               (updateStallMonitorMachine ctx.nodeDir curSealCount isTimeout).map fun monRes? =>
                 match monRes? with
                 | none => waitOut
                 | some (verdict, zgw) =>
                   let sep : Bytes :=
-                    if waitOut.text.isEmpty || waitOut.text.getLast? == some 10 then [] else [10]
+                    if waitText.isEmpty || waitText.getLast? == some 10 then [] else [10]
                   let line : Bytes :=
                     utf8 "[STALL_MONITOR verdict=" ++ formatStallVerdict verdict ++
                     utf8 " zeroGrowthWindows=" ++ natToBytes zgw ++ utf8 "]\n"
-                  { waitOut with text := waitOut.text ++ sep ++ line }
+                  { isError := waitOut.isError, text := waitText ++ sep ++ line }
 
 /-- Opaque nominal state wrapper for `orchWaitTool`. -/
 inductive OrchWaitState where

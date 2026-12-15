@@ -208,9 +208,9 @@ def runInput? (body : Bytes) (defaultHash : String) : Option RunInput := do
     (r.backend == "codex" || r.backend == "agy" || r.backend == "mock"))
   return r
 
-def obj (fs : List (String × JVal)) : JVal := .obj (fs.map (fun (k,v) => (utf8Bytes k,v)))
-def js (s : String) : JVal := .str (utf8Bytes s)
-def jn (n : Nat) : JVal := .num (natToBytes n)
+def obj (fs : List (String × JVal)) : JVal := .obj fs
+def js (s : String) : JVal := .str s
+def jn (n : Nat) : JVal := .num (toString n)
 
 def reason : Nat → String
   | 200 => "OK" | 201 => "Created" | 202 => "Accepted" | 400 => "Bad Request"

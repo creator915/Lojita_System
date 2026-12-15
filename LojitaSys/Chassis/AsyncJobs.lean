@@ -487,7 +487,11 @@ private def superviseJobCkptFree (cfg : OrchRuntimeCfg) (j : AsyncJobRecord) :
 private def abortOneJobMachine (hostNodeDir : Bytes) (rec : AsyncJobRecord)
     (newStatus reason : Bytes) :=
   (PosixMachine.ofFree (A := Nat) do
+    if rec.ipcFd > 2 then
+      let _ ← FreeSys.call (PolyOp.release (.sockHalf rec.ipcFd true true)).toSys hNet
+      pure ()
     if rec.childFd > 2 then
+      let _ ← FreeSys.call (PolyOp.await (.poll [{ fd := rec.childFd, events := 1 }] (some 250) false)).toSys hIo
       let _ ← FreeSys.call (PolyOp.mutate (.signalChild rec.childFd 9 true)).toSys hProc
       let _ ← FreeSys.call (PolyOp.observe (.childReap rec.childFd false)).toSys hProc
       let _ ← FreeSys.call (PolyOp.release (.fd rec.childFd)).toSys hIo

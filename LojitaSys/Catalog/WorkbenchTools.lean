@@ -87,6 +87,14 @@ private def clockNsFree : FreeSys CoreCaps Nat := do
   | .ok ns => return ns
   | _      => return 0
 
+private def baToBytesWb (ba : ByteArray) : Bytes :=
+  let rec go : Nat → Bytes → Bytes
+    | 0, acc => acc
+    | k + 1, acc =>
+      if h : k < ba.size then go k (ba[k] :: acc)
+      else go k acc
+  go ba.size []
+
 private def readFileRawMachine (path : Bytes) :=
   let flags : OpenFlags := { access := .readOnly, cloexec := true }
   let openAct : FreeSys CoreCaps (Ret Fd) :=
@@ -96,11 +104,11 @@ private def readFileRawMachine (path : Bytes) :=
       match oRes with
       | .ok fd =>
         .inr <|
-          (readAll hIo { fd := fd }).bind fun (rRes, _) =>
+          (LojitaSys.Scope.ScopedFs.readFdAllMachineBA fd).bind fun rRes =>
             PosixMachine.ofFree (A := Except Bytes Bytes) do
               let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo
               match rRes with
-              | .ok bs => return .ok bs
+              | .ok ba => return .ok (baToBytesWb ba)
               | _      => return .error (utf8Bytes "READ_FAILED: " ++ path)
       | _ => .inl (.error (utf8Bytes "OPEN_READ_FAILED: " ++ path))
 
@@ -373,10 +381,10 @@ private def loadWorkbenchHostEnvMachine (ctx : NodeRuntimeCtx) :=
           (utf8Bytes "LOJITA_KERNEL_SOCK",           ctx.kernelSock),
           (utf8Bytes "LOJITA_CAS_DIR",               ctx.casDir),
           (utf8Bytes "LOJITA_ROLE",                  ctx.currentRole),
-          (utf8Bytes "LOJITA_TASK_KEY",              envGet parentEnv "LOJITA_TASK_KEY"),
+          (utf8Bytes "LOJITA_TASK_KEY",              if !ctx.taskKey.isEmpty then ctx.taskKey else envGet parentEnv "LOJITA_TASK_KEY"),
           (utf8Bytes "LOJITA_WORLD_PRELUDES",        joinComma preludes),
-          (utf8Bytes "LOJITA_CHECKPOINT_SOCK",       envGet parentEnv "LOJITA_CHECKPOINT_SOCK"),
-          (utf8Bytes "LOJITA_CHECKPOINT_REPORT_KEY", envGet parentEnv "LOJITA_CHECKPOINT_REPORT_KEY"),
+          (utf8Bytes "LOJITA_CHECKPOINT_SOCK",       if !ctx.checkpointSock.isEmpty then ctx.checkpointSock else envGet parentEnv "LOJITA_CHECKPOINT_SOCK"),
+          (utf8Bytes "LOJITA_CHECKPOINT_REPORT_KEY", if !ctx.checkpointReportKey.isEmpty then ctx.checkpointReportKey else envGet parentEnv "LOJITA_CHECKPOINT_REPORT_KEY"),
           (utf8Bytes "LOJITA_SHARED_ENDPOINTS",      envGet parentEnv "LOJITA_SHARED_ENDPOINTS"),
           (utf8Bytes "LOJITA_MOUNTED_TOOLS",         mergedTools),
           (utf8Bytes "PATH",                         utf8Bytes "/usr/bin:/bin")

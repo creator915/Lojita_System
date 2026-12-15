@@ -382,11 +382,15 @@ private def reportCheckpointRun (ctx : NodeRuntimeCtx) (args : ReportCheckpointA
           let env : List (Bytes × Bytes) := match eRes with | .ok xs => xs | _ => []
           let sock :=
             if !args.checkpointSock.isEmpty then utf8 args.checkpointSock
+            else if !ctx.checkpointSock.isEmpty then ctx.checkpointSock
             else envGet env "LOJITA_CHECKPOINT_SOCK"
           let rKey :=
             if !args.reportKey.isEmpty then utf8 args.reportKey
+            else if !ctx.checkpointReportKey.isEmpty then ctx.checkpointReportKey
             else envGet env "LOJITA_CHECKPOINT_REPORT_KEY"
-          let tKey := envGet env "LOJITA_TASK_KEY"
+          let tKey :=
+            if !ctx.taskKey.isEmpty then ctx.taskKey
+            else envGet env "LOJITA_TASK_KEY"
           return (sock, rKey, tKey)
         ).bind fun (effSock, effKey, taskKey) =>
           PosixMachine.doneOr (A := ToolOutcome) <|

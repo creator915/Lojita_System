@@ -24,9 +24,13 @@ structure ReadFileArgs where
   endLine   : Nat := 0
   deriving Repr, DecidableEq, Inhabited
 
+private def exceptBAToOutcome : Except Bytes ByteArray → ToolOutcome
+  | .ok ba   => ToolOutcome.okBA ba
+  | .error e => ToolOutcome.err e
+
 private def readFileRun (ctx : NodeRuntimeCtx) (args : ReadFileArgs) :=
-  (readAllowedFileMachine ctx.nodeDir ctx.workspaceDir (utf8Bytes args.path) args.startLine args.endLine).map
-    exceptToOutcome
+  (readAllowedFileMachineBA ctx.nodeDir ctx.workspaceDir (utf8Bytes args.path) args.startLine args.endLine).map
+    exceptBAToOutcome
 
 /-- Read numbered UTF-8 lines from a file inside `$LOJITA_NODE_DIR/{spec,src}` or read-only `$LOJITA_WORKSPACE` ambient libraries via pinned `DirFd` + `O_NOFOLLOW`.
     Strictly read-only (`nonMutatingClasses_preserve_namespace`) and blocks `.node`/`.lojita` secret paths. -/

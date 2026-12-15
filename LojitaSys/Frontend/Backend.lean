@@ -215,7 +215,7 @@ private def snapshot (parent : NodeLedger) (stateDir : Fd) (job : Option Job) (p
   return ⟨sess,role,bytesToString ref,l,state,windowText rawPrompt⟩
 
 private def sealJson (e : LedgerEntry) : JVal :=
-  obj [("key",.str e.key),("modName",.str e.modSeal.modName),("snapHash",.str e.modSeal.snapHash)]
+  obj [("key", js (bytesToString e.key)), ("modName", js (bytesToString e.modSeal.modName)), ("snapHash", js (bytesToString e.modSeal.snapHash))]
 
 def summaries (root : Fd) (jobs : Jobs) : X Reply := do
   let parent ← hostLedger root

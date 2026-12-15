@@ -300,95 +300,199 @@ def loadNodeRuntimeCtxFree : FreeSys CoreCaps NodeRuntimeCtx := do
     let a := envGetM env "LOJITA_ASSEMBLER_BIN"
     if a.isEmpty then joinPathM ws (utf8Bytes ".lojita/lojita-assembler") else a
   return {
-    nodeDir          := nodeDir
-    workspaceDir     := ws
-    kernelSock       := sock
-    casDir           := cas
-    closureTreeHash  := closureHash
-    currentRole      := currentRole
-    orchBinPath      := orchBin
-    assemblerBinPath := asmBin
+    nodeDir             := nodeDir
+    workspaceDir        := ws
+    kernelSock          := sock
+    casDir              := cas
+    closureTreeHash     := closureHash
+    currentRole         := currentRole
+    orchBinPath         := orchBin
+    assemblerBinPath    := asmBin
+    sessionRegistryDir  := envGetM env "LOJITA_SESSION_REGISTRY_DIR"
+    taskKey             := envGetM env "LOJITA_TASK_KEY"
+    checkpointSock      := envGetM env "LOJITA_CHECKPOINT_SOCK"
+    checkpointReportKey := envGetM env "LOJITA_CHECKPOINT_REPORT_KEY"
+    taskImage           := envGetM env "LOJITA_TASK_IMAGE"
+    refOracleBin        := envGetM env "LOJITA_REF_ORACLE_BIN"
   }
 
-/- ## 3. Generic Pluggable Stdio MCP Server Loop -/
+/- ## 3. Per-Session `NodeRuntimeCtx` Resolution & Compact `ByteArray` Stdio MCP Loop -/
 
-private def normalizeToolsListJson (toolsSchemaJson : Bytes) : Bytes :=
-  let t := trimBytes toolsSchemaJson
-  match t.head? with
-  | some 123 => t -- already `{"tools":[...]}`
-  | some 91  => utf8Bytes "{\"tools\":" ++ t ++ utf8Bytes "}"
-  | _        => utf8Bytes "{\"tools\":[]}"
+private def isSafeSessionIdChar (b : UInt8) : Bool :=
+  (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 45 || b == 95
+
+private def isSafeSessionId (s : String) : Bool :=
+  let ba := s.toUTF8
+  if ba.size == 0 || ba.size > 128 then false
+  else
+    let rec go (i : Nat) : Bool :=
+      if h : i < ba.size then
+        if isSafeSessionIdChar ba[i] then go (i + 1) else false
+      else true
+    termination_by ba.size - i
+    go 0
+
+private def trimAsciiStrM (s : String) : String :=
+  let ba := s.toUTF8
+  let (l, r) := trimBoundsBA ba 0 ba.size
+  baToString (ba.extract l r)
+
+private def parseSessionKvOverlay (base : NodeRuntimeCtx) (raw : ByteArray) :
+    Except String NodeRuntimeCtx :=
+  let text := baToString raw
+  let lines := text.splitOn "\n"
+  let kv : List (String × String) :=
+    lines.filterMap fun line =>
+      let t := trimAsciiStrM line
+      if t.isEmpty then none
+      else
+        match t.splitOn "=" with
+        | [] => none
+        | k :: rest => some (trimAsciiStrM k, String.intercalate "=" rest)
+  let lookup (k : String) : Option String :=
+    (kv.find? (fun p => p.1 == k)).map Prod.snd
+  match lookup "NODE_DIR" with
+  | none => .error "SESSION_KV_MISSING_NODE_DIR"
+  | some nd =>
+    if nd.isEmpty then .error "SESSION_KV_EMPTY_NODE_DIR"
+    else
+      .ok { base with
+        nodeDir             := utf8Bytes nd
+        taskKey             := match lookup "TASK_KEY" with | some v => utf8Bytes v | none => base.taskKey
+        checkpointSock      := match lookup "CHECKPOINT_SOCK" with | some v => utf8Bytes v | none => base.checkpointSock
+        checkpointReportKey := match lookup "CHECKPOINT_REPORT_KEY" with | some v => utf8Bytes v | none => base.checkpointReportKey
+        taskImage           := match lookup "TASK_IMAGE" with | some v => utf8Bytes v | none => base.taskImage
+        refOracleBin        := match lookup "REF_ORACLE_BIN" with | some v => utf8Bytes v | none => base.refOracleBin
+      }
+
+private def resolveSessionCtxMachine (baseCtx : NodeRuntimeCtx) (params : JVal) :=
+  PosixMachine.doneOr (A := Except String NodeRuntimeCtx) <|
+    if baseCtx.sessionRegistryDir.isEmpty then
+      .inl (.ok baseCtx)
+    else
+      let tid? : Option String :=
+        match jGet params "_meta" >>= (fun m => jGet m "threadId") with
+        | some (.str s) => some s
+        | _             => none
+      match tid? with
+      | none =>
+        .inl (.error "MISSING_CODEX_SESSION_THREAD_ID: shared MCP server requires host-injected params._meta.threadId")
+      | some tid =>
+        if !isSafeSessionId tid then
+          .inl (.error ("INVALID_CODEX_SESSION_THREAD_ID: " ++ tid))
+        else
+          let kvPath := joinPathM baseCtx.sessionRegistryDir (utf8Bytes (tid ++ ".kv"))
+          let flags : OpenFlags := { access := .readOnly, nofollow := true, cloexec := true }
+          let openAct : FreeSys CoreCaps (Ret Fd) :=
+            FreeSys.call (PolyOp.acquire (.openFile none kvPath flags 0)).toSys hFsM
+          .inr <|
+            (PosixMachine.ofFree openAct).bind fun oRes =>
+              PosixMachine.doneOr (A := Except String NodeRuntimeCtx) <|
+                match oRes with
+                | .ok fd =>
+                  .inr <|
+                    (readAllFdMachineBA hIoM fd).bind fun ba? =>
+                      PosixMachine.ofFree (A := Except String NodeRuntimeCtx) do
+                        let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIoM
+                        match ba? with
+                        | none    => return .error ("SESSION_KV_READ_FAILED: " ++ tid)
+                        | some ba => return parseSessionKvOverlay baseCtx ba
+                | _ =>
+                  .inl (.error ("UNREGISTERED_CODEX_SESSION: " ++ tid))
+
+private def normalizeToolsListJsonBA (toolsSchemaJson : Bytes) : ByteArray :=
+  let raw := toolsSchemaJson.toByteArray
+  let (l, r) := trimBoundsBA raw 0 raw.size
+  if h : l < r ∧ r ≤ raw.size then
+    let slice := raw.extract l r
+    let b0 := raw[l]'(Nat.lt_of_lt_of_le h.1 h.2)
+    if b0 == 123 then slice
+    else if b0 == 91 then ("{\"tools\":".toUTF8 ++ slice).push 125
+    else "{\"tools\":[]}".toUTF8
+  else "{\"tools\":[]}".toUTF8
 
 private def handleMcpRequestMachine {S : Type} (serverName : String)
-    (toolsListResultJson : Bytes) (ctx : NodeRuntimeCtx)
+    (toolsListResultJsonBA : ByteArray) (ctx : NodeRuntimeCtx)
     (dispatchFn : NodeRuntimeCtx → Bytes → JVal → PosixMachine CoreCaps S ToolOutcome)
-    (payload : Bytes) :=
-  let t := trimBytes payload
-  PosixMachine.doneOr (A := Option Bytes) <|
-    if t.isEmpty then .inl none
+    (payload : ByteArray) :=
+  let (tl, tr) := trimBoundsBA payload 0 payload.size
+  PosixMachine.doneOr (A := Option ByteArray) <|
+    if tl >= tr then .inl none
     else
-      match parseJson t with
-      | none => .inl (some (mkErrorReplyBody (utf8Bytes "null") (-32700) (utf8Bytes "Parse error")))
+      match parseJsonBA (if tl == 0 && tr == payload.size then payload else payload.extract tl tr) with
+      | none =>
+        .inl (some (mkErrorReplyBodyBA "null".toUTF8 (-32700) "Parse error".toUTF8))
       | some j =>
         match jGet j "id" with
         | none => .inl none -- JSON-RPC notification: no reply
         | some idVal =>
-          let idRaw := jIdRaw idVal
-          let method := match jGet j "method" with
+          let idRaw := jIdRawBA idVal
+          let method : String :=
+            match jGet j "method" with
             | some (.str s) => s
-            | _             => []
-          if method == utf8Bytes "initialize" then
-            let clientVer :=
+            | _             => ""
+          if method == "initialize" then
+            let clientVer : String :=
               match jGet j "params" >>= (fun p => jGet p "protocolVersion") with
-              | some (.str v) => if v.isEmpty then utf8Bytes "2024-11-05" else v
-              | _             => utf8Bytes "2024-11-05"
+              | some (.str v) => if v.isEmpty then "2024-11-05" else v
+              | _             => "2024-11-05"
             let res :=
-              utf8Bytes "{\"protocolVersion\":" ++ jsonStr clientVer ++
-              utf8Bytes ",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":" ++
-              jsonStrOfString serverName ++ utf8Bytes ",\"version\":\"1.0.0\"}}"
-            .inl (some (mkResultReplyBody idRaw res))
-          else if method == utf8Bytes "ping" then
-            .inl (some (mkResultReplyBody idRaw (utf8Bytes "{}")))
-          else if method == utf8Bytes "tools/list" then
-            .inl (some (mkResultReplyBody idRaw toolsListResultJson))
-          else if method == utf8Bytes "resources/list" then
-            .inl (some (mkResultReplyBody idRaw (utf8Bytes "{\"resources\":[]}")))
-          else if method == utf8Bytes "resources/templates/list" then
-            .inl (some (mkResultReplyBody idRaw (utf8Bytes "{\"resourceTemplates\":[]}")))
-          else if method == utf8Bytes "prompts/list" then
-            .inl (some (mkResultReplyBody idRaw (utf8Bytes "{\"prompts\":[]}")))
-          else if method == utf8Bytes "tools/call" then
+              "{\"protocolVersion\":".toUTF8 ++ jsonQuoteStr clientVer ++
+              ",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":".toUTF8 ++
+              jsonQuoteStr serverName ++ ",\"version\":\"1.0.0\"}}".toUTF8
+            .inl (some (mkResultReplyBodyBA idRaw res))
+          else if method == "ping" then
+            .inl (some (mkResultReplyBodyBA idRaw "{}".toUTF8))
+          else if method == "tools/list" then
+            .inl (some (mkResultReplyBodyBA idRaw toolsListResultJsonBA))
+          else if method == "resources/list" then
+            .inl (some (mkResultReplyBodyBA idRaw "{\"resources\":[]}".toUTF8))
+          else if method == "resources/templates/list" then
+            .inl (some (mkResultReplyBodyBA idRaw "{\"resourceTemplates\":[]}".toUTF8))
+          else if method == "prompts/list" then
+            .inl (some (mkResultReplyBodyBA idRaw "{\"prompts\":[]}".toUTF8))
+          else if method == "tools/call" then
             let params := (jGet j "params").getD .null
-            let toolName := match jGet params "name" with
+            let toolNameStr : String :=
+              match jGet params "name" with
               | some (.str s) => s
-              | _             => []
+              | _             => ""
+            let toolName := utf8Bytes toolNameStr
             let toolArgs := (jGet params "arguments").getD (.obj [])
             .inr <|
-              (dispatchFn ctx toolName toolArgs).map fun out =>
-                some (mkToolReplyBody idRaw out.isError out.text)
+              (resolveSessionCtxMachine ctx params).bind fun ctxRes =>
+                PosixMachine.doneOr (A := Option ByteArray) <|
+                  match ctxRes with
+                  | .error e =>
+                    .inl (some (mkToolReplyBodyBA idRaw true e.toUTF8))
+                  | .ok effCtx =>
+                    .inr <|
+                      (dispatchFn effCtx toolName toolArgs).map fun out =>
+                        some (mkToolReplyBodyBA idRaw out.isError out.toByteArray)
           else
-            .inl (some (mkErrorReplyBody idRaw (-32601) (utf8Bytes "Method not found: " ++ method)))
+            .inl (some (mkErrorReplyBodyBA idRaw (-32601) (("Method not found: " ++ method).toUTF8)))
 
 /-- Run an assembled stdio MCP server parameterized by a raw tool dispatch function.
-    Auto-detects and mirrors both line-delimited JSON-RPC 2.0 and `Content-Length` framing. -/
+    Auto-detects and mirrors both line-delimited JSON-RPC 2.0 and `Content-Length` framing
+    over contiguous `ByteArray` buffers (zero `List UInt8` wire allocations). -/
 def runAssembledMcpServerFn {S : Type} (serverName : String) (toolsSchemaJson : Bytes)
     (dispatchFn : NodeRuntimeCtx → Bytes → JVal → PosixMachine CoreCaps S ToolOutcome) :=
-  let listJson := normalizeToolsListJson toolsSchemaJson
+  let listJsonBA := normalizeToolsListJsonBA toolsSchemaJson
   (PosixMachine.ofFree loadNodeRuntimeCtxFree).bind fun ctx =>
-    loopMachineM ([] : Bytes) fun buf =>
-      (readRpcFrameMachine hIoM 0 buf).bind fun (frame?, rest) =>
-        PosixMachine.doneOr (A := Bytes ⊕ UInt32) <|
+    loopMachineM RpcReadBuf.empty fun buf =>
+      (readRpcFrameMachineBA hIoM 0 buf).bind fun (frame?, rest) =>
+        PosixMachine.doneOr (A := RpcReadBuf ⊕ UInt32) <|
           match frame? with
           | none => .inl (.inr (0 : UInt32))
           | some (framing, payload) =>
             .inr <|
-              (handleMcpRequestMachine serverName listJson ctx dispatchFn payload).bind fun reply? =>
-                PosixMachine.doneOr (A := Bytes ⊕ UInt32) <|
+              (handleMcpRequestMachine serverName listJsonBA ctx dispatchFn payload).bind fun reply? =>
+                PosixMachine.doneOr (A := RpcReadBuf ⊕ UInt32) <|
                   match reply? with
                   | none => .inl (.inl rest)
                   | some replyBody =>
                     .inr <|
-                      (writeRpcFrameMachine hIoM 1 framing replyBody).map fun okW =>
+                      (writeRpcFrameMachineBA hIoM 1 framing replyBody).map fun okW =>
                         if okW then Sum.inl rest else Sum.inr (0 : UInt32)
 
 /-- Run an assembled stdio MCP server driven by a balanced binary `ToolDispatchNode` tree.

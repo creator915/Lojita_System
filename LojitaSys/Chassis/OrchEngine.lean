@@ -131,32 +131,45 @@ def parentDir (p : Bytes) : Bytes :=
     let joined := revParent.reverse.foldl (fun acc s => if acc.isEmpty then s else acc ++ [47] ++ s) []
     if p.head? == some 47 && joined.head? != some 47 then [47] ++ joined else joined
 
+private def baToBytesOrch (ba : ByteArray) : Bytes :=
+  let rec go : Nat → Bytes → Bytes
+    | 0, acc => acc
+    | k + 1, acc =>
+      if h : k < ba.size then go k (ba[k] :: acc)
+      else go k acc
+  go ba.size []
+
+def writeFdMachineBA (fd : Fd) (ba : ByteArray) :=
+  (writeByteArrayMachine hIo fd ba).map fun _ => ()
+
 def writeFdMachine (fd : Fd) (bs : Bytes) :=
-  (writeAll hIo { fd := fd, remaining := bs }).map fun _ => ()
+  writeFdMachineBA fd bs.toByteArray
 
 def writeStdoutMachine (bs : Bytes) := writeFdMachine 1 bs
 def writeStderrMachine (bs : Bytes) := writeFdMachine 2 bs
 
-def readFileBytesMachine (path : Bytes) :=
+def readFileBytesMachineBA (path : Bytes) :=
   let flags : OpenFlags := { access := .readOnly, cloexec := true }
   let openAct : FreeSys CoreCaps (Ret Fd) :=
     FreeSys.call (PolyOp.acquire (.openFile none path flags 0)).toSys hFs
   (PosixMachine.ofFree openAct).bind fun oRes =>
-    PosixMachine.doneOr (A := Except Errno Bytes) <|
+    PosixMachine.doneOr (A := Except Errno ByteArray) <|
       match oRes with
       | .err e        => .inl (.error e)
       | .wouldBlock _ => .inl (.error .EAGAIN)
       | .ok fd        =>
         .inr <|
-          (readAll hIo { fd := fd }).bind fun (rRes, _) =>
-            PosixMachine.ofFree do
+          (readAllFdMachineBA hIo fd).bind fun ba? =>
+            PosixMachine.ofFree (A := Except Errno ByteArray) do
               let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo
-              match rRes with
-              | .ok bs        => return .ok bs
-              | .err e        => return .error e
-              | .wouldBlock _ => return .error .EAGAIN
+              match ba? with
+              | some ba => return .ok ba
+              | none    => return .error .EIO
 
-def writeFileBytesMachine (path content : Bytes) (mode : FileMode := 0o644) :=
+def readFileBytesMachine (path : Bytes) :=
+  (readFileBytesMachineBA path).map fun r => r.map baToBytesOrch
+
+def writeFileBytesMachineBA (path : Bytes) (content : ByteArray) (mode : FileMode := 0o644) :=
   let flags : OpenFlags := { access := .writeOnly, create := true, trunc := true, cloexec := true }
   let openAct : FreeSys CoreCaps (Ret Fd) :=
     FreeSys.call (PolyOp.acquire (.openFile none path flags mode)).toSys hFs
@@ -167,17 +180,17 @@ def writeFileBytesMachine (path content : Bytes) (mode : FileMode := 0o644) :=
       | .wouldBlock _ => .inl (.error .EAGAIN)
       | .ok fd        =>
         .inr <|
-          (writeAll hIo { fd := fd, remaining := content }).bind fun (wRes, _) =>
-            PosixMachine.ofFree do
+          (writeByteArrayMachine hIo fd content).bind fun okW =>
+            PosixMachine.ofFree (A := Except Errno Unit) do
               let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo
-              match wRes with
-              | .ok ()        => return .ok ()
-              | .err e        => return .error e
-              | .wouldBlock _ => return .error .EAGAIN
+              if okW then return .ok () else return .error .EIO
 
-def writeFileAtomicMachine (path content : Bytes) :=
+def writeFileBytesMachine (path content : Bytes) (mode : FileMode := 0o644) :=
+  writeFileBytesMachineBA path content.toByteArray mode
+
+def writeFileAtomicMachineBA (path : Bytes) (content : ByteArray) :=
   let tmpPath := path ++ utf8Bytes ".tmp"
-  (writeFileBytesMachine tmpPath content 0o644).bind fun wRes =>
+  (writeFileBytesMachineBA tmpPath content 0o644).bind fun wRes =>
     PosixMachine.ofFree (A := Except Errno Unit) do
       match wRes with
       | .error e => return .error e
@@ -188,6 +201,9 @@ def writeFileAtomicMachine (path content : Bytes) :=
         | .ok ()        => return .ok ()
         | .err e        => return .error e
         | .wouldBlock _ => return .error .EAGAIN
+
+def writeFileAtomicMachine (path content : Bytes) :=
+  writeFileAtomicMachineBA path content.toByteArray
 
 def mkdirIfMissingFree (path : Bytes) : FreeSys CoreCaps (Except Errno Unit) := do
   match ← FreeSys.call (PolyOp.mutate (.graph (.mkdir none path 0o755))).toSys hFs with
@@ -1245,6 +1261,19 @@ def spawnSysAdapterFree (cfg : OrchRuntimeCfg) (taskKey : Bytes)
         | _      => pure ()
         return .error (utf8Bytes "OPEN_STDIO_FD_FAILED")
 
+private def gracefulNotifyIpcPreemptFree (bs : List LiveSysBranch) : FreeSys CoreCaps Unit := do
+  if bs.isEmpty then
+    return ()
+  else
+    for b in bs do
+      if b.live.ipcFd > 2 then
+        let _ ← FreeSys.call (PolyOp.release (.sockHalf b.live.ipcFd true true)).toSys hNet
+    let reqs : List PollReq := bs.filterMap fun b =>
+      if b.live.childFd > 2 then some { fd := b.live.childFd, events := 1 } else none
+    if !reqs.isEmpty then
+      let _ ← FreeSys.call (PolyOp.await (.poll reqs (some 250) false)).toSys hIo
+    return ()
+
 private def spawnAllResolvedMachine (cfg : OrchRuntimeCfg) (taskKey : Bytes)
     (globalDeps : List Bytes) (ckptSock reportKey : Bytes) (resolved : List ResolvedBranch) :=
   PosixMachine.loop (resolved, ([] : List LiveSysBranch), ([] : List Bytes)) fun (rem, liveAcc, tmpAcc) =>
@@ -1267,8 +1296,9 @@ private def spawnAllResolvedMachine (cfg : OrchRuntimeCfg) (taskKey : Bytes)
                     .inl (.inl (rest, h :: liveAcc, nextTmp))
                   | .error e =>
                     .inr <|
-                      (posixAbortMany hIo hProc (liveAcc.map (·.live))).bind fun _ =>
-                        (cleanupTempsMachine tmpAcc).map fun () => .inr (.error e)
+                      (PosixMachine.ofFree (gracefulNotifyIpcPreemptFree liveAcc)).bind fun () =>
+                        (posixAbortMany hIo hProc (liveAcc.map (·.live))).bind fun _ =>
+                          (cleanupTempsMachine tmpAcc).map fun () => .inr (.error e)
 
 def reapSysBranchMachine (br : LiveSysBranch) :=
   (reapIpcChildBoundedMachine br.live.childFd br.live.ipcFd br.ipcBuf br.ipcEof 3000).map fun bs =>
@@ -1710,7 +1740,8 @@ def raceBranchesMachine (cfg : OrchRuntimeCfg) (hostNodeDir taskKey : Bytes)
                                                                                                     | .inr (surv, outcome) =>
                                                                                                       Sum.inr (surv, outcome, ckpt1)
                                                           ).bind fun (survivors, outcome, ckptEnd) =>
-                                                            (posixAbortMany hIo hProc (survivors.map (·.live))).bind fun _ =>
+                                                            (PosixMachine.ofFree (gracefulNotifyIpcPreemptFree survivors)).bind fun () =>
+                                                              (posixAbortMany hIo hProc (survivors.map (·.live))).bind fun _ =>
                                                               (PosixMachine.ofFree (A := Unit) do
                                                                 if let some ch := ckptEnd then
                                                                   unmountCkptRuntimeFree ch

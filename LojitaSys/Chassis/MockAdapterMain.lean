@@ -367,7 +367,7 @@ private def extractMcpToolReply (raw : Bytes) : Bytes × Bool :=
   | some j =>
     match jGet j "error" with
     | some errObj =>
-      let msg := match jGet errObj "message" with | some (.str s) => s | _ => raw
+      let msg := match jGet errObj "message" with | some (.str s) => utf8Bytes s | _ => raw
       (msg, true)
     | none =>
       match jGet j "result" with
@@ -378,7 +378,7 @@ private def extractMcpToolReply (raw : Bytes) : Bytes × Bool :=
           match jGet res "content" with
           | some (.arr (first :: _)) =>
             match jGet first "text" with
-            | some (.str s) => s
+            | some (.str s) => utf8Bytes s
             | _             => raw
           | _ => raw
         (txt, isErr)

@@ -110,7 +110,7 @@ private def isLojitaWorkspacePath (p : Bytes) : Bool :=
   containsSubstr (utf8 "lojita") p
 
 private def jStr (j : JVal) : Option Bytes :=
-  match j with | .str s => some s | _ => none
+  match j with | .str s => some (utf8 s) | _ => none
 
 private def isLojitaSession (j : JVal) : Bool :=
   let cwdHit := match jGet j "cwd" >>= jStr with
@@ -155,43 +155,45 @@ private def mkAllowJson : Bytes :=
 private def mkDenyJson (reason : Bytes) : Bytes :=
   utf8 "{\"decision\":\"deny\",\"reason\":" ++ jsonStr reason ++ utf8 "}\n"
 
-private def decidePayload (raw : Bytes) : Bytes :=
-  match parseJson raw with
+private def decidePayloadBA (raw : ByteArray) : ByteArray :=
+  match parseJsonBA raw with
   | none =>
-    mkDenyJson (denyReason (utf8 "failed to parse PreToolUse JSON payload"))
+    (mkDenyJson (denyReason (utf8 "failed to parse PreToolUse JSON payload"))).toByteArray
   | some j =>
-    if !isLojitaSession j then
-      mkAllowJson
-    else
-      match jGet j "toolCall" with
-      | none => mkAllowJson
-      | some tc =>
-        let tName := (jGet tc "name" >>= jStr).getD []
-        if !tName.isEmpty && tName != utf8 "run_command" then
-          mkAllowJson
-        else
-          let args := (jGet tc "args").getD .null
-          let cmdOpt :=
-            match jGet args "CommandLine" >>= jStr with
-            | some s => some s
-            | none   =>
-              match jGet args "commandLine" >>= jStr with
+    let res : Bytes :=
+      if !isLojitaSession j then
+        mkAllowJson
+      else
+        match jGet j "toolCall" with
+        | none => mkAllowJson
+        | some tc =>
+          let tName := (jGet tc "name" >>= jStr).getD []
+          if !tName.isEmpty && tName != utf8 "run_command" then
+            mkAllowJson
+          else
+            let args := (jGet tc "args").getD .null
+            let cmdOpt :=
+              match jGet args "CommandLine" >>= jStr with
               | some s => some s
-              | none   => jGet args "command" >>= jStr
-          match cmdOpt with
-          | none =>
-            mkDenyJson (denyReason (utf8 "missing CommandLine in run_command args"))
-          | some cmd =>
-            match evaluateCommand cmd with
-            | none        => mkAllowJson
-            | some reason => mkDenyJson reason
+              | none   =>
+                match jGet args "commandLine" >>= jStr with
+                | some s => some s
+                | none   => jGet args "command" >>= jStr
+            match cmdOpt with
+            | none =>
+              mkDenyJson (denyReason (utf8 "missing CommandLine in run_command args"))
+            | some cmd =>
+              match evaluateCommand cmd with
+              | none        => mkAllowJson
+              | some reason => mkDenyJson reason
+    res.toByteArray
 
 def app :=
-  (readAll hIo { fd := 0 }).bind fun (rRes, _) =>
-    let out :=
-      match rRes with
-      | .ok raw => decidePayload raw
-      | _       => mkDenyJson (denyReason (utf8 "stdin read failed"))
-    (writeAll hIo { fd := 1, remaining := out }).map fun _ => (0 : UInt32)
+  (readAllFdMachineBA hIo 0).bind fun raw? =>
+    let out : ByteArray :=
+      match raw? with
+      | some raw => decidePayloadBA raw
+      | none     => (mkDenyJson (denyReason (utf8 "stdin read failed"))).toByteArray
+    (writeByteArrayMachine hIo 1 out).map fun _ => (0 : UInt32)
 
 end LojitaSys.Bootstrap.AgyHookMain

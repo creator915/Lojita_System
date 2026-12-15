@@ -73,7 +73,7 @@ private def lookupAllKvCI (k : String) (kvs : List (Bytes × Bytes)) : List Byte
   kvs.filterMap fun p => if upperAsciiBytes p.1 == ku && !p.2.isEmpty then some p.2 else none
 
 private def jStr (j : JVal) : Option Bytes :=
-  match j with | .str s => some s | _ => none
+  match j with | .str s => some (utf8Bytes s) | _ => none
 
 /-- Extract `(conversationId, finalResponseText)` from `agy --output-format stream-json` NDJSON lines. -/
 private def extractAgyResultFromTail (tailBytes : Bytes) : Bytes × Bytes :=
@@ -205,39 +205,39 @@ private def buildNodeMcpConfigJson (nodeDir workspace kernelSock casDir orchBin 
     optPair "LOJITA_TASK_IMAGE" taskImage ++
     optPair "LOJITA_CHECKPOINT_SOCK" ckptSock ++
     optPair "LOJITA_CHECKPOINT_REPORT_KEY" reportKey
-  let envObj : JVal := .obj (envPairs.map fun (k, v) => (utf8Bytes k, .str v))
+  let envObj : JVal := .obj (envPairs.map fun (k, v) => (k, .str (bytesToString v)))
   let srvObj : JVal := .obj [
-    (utf8Bytes "command", .str mcpBin),
-    (utf8Bytes "env", envObj)
+    ("command", .str (bytesToString mcpBin)),
+    ("env", envObj)
   ]
   let rootObj : JVal := .obj [
-    (utf8Bytes "mcpServers", .obj [(utf8Bytes "lojita_sys", srvObj)])
+    ("mcpServers", .obj [("lojita_sys", srvObj)])
   ]
   renderJVal rootObj ++ [10]
 
 private def buildNodeHooksJson (hookBin sysPromptPath : Bytes) : Bytes :=
-  let ssCmd := hookBin ++ utf8Bytes " session-start " ++ sysPromptPath
-  let ptCmd := hookBin ++ utf8Bytes " pre-tool"
+  let ssCmd := bytesToString (hookBin ++ utf8Bytes " session-start " ++ sysPromptPath)
+  let ptCmd := bytesToString (hookBin ++ utf8Bytes " pre-tool")
   let ssHandler : JVal := .obj [
-    (utf8Bytes "type", .str (utf8Bytes "command")),
-    (utf8Bytes "command", .str ssCmd),
-    (utf8Bytes "timeout", .num (utf8Bytes "15"))
+    ("type", .str "command"),
+    ("command", .str ssCmd),
+    ("timeout", .num "15")
   ]
   let ptHandler : JVal := .obj [
-    (utf8Bytes "type", .str (utf8Bytes "command")),
-    (utf8Bytes "command", .str ptCmd),
-    (utf8Bytes "timeout", .num (utf8Bytes "10"))
+    ("type", .str "command"),
+    ("command", .str ptCmd),
+    ("timeout", .num "10")
   ]
   let ptGroup : JVal := .obj [
-    (utf8Bytes "matcher", .str (utf8Bytes "*")),
-    (utf8Bytes "hooks", .arr [ptHandler])
+    ("matcher", .str "*"),
+    ("hooks", .arr [ptHandler])
   ]
   let hookEntry : JVal := .obj [
-    (utf8Bytes "enabled", .bool true),
-    (utf8Bytes "SessionStart", .arr [ssHandler]),
-    (utf8Bytes "PreToolUse", .arr [ptGroup])
+    ("enabled", .bool true),
+    ("SessionStart", .arr [ssHandler]),
+    ("PreToolUse", .arr [ptGroup])
   ]
-  renderJVal (.obj [(utf8Bytes "lojita-node-sandbox", hookEntry)]) ++ [10]
+  renderJVal (.obj [("lojita-node-sandbox", hookEntry)]) ++ [10]
 
 private def stageNodePluginMachine (nodeDir hookBin sysPromptPath mcpJson : Bytes) :=
   let gitDir := joinPath nodeDir (utf8Bytes ".git")

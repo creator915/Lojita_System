@@ -194,8 +194,49 @@ private def traverseDirSegsFree (curFd : Fd) (ownsCur : Bool) (createMissing : B
 
 /- ## 4. Pinned-`DirFd` File & Directory Machines (`PosixMachine CoreCaps`) -/
 
-/-- Read an entire regular file under `cap` following `rel` segment-by-segment with `O_NOFOLLOW | O_CLOEXEC`. -/
-def readFileCapMachine (cap : ReadOnlyDirCap) (rel : ScopedRelPath) :=
+private def baToBytesLinear (ba : ByteArray) : Bytes :=
+  let rec go : Nat → Bytes → Bytes
+    | 0, acc => acc
+    | k + 1, acc =>
+      if h : k < ba.size then go k (ba[k] :: acc)
+      else go k acc
+  go ba.size []
+
+/-- Linear $O(N)$ `ByteArray` chunk reader from an open `Fd` (zero `BufReader.ingest` list cloning). -/
+def readFdAllMachineBA (fd : Fd) :=
+  loopMach ByteArray.empty fun acc =>
+    PosixMachine.doneOr (A := ByteArray ⊕ Except Errno ByteArray) <|
+      .inr <|
+        let readAct : FreeSys CoreCaps (Ret ByteArray) :=
+          FreeSys.call (PolyOp.observe (.stream fd 65536 none)).toSys hIo
+        (PosixMachine.ofFree readAct).map fun rRes =>
+          match rRes with
+          | .err .EINTR   => Sum.inl acc
+          | .err e        => Sum.inr (.error e)
+          | .wouldBlock _ => Sum.inr (.error .EAGAIN)
+          | .ok chunk     =>
+            if chunk.size == 0 then Sum.inr (.ok acc)
+            else Sum.inl (acc ++ chunk)
+
+/-- Linear $O(N)$ `ByteArray` offset writer to an open `Fd` (zero `List UInt8` re-packing). -/
+def writeFdAllMachineBA (fd : Fd) (payload : ByteArray) :=
+  loopMach (0 : Nat) fun off =>
+    PosixMachine.doneOr (A := Nat ⊕ Except Errno Unit) <|
+      if off >= payload.size then .inl (.inr (.ok ()))
+      else
+        let slice := if off == 0 then payload else payload.extract off payload.size
+        let act : FreeSys CoreCaps (Ret Nat) :=
+          FreeSys.call (PolyOp.mutate (.stream fd slice none)).toSys hIo
+        .inr <|
+          (PosixMachine.ofFree act).map fun rRes =>
+            match rRes with
+            | .err .EINTR   => Sum.inl off
+            | .err e        => Sum.inr (.error e)
+            | .wouldBlock _ => Sum.inr (.error .EAGAIN)
+            | .ok n         => if n == 0 then Sum.inr (.error .EIO) else Sum.inl (off + n)
+
+/-- Read an entire regular file under `cap` into a contiguous `ByteArray` (`O_NOFOLLOW | O_CLOEXEC`). -/
+def readFileCapMachineBA (cap : ReadOnlyDirCap) (rel : ScopedRelPath) :=
   let (parents, leaf) := rel.parentAndLeaf
   let openAct : FreeSys CoreCaps (Except Errno Fd) := do
     match ← traverseDirSegsFree cap.rawFd false false parents with
@@ -209,23 +250,23 @@ def readFileCapMachine (cap : ReadOnlyDirCap) (rel : ScopedRelPath) :=
       | .err e        => return .error e
       | .wouldBlock _ => return .error .EAGAIN
   (PosixMachine.ofFree openAct).bind fun oRes =>
-    PosixMachine.doneOr (A := Except Errno Bytes) <|
+    PosixMachine.doneOr (A := Except Errno ByteArray) <|
       match oRes with
       | .error e => .inl (.error e)
       | .ok fd =>
         .inr <|
-          (readAll hIo { fd := fd }).bind fun (rRes, _) =>
-            PosixMachine.ofFree (A := Except Errno Bytes) do
+          (readFdAllMachineBA fd).bind fun rRes =>
+            PosixMachine.ofFree (A := Except Errno ByteArray) do
               let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo
-              match rRes with
-              | .ok bs        => return .ok bs
-              | .err e        => return .error e
-              | .wouldBlock _ => return .error .EAGAIN
+              return rRes
 
-/-- Truncate-write a file under `cap` (`O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC`),
-    auto-creating missing parent subdirectories safely without following symlinks. -/
-def writeFileTruncCapMachine (cap : ReadWriteDirCap) (rel : ScopedRelPath)
-    (data : Bytes) (mode : FileMode := 0o644) :=
+/-- Read an entire regular file under `cap` following `rel` segment-by-segment with `O_NOFOLLOW | O_CLOEXEC`. -/
+def readFileCapMachine (cap : ReadOnlyDirCap) (rel : ScopedRelPath) :=
+  (readFileCapMachineBA cap rel).map fun r => r.map baToBytesLinear
+
+/-- Truncate-write a contiguous `ByteArray` under `cap` (`O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC`). -/
+def writeFileTruncCapMachineBA (cap : ReadWriteDirCap) (rel : ScopedRelPath)
+    (data : ByteArray) (mode : FileMode := 0o644) :=
   let (parents, leaf) := rel.parentAndLeaf
   let openAct : FreeSys CoreCaps (Except Errno Fd) := do
     match ← traverseDirSegsFree cap.rawFd false true parents with
@@ -250,13 +291,16 @@ def writeFileTruncCapMachine (cap : ReadWriteDirCap) (rel : ScopedRelPath)
       | .error e => .inl (.error e)
       | .ok fd =>
         .inr <|
-          (writeAll hIo { fd := fd, remaining := data }).bind fun (wRes, _) =>
+          (writeFdAllMachineBA fd data).bind fun wRes =>
             PosixMachine.ofFree (A := Except Errno Unit) do
               let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo
-              match wRes with
-              | .ok ()        => return .ok ()
-              | .err e        => return .error e
-              | .wouldBlock _ => return .error .EAGAIN
+              return wRes
+
+/-- Truncate-write a file under `cap` (`O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC`),
+    auto-creating missing parent subdirectories safely without following symlinks. -/
+def writeFileTruncCapMachine (cap : ReadWriteDirCap) (rel : ScopedRelPath)
+    (data : Bytes) (mode : FileMode := 0o644) :=
+  writeFileTruncCapMachineBA cap rel data.toByteArray mode
 
 private def scopedTmpName (n : Nat) : Bytes :=
   ascii (".lojita-scoped-tmp-" ++ toString n)
@@ -264,25 +308,25 @@ private def scopedTmpName (n : Nat) : Bytes :=
 private inductive ScopedAtomicState where
   | openParent
   | create (parent : Fd) (ownsParent : Bool) (n : Nat)
-  | writing (parent : Fd) (ownsParent : Bool) (tmpName : Bytes) (writer : BufWriter)
+  | writing (parent : Fd) (ownsParent : Bool) (tmpName : Bytes) (fd : Fd) (off : Nat)
   | finish (res : Except Errno Unit)
 
-/-- Atomic write under `cap`:
+/-- Atomic contiguous `ByteArray` write under `cap` (zero `List UInt8` slicing per write chunk):
     1. Walks intermediate directories with `O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC`;
     2. Rejects any existing symlink at `leaf` via `fstatat(..., follow := false)` (`ELOOP`);
     3. Creates an exclusive sibling temp file with `O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC`;
-    4. Writes all bytes, closes temp file, and atomically `renameat2`s onto `leaf` inside `parentFd`. -/
-def writeFileAtomicCapMachine (cap : ReadWriteDirCap) (rel : ScopedRelPath)
-    (data : Bytes) (mode : FileMode := 0o644) :
+    4. Writes all bytes via offset cursor, closes temp file, and atomically `renameat2`s onto `leaf`. -/
+def writeFileAtomicCapMachineBA (cap : ReadWriteDirCap) (rel : ScopedRelPath)
+    (data : ByteArray) (mode : FileMode := 0o644) :
     PosixMachine CoreCaps ScopedAtomicState (Except Errno Unit) :=
   let (parents, leaf) := rel.parentAndLeaf
   let doneWithParent (pFd : Fd) (ownsP : Bool) (r : Except Errno Unit) :
       FreeSys CoreCaps (Sum ScopedAtomicState (Except Errno Unit)) := do
     closeIfOwned pFd ownsP
     return .inr r
-  let finishWrite (pFd : Fd) (ownsP : Bool) (tmpName : Bytes) (w : BufWriter) (r : Ret Unit) :
+  let finishWrite (pFd : Fd) (ownsP : Bool) (tmpName : Bytes) (fd : Fd) (r : Ret Unit) :
       FreeSys CoreCaps (Sum ScopedAtomicState (Except Errno Unit)) := do
-    let cRes ← FreeSys.call (PolyOp.release (.fd w.fd)).toSys hIo
+    let cRes ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo
     let writtenOk : Except Errno Unit :=
       match r, cRes with
       | .ok (), .ok ()        => .ok ()
@@ -295,7 +339,6 @@ def writeFileAtomicCapMachine (cap : ReadWriteDirCap) (rel : ScopedRelPath)
       let _ ← FreeSys.call (PolyOp.mutate (.graph (.unlink (some pFd) tmpName false))).toSys hFs
       doneWithParent pFd ownsP (.error e)
     | .ok () =>
-      -- Re-check target is not a symlink before rename
       match ← FreeSys.call (PolyOp.getAttr (.stat (.atPath (some pFd) leaf.bytes false))).toSys hFs with
       | .ok st =>
         if st.kind == .symlink then
@@ -347,18 +390,66 @@ def writeFileAtomicCapMachine (cap : ReadWriteDirCap) (rel : ScopedRelPath)
           cloexec  := true
         }
         match ← FreeSys.call (PolyOp.acquire (.openFile (some pFd) tName flags mode)).toSys hFs with
-        | .ok fd        => return .inl (.writing pFd ownsP tName ⟨fd, data, 0⟩)
+        | .ok fd        => return .inl (.writing pFd ownsP tName fd 0)
         | .err .EEXIST  => return .inl (.create pFd ownsP (i + 1))
         | .err e        => doneWithParent pFd ownsP (.error e)
         | .wouldBlock _ => doneWithParent pFd ownsP (.error .EAGAIN)
-      | .writing pFd ownsP tName w =>
-        if w.remaining.isEmpty then
-          finishWrite pFd ownsP tName w (.ok ())
+      | .writing pFd ownsP tName fd off =>
+        if off >= data.size then
+          finishWrite pFd ownsP tName fd (.ok ())
         else do
-          let res ← FreeSys.call (PolyOp.mutate (.stream w.fd w.remaining.toByteArray none)).toSys hIo
-          match w.receive res with
-          | .ready next   => return .inl (.writing pFd ownsP tName next)
-          | .stopped (r, _) => finishWrite pFd ownsP tName w r }
+          let slice := if off == 0 then data else data.extract off data.size
+          let res : Ret Nat ← FreeSys.call (PolyOp.mutate (.stream fd slice none)).toSys hIo
+          match res with
+          | .ok n =>
+            if n == 0 then finishWrite pFd ownsP tName fd (.err .EIO)
+            else return .inl (.writing pFd ownsP tName fd (off + n))
+          | .err .EINTR   => return .inl (.writing pFd ownsP tName fd off)
+          | .err e        => finishWrite pFd ownsP tName fd (.err e)
+          | .wouldBlock _ => finishWrite pFd ownsP tName fd (.err .EAGAIN) }
+
+def writeFileAtomicCapMachine (cap : ReadWriteDirCap) (rel : ScopedRelPath)
+    (data : Bytes) (mode : FileMode := 0o644) :
+    PosixMachine CoreCaps ScopedAtomicState (Except Errno Unit) :=
+  writeFileAtomicCapMachineBA cap rel data.toByteArray mode
+
+private def eqSliceBA (ba : ByteArray) (pos : Nat) (needle : ByteArray) : Bool :=
+  if pos + needle.size > ba.size then false
+  else
+    let rec go (k : Nat) : Bool :=
+      if h : k < needle.size then
+        if hB : pos + k < ba.size then
+          if ba[pos + k] == needle[k] then go (k + 1) else false
+        else false
+      else true
+    termination_by needle.size - k
+    go 0
+
+def replaceExactBA (content target replacement : ByteArray) (replaceAll : Bool := false) :
+    Except Bytes (ByteArray × Nat) :=
+  if hEmpty : target.size = 0 then .error (ascii "EDIT_EMPTY_TARGET")
+  else
+    let rec go (pos spanStart : Nat) (acc : ByteArray) (cnt : Nat) : ByteArray × Nat :=
+      if h : pos < content.size then
+        if eqSliceBA content pos target then
+          let acc1 := (if spanStart < pos then acc ++ content.extract spanStart pos else acc) ++ replacement
+          let next := pos + max 1 target.size
+          go next next acc1 (cnt + 1)
+        else
+          go (pos + 1) spanStart acc cnt
+      else
+        let finalAcc := if spanStart < content.size then acc ++ content.extract spanStart content.size else acc
+        (finalAcc, cnt)
+    termination_by content.size - pos
+    decreasing_by
+      all_goals (simp_wf; omega)
+    let (out, cnt) := go 0 0 (ByteArray.emptyWithCapacity content.size) 0
+    if cnt == 0 then
+      .error (ascii "EDIT_TARGET_NOT_FOUND")
+    else if !replaceAll && cnt > 1 then
+      .error (ascii "EDIT_TARGET_AMBIGUOUS (" ++ natToBytes cnt ++ ascii " matches)")
+    else
+      .ok (out, cnt)
 
 /-- Pure exact-match byte replacement helper.
     When `replaceAll = false`, requires a unique occurrence (rejects 0 or >1 matches). -/
@@ -390,22 +481,27 @@ def replaceExactBytes (content target replacement : Bytes) (replaceAll : Bool :=
 private def formatErrno (e : Errno) : Bytes :=
   ascii (toString (repr e))
 
-/-- Read, perform exact text replacement, and atomically write back under `cap` (`O_NOFOLLOW`). -/
-def editExactCapMachine (cap : ReadWriteDirCap) (rel : ScopedRelPath)
-    (target replacement : Bytes) (replaceAll : Bool := false) :=
-  (readFileCapMachine cap.toReadOnly rel).bind fun rRes =>
+/-- Read, perform exact text replacement in `ByteArray`, and atomically write back under `cap` (`O_NOFOLLOW`). -/
+def editExactCapMachineBA (cap : ReadWriteDirCap) (rel : ScopedRelPath)
+    (target replacement : ByteArray) (replaceAll : Bool := false) :=
+  (readFileCapMachineBA cap.toReadOnly rel).bind fun rRes =>
     PosixMachine.doneOr (A := Except Bytes Nat) <|
       match rRes with
       | .error e => .inl (.error (ascii "EDIT_READ_FAILED: " ++ formatErrno e))
       | .ok content =>
-        match replaceExactBytes content target replacement replaceAll with
+        match replaceExactBA content target replacement replaceAll with
         | .error msg => .inl (.error msg)
         | .ok (updated, cnt) =>
           .inr <|
-            (writeFileAtomicCapMachine cap rel updated).map fun wRes =>
+            (writeFileAtomicCapMachineBA cap rel updated).map fun wRes =>
               match wRes with
               | .ok ()   => .ok cnt
               | .error e => .error (ascii "EDIT_WRITE_FAILED: " ++ formatErrno e)
+
+/-- Read, perform exact text replacement, and atomically write back under `cap` (`O_NOFOLLOW`). -/
+def editExactCapMachine (cap : ReadWriteDirCap) (rel : ScopedRelPath)
+    (target replacement : Bytes) (replaceAll : Bool := false) :=
+  editExactCapMachineBA cap rel target.toByteArray replacement.toByteArray replaceAll
 
 /-- Unlink a file or empty directory under `cap` using `O_NOFOLLOW` parent traversal + `unlinkat`. -/
 def unlinkFileCapMachine (cap : ReadWriteDirCap) (rel : ScopedRelPath) (removeDir : Bool := false) :
@@ -481,19 +577,45 @@ private def isDefaultTextFile (extFilter name : Bytes) : Bool :=
   else
     endsWithBytes extFilter name
 
-private def searchFileLinesBytes (dispPath query raw : Bytes) (limit : Nat) : List Bytes :=
-  let rec go (lineNo : Nat) (rem : List Bytes) (acc : List Bytes) (cnt : Nat) : List Bytes :=
-    if cnt >= limit then acc.reverse
-    else
-      match rem with
-      | [] => acc.reverse
-      | l :: ls =>
-        if containsSubstrBytes query l then
-          let hit := dispPath ++ [58] ++ natToBytes lineNo ++ [58] ++ (l.take 200)
-          go (lineNo + 1) ls (hit :: acc) (cnt + 1)
+private def findNlBA (ba : ByteArray) (pos : Nat) : Nat :=
+  if h : pos < ba.size then
+    if ba[pos] == 10 then pos else findNlBA ba (pos + 1)
+  else ba.size
+termination_by ba.size - pos
+
+private def containsSubstrRangeBA (ba : ByteArray) (start stop : Nat) (needle : ByteArray) : Bool :=
+  if needle.size == 0 then true
+  else
+    let rec go (p : Nat) : Bool :=
+      if hLim : p + max 1 needle.size ≤ stop then
+        if eqSliceBA ba p needle then true
+        else go (p + 1)
+      else false
+    termination_by (stop + 1) - p
+    decreasing_by
+      simp_wf; omega
+    go start
+
+private def searchFileLinesBA (dispPath : Bytes) (queryBA raw : ByteArray) (limit : Nat) : List Bytes :=
+  let rec go (fuel pos lineNo : Nat) (acc : List Bytes) (cnt : Nat) : List Bytes :=
+    match fuel with
+    | 0 => acc.reverse
+    | fuel' + 1 =>
+      if cnt >= limit then acc.reverse
+      else
+        let nl := findNlBA raw pos
+        let (acc1, cnt1) :=
+          if containsSubstrRangeBA raw pos nl queryBA then
+            let snippetEnd := min nl (pos + 200)
+            let hit := dispPath ++ [58] ++ natToBytes lineNo ++ [58] ++
+                       baToBytesLinear (raw.extract pos snippetEnd)
+            (hit :: acc, cnt + 1)
+          else (acc, cnt)
+        if nl < raw.size then
+          go fuel' (nl + 1) (lineNo + 1) acc1 cnt1
         else
-          go (lineNo + 1) ls acc cnt
-  go 1 (splitLinesBytes raw) [] 0
+          acc1.reverse
+  go (raw.size + 2) 0 1 [] 0
 
 private def appendChildPath (dir? : ScopedDirPath) (seg : PathSeg) : ScopedRelPath :=
   match dir? with
@@ -539,12 +661,13 @@ def searchTextCapMachine (cap : ReadOnlyDirCap) (rel? : ScopedDirPath)
         | (.inr fileRel) :: rest =>
           .inr <|
             eitherMach <| .inr <|
-              (readFileCapMachine cap fileRel).map fun rRes =>
+              let queryBA := query.toByteArray
+              (readFileCapMachineBA cap fileRel).map fun rRes =>
                 match rRes with
                 | .error _ => Sum.inl (rest, hits, hCnt, fCnt + 1)
                 | .ok raw =>
                   let disp := formatDispPath prefixDisp fileRel
-                  let found := searchFileLinesBytes disp query raw (capHits - hCnt)
+                  let found := searchFileLinesBA disp queryBA raw (capHits - hCnt)
                   Sum.inl (rest, found.reverse ++ hits, hCnt + found.length, fCnt + 1)
 
 /- ## 5. Read-Only Ambient Workspace & Node-View Policy (`PerceptionTools` / `SrcEditTools`) -/
@@ -715,28 +838,39 @@ private def withPinnedRwDir {S A : Type} (dirPath : Bytes)
               let _ ← FreeSys.call (PolyOp.release (.fd dfd)).toSys hIo
               return out
 
-/-- Format a line slice `[startLine, endLine]` (1-based inclusive; `endLine = 0` caps at 800 lines). -/
-def sliceFileLines (raw : Bytes) (startLine endLine : Nat) : Bytes :=
-  let lines := splitLinesBytes raw
+/-- Format a line slice `[startLine, endLine]` into a contiguous `ByteArray` (zero `List UInt8`). -/
+def sliceFileLinesBA (raw : ByteArray) (startLine endLine : Nat) : ByteArray :=
   let sIdx := if startLine == 0 then 1 else startLine
   let eIdx := if endLine == 0 then sIdx + 799 else endLine
-  let rec go (idx : Nat) (rem : List Bytes) (acc : List Bytes) : List Bytes :=
-    match rem with
-    | [] => acc.reverse
-    | l :: ls =>
-      if idx > eIdx then acc.reverse
-      else if idx >= sIdx then
-        let numbered := natToBytes idx ++ ascii ": " ++ l
-        go (idx + 1) ls (numbered :: acc)
+  let rec go (fuel pos lineNo : Nat) (acc : ByteArray) (hasAny : Bool) : ByteArray :=
+    match fuel with
+    | 0 => acc
+    | fuel' + 1 =>
+      if lineNo > eIdx then acc
       else
-        go (idx + 1) ls acc
-  joinLinesBytes (go 1 lines [])
+        let nl := findNlBA raw pos
+        let acc1 :=
+          if lineNo >= sIdx then
+            let pfx := (if hasAny then "\n" else "") ++ toString lineNo ++ ": "
+            (acc ++ pfx.toUTF8) ++ raw.extract pos nl
+          else acc
+        let hasAny1 := hasAny || (lineNo >= sIdx)
+        if nl < raw.size then
+          go fuel' (nl + 1) (lineNo + 1) acc1 hasAny1
+        else
+          acc1
+  go (raw.size + 2) 0 1 ByteArray.empty false
+
+/-- Format a line slice `[startLine, endLine]` (1-based inclusive; `endLine = 0` caps at 800 lines). -/
+def sliceFileLines (raw : Bytes) (startLine endLine : Nat) : Bytes :=
+  baToBytesLinear (sliceFileLinesBA raw.toByteArray startLine endLine)
 
 /-- Read lines from an allowed node (`spec/`, `src/`) or ambient workspace (`LojitaCtx/`, `Ownership/`,
-    `LojitaKernel/`, `LojitaSys/`, `.lake/packages/mathlib/`) file using pinned `DirFd` + `O_NOFOLLOW`. -/
-def readAllowedFileMachine (nodeDir workspaceDir rawPath : Bytes)
+    `LojitaKernel/`, `LojitaSys/`, `.lake/packages/mathlib/`) file into a contiguous `ByteArray`
+    using pinned `DirFd` + `O_NOFOLLOW` (zero `List UInt8` allocations). -/
+def readAllowedFileMachineBA (nodeDir workspaceDir rawPath : Bytes)
     (startLine : Nat := 1) (endLine : Nat := 0) :=
-  PosixMachine.doneOr (A := Except Bytes Bytes) <|
+  PosixMachine.doneOr (A := Except Bytes ByteArray) <|
     match resolveAllowedReadPath rawPath with
     | none => .inl (.error (ascii "READ_SCOPE_DENIED: " ++ rawPath))
     | some .rootListing => .inl (.error (ascii "READ_IS_DIRECTORY: root"))
@@ -746,28 +880,35 @@ def readAllowedFileMachine (nodeDir workspaceDir rawPath : Bytes)
     | some (.ambient r none) => .inl (.error (ascii "READ_IS_DIRECTORY: " ++ r))
     | some (.nodeSpec (some rel)) =>
       .inr <| withPinnedRoDir (joinOsPath nodeDir (ascii "spec")) fun cap =>
-        (readFileCapMachine cap rel).map fun r =>
+        (readFileCapMachineBA cap rel).map fun r =>
           match r with
-          | .ok bs   => .ok (sliceFileLines bs startLine endLine)
+          | .ok ba   => .ok (sliceFileLinesBA ba startLine endLine)
           | .error e => .error (ascii "READ_FAILED: " ++ formatErrno e)
     | some (.nodeSrc (some rel)) =>
       .inr <| withPinnedRoDir (joinOsPath nodeDir (ascii "src")) fun cap =>
-        (readFileCapMachine cap rel).map fun r =>
+        (readFileCapMachineBA cap rel).map fun r =>
           match r with
-          | .ok bs   => .ok (sliceFileLines bs startLine endLine)
+          | .ok ba   => .ok (sliceFileLinesBA ba startLine endLine)
           | .error e => .error (ascii "READ_FAILED: " ++ formatErrno e)
     | some (.nodeNodes (some rel)) =>
       .inr <| withPinnedRoDir (joinOsPath nodeDir (ascii "nodes")) fun cap =>
-        (readFileCapMachine cap rel).map fun r =>
+        (readFileCapMachineBA cap rel).map fun r =>
           match r with
-          | .ok bs   => .ok (sliceFileLines bs startLine endLine)
+          | .ok ba   => .ok (sliceFileLinesBA ba startLine endLine)
           | .error e => .error (ascii "READ_FAILED: " ++ formatErrno e)
     | some (.ambient rootRel (some rel)) =>
       .inr <| withPinnedRoDir (joinOsPath workspaceDir rootRel) fun cap =>
-        (readFileCapMachine cap rel).map fun r =>
+        (readFileCapMachineBA cap rel).map fun r =>
           match r with
-          | .ok bs   => .ok (sliceFileLines bs startLine endLine)
+          | .ok ba   => .ok (sliceFileLinesBA ba startLine endLine)
           | .error e => .error (ascii "READ_FAILED: " ++ formatErrno e)
+
+/-- Read lines from an allowed node (`spec/`, `src/`) or ambient workspace (`LojitaCtx/`, `Ownership/`,
+    `LojitaKernel/`, `LojitaSys/`, `.lake/packages/mathlib/`) file using pinned `DirFd` + `O_NOFOLLOW`. -/
+def readAllowedFileMachine (nodeDir workspaceDir rawPath : Bytes)
+    (startLine : Nat := 1) (endLine : Nat := 0) :=
+  (readAllowedFileMachineBA nodeDir workspaceDir rawPath startLine endLine).map fun r =>
+    r.map baToBytesLinear
 
 private def formatDirEntries (entries : List DirEntry) : Bytes :=
   let lines := entries.filterMap fun e =>
@@ -856,29 +997,38 @@ def parseSrcRelPath (rawRel : Bytes) : Option ScopedRelPath :=
     | none => none
     | some eff => if eff.hasHiddenSegment then none else some eff
 
-/-- Atomic write strictly pinned to `$LOJITA_NODE_DIR/src/<rel>` (`O_NOFOLLOW`). -/
-def writeSrcFileMachine (nodeDir rawRel content : Bytes) :=
+/-- Atomic contiguous `ByteArray` write strictly pinned to `$LOJITA_NODE_DIR/src/<rel>` (`O_NOFOLLOW`). -/
+def writeSrcFileMachineBA (nodeDir rawRel : Bytes) (content : ByteArray) :=
   PosixMachine.doneOr (A := Except Bytes Bytes) <|
     match parseSrcRelPath rawRel with
     | none => .inl (.error (ascii "SRC_PATH_DENIED: " ++ rawRel))
     | some rel =>
       .inr <| withPinnedRwDir (joinOsPath nodeDir (ascii "src")) fun cap =>
-        (writeFileAtomicCapMachine cap rel content).map fun r =>
+        (writeFileAtomicCapMachineBA cap rel content).map fun r =>
           match r with
           | .ok ()   => .ok (ascii "src/" ++ rel.toBytes)
           | .error e => .error (ascii "WRITE_SRC_FAILED: " ++ formatErrno e)
 
-/-- Exact-match edit strictly pinned to `$LOJITA_NODE_DIR/src/<rel>` (`O_NOFOLLOW`). -/
-def editSrcFileMachine (nodeDir rawRel target replacement : Bytes) (replaceAll : Bool := false) :=
+/-- Atomic write strictly pinned to `$LOJITA_NODE_DIR/src/<rel>` (`O_NOFOLLOW`). -/
+def writeSrcFileMachine (nodeDir rawRel content : Bytes) :=
+  writeSrcFileMachineBA nodeDir rawRel content.toByteArray
+
+/-- Exact-match `ByteArray` edit strictly pinned to `$LOJITA_NODE_DIR/src/<rel>` (`O_NOFOLLOW`). -/
+def editSrcFileMachineBA (nodeDir rawRel : Bytes) (target replacement : ByteArray)
+    (replaceAll : Bool := false) :=
   PosixMachine.doneOr (A := Except Bytes (Bytes × Nat)) <|
     match parseSrcRelPath rawRel with
     | none => .inl (.error (ascii "SRC_PATH_DENIED: " ++ rawRel))
     | some rel =>
       .inr <| withPinnedRwDir (joinOsPath nodeDir (ascii "src")) fun cap =>
-        (editExactCapMachine cap rel target replacement replaceAll).map fun r =>
+        (editExactCapMachineBA cap rel target replacement replaceAll).map fun r =>
           match r with
           | .ok cnt  => .ok (ascii "src/" ++ rel.toBytes, cnt)
           | .error e => .error e
+
+/-- Exact-match edit strictly pinned to `$LOJITA_NODE_DIR/src/<rel>` (`O_NOFOLLOW`). -/
+def editSrcFileMachine (nodeDir rawRel target replacement : Bytes) (replaceAll : Bool := false) :=
+  editSrcFileMachineBA nodeDir rawRel target.toByteArray replacement.toByteArray replaceAll
 
 /-- Unlink file strictly pinned to `$LOJITA_NODE_DIR/src/<rel>` (`O_NOFOLLOW`). -/
 def deleteSrcFileMachine (nodeDir rawRel : Bytes) :=
@@ -1079,11 +1229,11 @@ private def readRawPathWbMachine (path : Bytes) :=
       match oRes with
       | .ok fd =>
         .inr <|
-          (readAll hIo { fd := fd }).bind fun (rRes, _) =>
+          (readFdAllMachineBA fd).bind fun rRes =>
             PosixMachine.ofFree (A := Except Bytes Bytes) do
               let _ ← FreeSys.call (PolyOp.release (.fd fd)).toSys hIo
               match rRes with
-              | .ok bs => return .ok bs
+              | .ok ba => return .ok (baToBytesLinear (ba.extract 0 (min ba.size 1048576)))
               | _      => return .error (ascii "WB_READ_FAILED: " ++ path)
       | _ => .inl (.error (ascii "WB_OPEN_FAILED: " ++ path))
 

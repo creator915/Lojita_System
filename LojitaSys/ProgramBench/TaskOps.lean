@@ -617,7 +617,7 @@ def packageTaskMachine (ws iid : Bytes) :=
 
 private def jField? (jv : JVal) (k : String) : Option JVal :=
   match jv with
-  | .obj fs => (fs.find? (fun p => p.1 == b k)).map Prod.snd
+  | .obj fs => (fs.find? (fun p => p.1 == k)).map Prod.snd
   | _       => none
 
 private def parseEvalStats (raw : Bytes) : Nat × Nat × Bytes :=
@@ -626,13 +626,13 @@ private def parseEvalStats (raw : Bytes) : Nat × Nat × Bytes :=
   | some jv =>
     let errC :=
       match jField? jv "error_code" with
-      | some (.str s) => s
+      | some (.str s) => b s
       | _ => []
     match jField? jv "test_results" with
     | some (.arr rs) =>
       let passed := rs.foldl (fun acc item =>
         match jField? item "status" with
-        | some (.str s) => if s == b "passed" then acc + 1 else acc
+        | some (.str s) => if s == "passed" then acc + 1 else acc
         | _ => acc
       ) 0
       (passed, rs.length, errC)
@@ -840,8 +840,8 @@ private def rebuildSummaryMdMachine (ws : Bytes) :=
     let rows := lines.filterMap fun l =>
       match parseJson l with
       | some jv =>
-        let sStr (k : String) := match jField? jv k with | some (.str s) => s | _ => []
-        let sNat (k : String) := match jField? jv k with | some (.num n) => (LojitaSys.Chassis.JsonRpc.parseNatBytes n).getD 0 | _ => 0
+        let sStr (k : String) := match jField? jv k with | some (.str s) => b s | _ => []
+        let sNat (k : String) := match jField? jv k with | some (.num n) => (LojitaSys.Chassis.JsonRpc.parseNatStr n).getD 0 | _ => 0
         some (
           b "| `" ++ sStr "iid" ++ b "` | T" ++ natToBytes (sNat "tier") ++
           b " | " ++ sStr "status" ++

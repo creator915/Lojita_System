@@ -151,6 +151,10 @@ def dialecticaMathPkg : PurePkg where
 def streamCoalgPkg : PurePkg where
   pkgId             := "stream_coalg"
   allowedObjImports := ["LojitaCtx"]
+  compileTimeGates := [
+    { moduleName := "LojitaSys.Chassis.ChassisRecipeSpec"
+      declName   := "LojitaSys.Chassis.ChassisRecipeSpec.checkCursorFrameModelGate" }
+  ]
   prompt := {
     slotId  := "stream_coalg"
     heading := "Zero-Fuel Streaming & Reactive Server Coalgebras"
@@ -163,7 +167,19 @@ def streamCoalgPkg : PurePkg where
       { moduleName := "LojitaCtx.Oracle.Coalg"
         declName   := "LojitaCtx.Oracle.coalgFunctorOfHom" },
       { moduleName := "LojitaCtx.Oracle.Coalg"
-        declName   := "LojitaCtx.Oracle.unfoldFunctor" }
+        declName   := "LojitaCtx.Oracle.unfoldFunctor" },
+      { moduleName := "LojitaSys.Chassis.ChassisRecipeSpec"
+        declName   := "LojitaSys.Chassis.ChassisRecipeSpec.cursorFrameCoalg" }
+    ]
+    verifiedExamples := [
+      { title       := "Mechanism 1 ByteArray Cursor Framing Refinement & Early Cutoff"
+        leanFile    := "LojitaSys/Chassis/ChassisRecipeProofs.lean"
+        witnessDecl := "LojitaSys.Chassis.ChassisRecipeProofs.chassis_frame_cutoff_realized"
+        expectMode  := .prove },
+      { title       := "Mechanism 1 Dropping Byte Framing Refuted (: False via coalgHomOfColorFunctor)"
+        leanFile    := "LojitaSys/Chassis/ChassisRecipeProofs.lean"
+        witnessDecl := "LojitaSys.Chassis.ChassisRecipeProofs.refute_dropping_frame_functor"
+        expectMode  := .refute }
     ]
   }
 
@@ -172,6 +188,10 @@ def posixOwnershipPkg : PurePkg where
   pkgId              := "posix_ownership"
   allowedObjImports  := ["LojitaCtx", "Ownership"]
   deliverableHasMain := true
+  compileTimeGates := [
+    { moduleName := "LojitaSys.Chassis.ChassisRecipeSpec"
+      declName   := "LojitaSys.Chassis.ChassisRecipeSpec.checkCodexSingletonModelGate" }
+  ]
   prompt := {
     slotId  := "posix_ownership"
     heading := "Frozen POSIX Narrow Waist & 4-Quadrant Ownership"
@@ -184,7 +204,19 @@ def posixOwnershipPkg : PurePkg where
       { moduleName := "Ownership.Base"
         declName   := "Ownership.Base.OwnBase" },
       { moduleName := "Ownership.Spec"
-        declName   := "Ownership.Spec.LoopServer" }
+        declName   := "Ownership.Spec.LoopServer" },
+      { moduleName := "LojitaSys.Chassis.ChassisRecipeSpec"
+        declName   := "LojitaSys.Chassis.ChassisRecipeSpec.CodexMuxBase" }
+    ]
+    verifiedExamples := [
+      { title       := "Per-Node Codex Instance Spawn Refuted (: False via Virtual Countermodel)"
+        leanFile    := "LojitaSys/Chassis/ChassisRecipeProofs.lean"
+        witnessDecl := "LojitaSys.Chassis.ChassisRecipeProofs.refute_per_node_instance_spawn"
+        expectMode  := .refute },
+      { title       := "Session ScopedFs Collision Refuted (: False via StackCompat Descent)"
+        leanFile    := "LojitaSys/Chassis/ChassisRecipeProofs.lean"
+        witnessDecl := "LojitaSys.Chassis.ChassisRecipeProofs.refute_session_dir_collision"
+        expectMode  := .refute }
     ]
   }
 
